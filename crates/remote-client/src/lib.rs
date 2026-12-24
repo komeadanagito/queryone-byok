@@ -79,6 +79,7 @@ pub fn cloud<S: Clone + Send + Sync + 'static>() -> Router<S> {
 }
 
 pub fn asset(content_type: &'static str, body: &'static [u8], desktop: bool) -> impl IntoResponse {
+    let avatar_source = if desktop { " https:" } else { "" };
     let (ancestors, referrer, connect) = if desktop {
         ("'self'", "same-origin", "'self' ws://127.0.0.1:*")
     } else {
@@ -93,7 +94,7 @@ pub fn asset(content_type: &'static str, body: &'static [u8], desktop: bool) -> 
             (
                 header::CONTENT_SECURITY_POLICY,
                 format!(
-                    "default-src 'none'; script-src 'self'; manifest-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src {connect}; \
+                    "default-src 'none'; script-src 'self'; manifest-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:{avatar_source}; connect-src {connect}; \
                  frame-src {ancestors}; base-uri 'none'; form-action 'none'; frame-ancestors {ancestors}"
                 ),
             ),

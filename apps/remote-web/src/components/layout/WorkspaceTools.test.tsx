@@ -1,6 +1,13 @@
 //! Checks which desktop tools can act on the selected workspace.
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { Files } from "./Files";
+
+it("opens the project tree immediately when browsing without a selected file", () => {
+  const html = renderToStaticMarkup(<Files root="repo" initial="" nav={{ zh: false, path: "", select: vi.fn() }} />);
+  expect(html).toContain('aria-pressed="true"');
+});
+
 import { WorkspaceTools } from "./WorkspaceTools";
 import { useRemoteStore } from "~/transport/store";
 

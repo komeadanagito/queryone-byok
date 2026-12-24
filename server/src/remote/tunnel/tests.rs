@@ -52,6 +52,7 @@ fn credentials(server_url: String) -> WebTunnelSettings {
         token: "private-token".into(),
         machine_id: "m-test".into(),
         email: "demo@example.test".into(),
+        avatar_url: None,
     }
 }
 

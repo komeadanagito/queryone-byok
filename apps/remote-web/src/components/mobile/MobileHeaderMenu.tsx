@@ -2,6 +2,7 @@
 import {
   ArrowRightLeftIcon,
   HistoryIcon,
+  FolderOpenIcon,
   MonitorIcon,
   MoreHorizontalIcon,
   SearchIcon,
@@ -40,7 +41,7 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
             variant="ghost"
             size="icon-sm-pill"
             aria-label={copy.mobile.moreActions}
-            className="q-capsule sm:hidden"
+            className="q-capsule size-9 md:hidden"
           />
         }
       >
@@ -57,6 +58,16 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
             }}
           />
         ) : null}
+        {place?.workspace && !place.workspace.startsWith("ssh://") && (
+          <PopoverOption
+            icon={<FolderOpenIcon className="size-3.5" />}
+            label={copy.zh ? "项目文件" : "Project files"}
+            onClick={() => {
+              setOpen(false);
+              window.dispatchEvent(new CustomEvent("workspace-link", { detail: { file: "" } }));
+            }}
+          />
+        )}
         {place?.kind === "session" ? (
           <PopoverOption
             icon={<HistoryIcon className="size-3.5" />}

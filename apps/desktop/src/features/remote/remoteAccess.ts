@@ -1,6 +1,14 @@
 //! Projects T3 Code's pairing, approval and machine lists onto the QueryOne relay snapshot.
 import type { PairingLink, RemoteEnvironments, RemoteStatus, WebTunnelLoginResponse, WebTunnelStatus } from "../../shared/api";
 
+export function remoteAvatar(tunnel: WebTunnelStatus | null) {
+  if (!tunnel?.bound) return null;
+  const initial = (tunnel.email || tunnel.machine_id).slice(0, 1).toUpperCase();
+  const url = tunnel.avatar_url && URL.canParse(tunnel.avatar_url) ? new URL(tunnel.avatar_url) : null;
+  const src = url?.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  return { initial, src };
+}
+
 export function relayOrigin(value: string): string | null {
   // A URL parser erases dot segments, empty fragments and embedded whitespace.
   // Reject them before normalizing, as in the relay's origin.rs.

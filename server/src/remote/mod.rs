@@ -117,6 +117,7 @@ impl State {
 pub struct WebTunnelStatus {
     pub server_url: String,
     pub email: String,
+    pub avatar_url: Option<String>,
     pub machine_id: String,
     pub bound: bool,
     pub connected: bool,
@@ -246,6 +247,7 @@ impl RemoteControl {
                 reachability: tunnel.reachability,
                 server_url: effective_server_url(&web_cfg.server_url).unwrap_or_default(),
                 email: web_cfg.email,
+                avatar_url: web_cfg.avatar_url,
                 machine_id: web_cfg.machine_id,
                 url: tunnel.url,
                 public_url: PUBLIC_WEB_TUNNEL_URL,
@@ -664,12 +666,14 @@ impl Inner {
                 machine_id,
                 token,
                 email,
+                avatar_url,
             } => {
                 let settings = WebTunnelSettings {
                     server_url,
                     machine_id,
                     token,
                     email,
+                    avatar_url,
                 }
                 .trimmed();
                 if let Err(error) = self.persist_binding(&state, &settings, approval).await {
@@ -813,6 +817,7 @@ mod tests {
                     server_url: server_url.clone(),
                     token: "tok".into(),
                     email: "user@example.com".into(),
+                    avatar_url: None,
                     machine_id: "m-test".into(),
                 },
                 None,
@@ -888,6 +893,7 @@ mod tests {
                     server_url,
                     token: "tok".into(),
                     email: "user@example.com".into(),
+                    avatar_url: None,
                     machine_id: "m-test".into(),
                 },
                 None,
@@ -950,6 +956,7 @@ mod tests {
                     server_url: relay_url,
                     token: "bound-token".into(),
                     email: "user@example.com".into(),
+                    avatar_url: None,
                     machine_id: "m-disabled".into(),
                 },
                 None,

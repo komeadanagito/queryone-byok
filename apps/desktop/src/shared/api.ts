@@ -297,6 +297,7 @@ export interface WebTunnelStatus {
   };
   server_url: string;
   email: string;
+  avatar_url: string | null;
   machine_id: string;
   bound: boolean;
   connected: boolean;

@@ -93,6 +93,7 @@ pub struct WebTunnelSettings {
     pub token: String,
     #[serde(default)]
     pub email: String,
+    pub avatar_url: Option<String>,
     #[serde(default)]
     pub machine_id: String,
 }
@@ -103,6 +104,7 @@ impl Default for WebTunnelSettings {
             server_url: PUBLIC_WEB_TUNNEL_URL.into(),
             token: String::new(),
             email: String::new(),
+            avatar_url: None,
             machine_id: String::new(),
         }
     }
@@ -114,6 +116,7 @@ impl WebTunnelSettings {
             server_url: self.server_url.trim().trim_end_matches('/').to_owned(),
             token: self.token.trim().to_owned(),
             email: self.email.trim().to_owned(),
+            avatar_url: self.avatar_url,
             machine_id: self.machine_id.trim().to_owned(),
         }
     }

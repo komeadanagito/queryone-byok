@@ -153,14 +153,18 @@ const Preview = memo(function Preview({ path, zh }: { path: string; zh: boolean 
 });
 
 export function Files({ nav, root, initial }: { nav: Nav; root: string; initial: string }) {
-  const [tree, setTree] = useState(Boolean(initial.trim()));
+  const [tree, setTree] = useState(!nav.path || Boolean(initial.trim()));
   const [query, setQuery] = useState(initial);
   const [revision, refresh] = useState(0);
   const { zh, path } = nav;
   useEffect(() => {
     setQuery(initial);
-    setTree(Boolean(initial.trim()));
+    if (initial.trim()) setTree(true);
   }, [initial]);
+  useEffect(() => {
+    if (!path) setTree(true);
+    else if (window.matchMedia("(width < 48rem)").matches) setTree(false);
+  }, [path]);
   return (
     <>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-2 text-xs">
@@ -188,7 +192,7 @@ export function Files({ nav, root, initial }: { nav: Nav; root: string; initial:
           <PanelRight size={15} />
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 text-xs" key={revision}>
+      <div className="relative flex min-h-0 flex-1 text-xs" key={revision}>
         {path ? (
           <Preview key={path} path={path} zh={zh} />
         ) : tree ? (
@@ -202,7 +206,7 @@ export function Files({ nav, root, initial }: { nav: Nav; root: string; initial:
             {zh ? "选择文件预览" : "Select a file"}
           </button>
         )}
-        <div className={tree ? "flex w-[40%] min-w-36 max-w-72 shrink-0 flex-col border-l p-2" : "hidden"}>
+        <div className={tree ? "flex w-full shrink-0 flex-col border-l p-2 max-md:absolute max-md:inset-0 max-md:bg-card md:w-[40%] md:min-w-36 md:max-w-72" : "hidden"}>
           <span className="mb-2 shrink-0 truncate px-1 text-muted-foreground">{root}</span>
           <label className="mb-1.5 flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1">
             <Search size={13} />
@@ -214,7 +218,14 @@ export function Files({ nav, root, initial }: { nav: Nav; root: string; initial:
             />
           </label>
           <div className="min-h-0 flex-1 overflow-auto">
-            <Entries nav={nav} directory="" query={query.trim()} />
+            <Entries
+              nav={{ ...nav, select: (file) => {
+                nav.select(file);
+                if (window.matchMedia("(width < 48rem)").matches) setTree(false);
+              } }}
+              directory=""
+              query={query.trim()}
+            />
           </div>
         </div>
       </div>

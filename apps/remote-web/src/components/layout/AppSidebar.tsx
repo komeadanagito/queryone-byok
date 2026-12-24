@@ -28,6 +28,7 @@ import type { ChatSummary, WorkspaceSummary } from "~/lib/protocol";
 import { cn, formatRelativeTime, isMacPlatform, workspaceTitle } from "~/lib/utils";
 import { isDesktopEmbed, isRelayMount, pickDesktopProjectFolder } from "~/transport/link";
 import { useMobileStore } from "~/transport/mobileStore";
+import { AccountAvatar, type SidebarAccount } from "./AccountAvatar";
 import { useRemoteStore, type GroupBy } from "~/transport/store";
 
 interface FlatThread {
@@ -173,16 +174,28 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
   const activeSessionId = place?.kind === "session" ? place.session : null;
   const activeDraftWorkspace = place?.kind === "draft" ? place.workspace : null;
   const desktopEmbed = isDesktopEmbed();
-  const [initial, setInitial] = useState("");
+  const [account, setAccount] = useState<SidebarAccount>();
   useEffect(() => {
     if (!desktopEmbed) return;
-    const controller = new AbortController();
-    void fetch("/__byok-api__/api/remote", { signal: controller.signal })
-      .then((response) => response.json())
-      .then(({ web_tunnel }) => {
-        if (web_tunnel?.bound) setInitial(web_tunnel.email.trim().charAt(0).toUpperCase());
-      }).catch(() => setInitial(""));
-    return () => controller.abort();
+    let controller: AbortController | undefined;
+    function refresh() {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void fetch("/__byok-api__/api/remote", { signal })
+        .then((response) => response.json())
+        .then(({ web_tunnel }) => {
+          if (!signal.aborted) setAccount(web_tunnel);
+        }).catch(() => {
+          if (!signal.aborted) setAccount(undefined);
+        });
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", refresh);
+    };
   }, [desktopEmbed]);
   const relayMounted = isRelayMount();
   const isMac = isMacPlatform();
@@ -520,7 +533,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
         <div className="flex items-center justify-between gap-2 px-1.5 py-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="relative grid size-8 shrink-0 place-items-center rounded-full bg-sky-500/15 text-sm font-semibold text-sky-700 dark:text-sky-300">
-              {initial || "Q"}
+              <AccountAvatar account={account} />
               <span
               className={cn(
                 "absolute -bottom-0.5 right-0 size-2.5 rounded-full ring-2 ring-sidebar",

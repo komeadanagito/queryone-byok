@@ -1,5 +1,6 @@
 //! Keeps the access snapshot current without letting a late refresh undo a device decision.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { RemoteAccountTarget } from "./RemoteAvatar";
 import { api, type PairingLink, type RemoteStatus } from "../../shared/api";
 import { useMessage } from "../../shared/ui/message";
 import { activePairing, canPair, canPairLan } from "./remoteAccess";
@@ -19,11 +20,13 @@ export function useRemoteControl() {
   const timer = useRef<number | undefined>(undefined);
   const message = useMessage();
 
+  const setAccount = useContext(RemoteAccountTarget);
   const apply = useCallback((next: RemoteStatus) => {
     setError("");
     setStatus(next);
+    setAccount(next.web_tunnel);
     setCredential(known => activePairing(next, known, Date.now())?.web ? known : null);
-  }, []);
+  }, [setAccount]);
 
   // Background reads must stay non-blocking so automatic status refreshes never
   // disable an open confirmation dialog or swallow an in-progress click.

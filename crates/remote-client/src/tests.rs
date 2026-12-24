@@ -32,6 +32,7 @@ async fn every_client_module_is_available_on_both_origins_without_exposing_the_a
             }));
             assert_eq!(policy.contains("frame-src 'self'"), desktop);
             assert!(policy.contains("img-src 'self' blob:"));
+            assert_eq!(policy.contains("img-src 'self' blob: https:;"), desktop);
         }
         for path in ["/api/file", "/api/pair", "/ws", "/.env", "/src/lib.rs"] {
             assert_eq!(get(path).await.unwrap().status(), 404);

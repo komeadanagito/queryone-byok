@@ -20,6 +20,7 @@ pub(in crate::remote) enum Login {
         machine_id: String,
         token: String,
         email: String,
+        avatar_url: Option<String>,
     },
     Requires2fa {
         temp_token: String,
@@ -148,6 +149,7 @@ struct LoginResponse {
     temp_token: String,
     user_email_masked: String,
     email: String,
+    avatar_url: Option<String>,
     machine_id: String,
     token: String,
 }
@@ -177,6 +179,7 @@ pub(super) async fn parse_login_response(resp: Response) -> Result<Login> {
         machine_id: value.machine_id,
         token: value.token,
         email: value.email,
+        avatar_url: value.avatar_url,
     })
 }
 

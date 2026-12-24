@@ -120,21 +120,21 @@ export function WorkspaceHeader() {
         ) : null}
 
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
-          <ol className="flex min-w-0 items-center gap-1.5 text-sm sm:gap-2">
+          <ol className="flex min-w-0 flex-col items-start text-sm sm:flex-row sm:items-center sm:gap-2">
             {workspace ? (
-              <li className="flex min-w-0 shrink-0 items-center gap-1 font-medium text-muted-foreground sm:gap-1.5">
-                <span className="max-w-[88px] truncate min-[390px]:max-w-[130px] sm:max-w-[200px]">
+              <li className="flex min-w-0 max-w-full items-center text-[11px] font-medium text-muted-foreground sm:shrink-0 sm:text-sm">
+                <span className="truncate sm:max-w-[200px]">
                   {workspaceTitle(workspace)}
                 </span>
               </li>
             ) : null}
             {workspace && threadTitle ? (
-              <li aria-hidden="true" className="shrink-0 text-icon-muted/70">
+              <li aria-hidden="true" className="hidden shrink-0 text-icon-muted/70 sm:block">
                 /
               </li>
             ) : null}
             {threadTitle ? (
-              <li className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+              <li className="flex min-w-0 max-w-full items-center gap-1.5 font-medium text-foreground">
                 {activeAgent ? <AgentIcon agent={activeAgent} /> : null}
                 <span className="truncate tracking-[-0.015em]">{threadTitle}</span>
               </li>
@@ -213,11 +213,13 @@ export function WorkspaceHeader() {
                 setDiffTab("changes");
                 setDiffPanelOpen(!diffPanelOpen);
               }}
-              className="h-6.5 px-2.5"
+              aria-label={`${copy.zh ? "变更" : "Changes"} (${changedCount})`}
+              className="h-9 px-2 sm:h-6.5 sm:px-2.5"
             >
               <GitCompareArrowsIcon className="size-3.5" />
+              {changedCount > 0 && <span className="text-xs tabular-nums sm:hidden">{changedCount > 99 ? "99+" : changedCount}</span>}
               {changedCount > 0 ? (
-                <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums">
+                <span className="hidden items-center gap-1 font-mono text-[11px] tabular-nums sm:inline-flex">
                   {totalAdded > 0 ? (
                     <span className={cn(!diffPanelOpen && "text-diff-addition-foreground")}>+{totalAdded}</span>
                   ) : null}

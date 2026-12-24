@@ -7,6 +7,16 @@ const tunnel = {
   server_url: 'https://relay.example.org', url: 'https://relay.example.org/m/home',
   machine_id: 'home',
 };
+test('only the bound account can display its secure login avatar in the sidebar', async () => {
+  const { remoteAvatar } = await import('../src/features/remote/remoteAccess.ts');
+  const account = { ...tunnel, email: 'alice@example.org', avatar_url: 'https://cdn.example.org/me.png' };
+  assert.deepEqual(remoteAvatar(account), { initial: 'A', src: account.avatar_url });
+  assert.equal(remoteAvatar({ ...account, bound: false }), null);
+  for (const avatar_url of [null, '', 'http://example.org/a', 'https://user:pass@example.org/a', 'javascript:alert(1)', 'file:///tmp/a']) {
+    assert.deepEqual(remoteAvatar({ ...account, avatar_url }), { initial: 'A', src: null });
+  }
+});
+
 const pairing = { id: 'qr1', expires_at_ms: 2000 };
 const link = { ...pairing, web: { link: tunnel.url + '/#secret', svg: '<svg/>' } };
 const status = { enabled: true, web_tunnel: tunnel, pairing, approvals: [], devices: [] };

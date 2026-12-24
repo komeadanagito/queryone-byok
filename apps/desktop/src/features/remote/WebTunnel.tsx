@@ -15,6 +15,8 @@ import { relayOrigin, verificationChallenge } from "./remoteAccess";
 import type { UpdateRemote } from "./useRemoteControl";
 import styles from "./RemoteControlPage.module.scss";
 
+import { RemoteAvatar } from "./RemoteAvatar";
+
 type Props = { status: RemoteStatus; busy: boolean; update: UpdateRemote; refresh: () => void };
 
 function tunnelLabel(phase: WebTunnelStatus["phase"]) {
@@ -60,7 +62,7 @@ export function WebTunnel({ status, busy, update, refresh }: Props) {
 
   return <Card className={styles.panel}>
     <div className={styles.row}>
-      <span className={styles.avatar} aria-hidden="true">{identity.slice(0, 1).toUpperCase()}</span>
+      <RemoteAvatar tunnel={tunnel} />
       <div className={styles.details}>
         <div className={styles.actions}>
           <strong>{identity}</strong>

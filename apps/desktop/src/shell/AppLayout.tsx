@@ -20,6 +20,7 @@ import { updateStore, useUpdateStore } from "../shared/store/updateStore";
 import { currentAppVersion } from "../shared/native/appLifecycle";
 import { workspaceExtensionNeedsAttention } from "../features/models/workspaceExtension";
 import styles from "./AppLayout.module.scss";
+import { RemoteAccountTarget, RemoteAvatar, useRemoteAccount } from "../features/remote/RemoteAvatar";
 import { PageActionsTarget } from "./PageActions";
 
 type MenuItem =
@@ -32,6 +33,7 @@ export function AppLayout() {
   const { busy, cursorHarness, zedHarness, workspaceExtension } = useAppStore();
   const pluginsNeedAttention = workspaceExtensionNeedsAttention(workspaceExtension);
   const { availableVersion, releaseUrl, canInstallInApp, dismissedVersion } = useUpdateStore();
+  const [remoteAccount, setRemoteAccount] = useRemoteAccount();
   const message = useMessage();
   const location = useLocation();
   const navigate = useNavigate();
@@ -136,9 +138,11 @@ export function AppLayout() {
           ? <div className={styles.navigationGroup} key={`group-${item.label}`}>{item.label}</div>
           : <div className={styles.navigationRow} key={item.path}>
             <NavLink to={item.path} end={item.path === "/"}>
-              {typeof item.icon === "string"
-                ? <Icon src={item.icon} size="1.3em" />
-                : <Icon icon={item.icon} size="1.3em" />}
+              {item.path === "/remote" && remoteAccount?.bound
+                ? <RemoteAvatar tunnel={remoteAccount} compact />
+                : typeof item.icon === "string"
+                  ? <Icon src={item.icon} size="1.3em" />
+                  : <Icon icon={item.icon} size="1.3em" />}
               <span>{item.label}</span>
               {item.path === "/harness/cursor" && cursorHarness && <span
                 className={styles.menuStatusTag}
@@ -193,16 +197,18 @@ export function AppLayout() {
         </Card>
       </div>
       <PageActionsTarget.Provider value={{ left: leftActionTarget, right: rightActionTarget }}>
-        <ErrorBoundary resetKey={location.pathname}>
-          <KeepAliveRouteOutlet
-            activeCacheKey={location.pathname}
-            include={keptAlivePages}
-            max={keptAlivePages.length}
-            enableActivity
-            containerClassName={styles.keepAliveContainer}
-            cacheNodeClassName={styles.keepAlivePage}
-          />
-        </ErrorBoundary>
+        <RemoteAccountTarget.Provider value={setRemoteAccount}>
+          <ErrorBoundary resetKey={location.pathname}>
+            <KeepAliveRouteOutlet
+              activeCacheKey={location.pathname}
+              include={keptAlivePages}
+              max={keptAlivePages.length}
+              enableActivity
+              containerClassName={styles.keepAliveContainer}
+              cacheNodeClassName={styles.keepAlivePage}
+            />
+          </ErrorBoundary>
+        </RemoteAccountTarget.Provider>
       </PageActionsTarget.Provider>
     </main>
   </PageLayout>;

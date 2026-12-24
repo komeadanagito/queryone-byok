@@ -260,6 +260,7 @@ async fn replacing_a_binding_and_forgetting_its_devices_commit_together() {
     let initial = crate::store::WebTunnelSettings {
         server_url: "https://relay.test".into(),
         email: "alice@example.com".into(),
+        avatar_url: None,
         machine_id: "alice".into(),
         token: "first".into(),
     };
@@ -372,6 +373,7 @@ async fn signed_pairing_consumes_one_receipt_and_unlink_removes_the_grant_on_dis
         machine_id: "test-machine".into(),
         token: "sample".into(),
         email: "owner@example.invalid".into(),
+        avatar_url: None,
     };
     let request = RemoteHostRequest {
         server_url: settings.server_url.clone(),

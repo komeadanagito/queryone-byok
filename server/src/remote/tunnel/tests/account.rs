@@ -12,6 +12,33 @@ fn login_response() -> Json<Value> {
     Json(json!({"machine_id":"test", "token":"private-token", "email":"demo@example.test"}))
 }
 
+#[tokio::test]
+async fn login_avatar_survives_restart_and_clears_on_logout() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let remote = with_store(store.clone());
+    let relay = server(Router::new().route(
+        "/auth/device-login",
+        post(|| async {
+            let mut response = login_response();
+            response.0["avatar_url"] = json!("https://cdn.example.test/avatar.png");
+            response
+        }),
+    ))
+    .await;
+    remote
+        .web_tunnel_login(relay, "demo@example.test".into(), "fake".into())
+        .await
+        .unwrap();
+    drop(remote);
+    let restored = with_store(store);
+    assert_eq!(
+        status(&restored).await["avatar_url"],
+        "https://cdn.example.test/avatar.png"
+    );
+    restored.web_tunnel_logout().await.unwrap();
+    assert!(status(&restored).await["avatar_url"].is_null());
+}
+
 async fn challenge() -> Json<Value> {
     Json(json!({
         "requires_2fa":true,

@@ -112,6 +112,7 @@ async fn opening_the_local_agent_never_reconnects_a_saved_relay_when_phone_acces
         token: "saved".into(),
         machine_id: "machine".into(),
         email: "owner@example.org".into(),
+        avatar_url: None,
     };
     remote
         .inner
@@ -315,6 +316,7 @@ async fn phone_enable_disable_and_logout_keep_the_desktop_workspace_and_its_proj
                 token: "phone-test".into(),
                 machine_id: "machine".into(),
                 email: "owner@example.org".into(),
+                avatar_url: None,
             },
             None,
         )

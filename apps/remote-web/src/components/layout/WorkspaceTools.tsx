@@ -227,7 +227,7 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
         return instance("browser", true, url, source.selector);
       }
       if (source.kind === "file") {
-        if (!local || !window.matchMedia("(min-width:768px)").matches) return missing();
+        if (!local) return missing();
         open("files");
         selectFile(source.path);
       } else {
@@ -239,7 +239,7 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
     function follow(e: Event) {
       const {file,url} = (e as CustomEvent<{file?:string;url?:string}>).detail;
       if (url && desktop && browserAddress(url)) return instance("browser", true, url);
-      if (file && local) {
+      if (file !== undefined && local) {
         open("files");
         selectFile(file);
       }
@@ -254,7 +254,11 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
   }, [place, zh]);
   return (
     <aside
-      className="hidden min-h-0 max-w-[max(320px,calc(100%-300px))] shrink-0 md:flex"
+      className={`min-h-0 shrink-0 md:flex md:max-w-[max(320px,calc(100%-300px))] ${
+        visible === "files"
+          ? "flex max-md:fixed! max-md:inset-0 max-md:z-40 max-md:w-full! max-md:bg-card max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
+          : "hidden"
+      }`}
       style={
         active && !large
           ? { position: "relative", width: width ?? "min(calc(43vw + 40px),800px)" }
@@ -310,14 +314,14 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
             </div>
             <OpenTool tabs={tabs} zh={zh} desktop={desktop} labels={labels} choose={choose} />
             <button
-              className="ml-auto cursor-pointer rounded-md p-1.5 hover:bg-secondary"
+              className="ml-auto hidden cursor-pointer rounded-md p-1.5 hover:bg-secondary md:block"
               aria-label={large ? (zh ? "还原" : "Restore") : zh ? "放大" : "Expand panel"}
               onClick={() => setLarge(!large)}
             >
               {large ? <Minimize size={15} /> : <Maximize size={15} />}
             </button>
             <button
-              className="cursor-pointer rounded-md p-1.5 hover:bg-secondary"
+              className="cursor-pointer rounded-md p-1.5 hover:bg-secondary max-md:ml-auto max-md:p-3"
               aria-label={zh ? "关闭面板" : "Close panel"}
               onClick={() => {
                 setPanel(null);
@@ -356,7 +360,7 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
         </section>
       )}
       <div
-        data-expanded={expanded} className={`workspace-rail mt-2 flex shrink-0 max-h-full flex-col self-start p-1 text-[13px] text-foreground/80 ${expanded ? "w-52" : "w-[40px]"}`}
+        data-expanded={expanded} className={`workspace-rail max-md:hidden! mt-2 flex shrink-0 max-h-full flex-col self-start p-1 text-[13px] text-foreground/80 ${expanded ? "w-52" : "w-[40px]"}`}
       >
         <div className="flex shrink-0 items-center justify-end text-muted-foreground">
           {expanded && (
