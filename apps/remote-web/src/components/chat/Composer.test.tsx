@@ -1,0 +1,51 @@
+//! Checks the compact draft controls and the context breakdown.
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { Composer } from "./Composer";
+import { useRemoteStore } from "~/transport/store";
+
+vi.mock("~/lib/theme", () => ({ readStoredTheme: () => "auto", applyThemeToDom: () => "light" }));
+import { ContextDetails } from "./ContextMeter";
+
+it("keeps only add and send inside the writing surface", () => {
+  const state = useRemoteStore.getInitialState();
+  const previous = state.place;
+  try {
+    state.place = { kind: "draft", workspace: "/repo", agent: "codex" };
+    const html = renderToStaticMarkup(<Composer />);
+    const row = html.split("composer-glass")[1]?.split("composer-settings")[0];
+    expect(row).toContain("textarea");
+    expect(row?.match(/<button/g)).toHaveLength(2);
+    expect(row).toContain("lucide-plus");
+  } finally {
+    state.place = previous;
+  }
+});
+it("separates usage from capacity and only shows reported breakdowns", () => {
+  const html = renderToStaticMarkup(<ContextDetails zh={false} data={{used:80400,limit:400000,mcp:["Read"],skills:["Review"]}}/>);
+  for (const text of ["20% used","80.4K / 400K","319.6K","Read","Review"]) expect(html).toContain(text);
+  expect(html).not.toContain("33K");
+});
+
+it("shows measured usage separately from available tools and project files", () => {
+  const html = renderToStaticMarkup(<ContextDetails zh data={{
+    used: 80400, limit: 400000, categories: [["Cached input",80000],["New input",400]],
+    mcp:["docs / read"], skills:["review"], catalog:{tools:2000,skills:1100,files:[["AGENTS.md",500]],compact:320000},
+  }}/>);
+  for (const text of ["缓存输入","新增输入","AGENTS.md","320K","319.6K","≈2K","≈1.1K"]) expect(html).toContain(text);
+});
+
+import { modelGroups } from "./modelGroups";
+
+it("keeps same-name Claude choices distinct and searchable by provider", () => {
+  const a = {id:"a",label:"MiniMax",provider:"WorkBuddy CN"};
+  const b = {id:"b",label:"MiniMax",provider:"Local"};
+  expect(modelGroups([a,b],"workbuddy")).toEqual([["WorkBuddy CN",[a]]]);
+  expect(modelGroups([a,b],"")).toEqual([["WorkBuddy CN",[a]],["Local",[b]]]);
+});
+
+import { WorkLogGroup } from "./WorkLog";
+it("shows the most recent command before expanding the tool calls", () => {
+ const html=renderToStaticMarkup(<WorkLogGroup rows={[{key:"a",kind:"tool",tool:{title:"Run", command:"git status"}}] as any} onPreviewFile={()=>{}}/>);
+ expect(html).toContain("git status");
+});

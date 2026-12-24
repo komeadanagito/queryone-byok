@@ -1,0 +1,173 @@
+@use "../../styles/typography" as type;
+
+.page {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 16px;
+}
+
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 16px;
+
+  & + & {
+    border-top: 1px solid var(--vscode-sideBar-border);
+  }
+}
+
+.settingCopy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+    line-height: 1.45;
+  }
+}
+
+.importRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 16px;
+}
+
+.themeSegment {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  flex-shrink: 0;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: var(--q-radius-pill);
+
+  button {
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 13px;
+    color: var(--vscode-descriptionForeground);
+    background: transparent;
+    border: 0;
+    border-radius: var(--q-radius-pill);
+    font-size: type.$font-size-xs;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color 180ms ease,
+      color 160ms ease,
+      box-shadow 180ms ease,
+      transform 120ms var(--q-ease-spring);
+
+    &:hover {
+      color: var(--vscode-foreground);
+    }
+
+    &:active {
+      transform: scale(0.96);
+    }
+  }
+
+  .selected {
+    color: var(--vscode-foreground);
+    font-weight: 600;
+    background: var(--vscode-editorWidget-background);
+    box-shadow: 0 1px 4px rgb(20 30 48 / 10%), 0 0 0 1px rgb(20 30 48 / 5%);
+  }
+}
+
+:global(:root[data-theme="default-dark"]) .themeSegment .selected {
+  background: rgb(255 255 255 / 14%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 32%), inset 0 1px 0 rgb(255 255 255 / 12%);
+}
+
+.languageControl {
+  width: 184px;
+  flex: 0 0 auto;
+}
+
+.portSettings {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.portFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.portFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.portValue {
+  min-width: 0;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 12px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: var(--q-radius-input);
+
+  strong {
+    font-size: type.$font-size-xs;
+    font-weight: 550;
+  }
+
+  span {
+    color: var(--vscode-foreground);
+    font-family: var(--oa-code-font);
+    font-size: type.$font-size-xs;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 680px) {
+  .portFields {
+    grid-template-columns: 1fr;
+  }
+
+  .importRow,
+  .settingRow {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .languageControl {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .themeSegment button {
+    transition: none;
+  }
+}
