@@ -12,7 +12,7 @@ import controls from "../shared/ui/Controls.module.scss";
 import { Icon } from "../shared/ui/Icon";
 import { TooltipTrigger } from "../shared/ui/TooltipTrigger";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
-import { claudeIcon, flatColorAreaChartIcon, flatColorCrystalOscillatorIcon, flatColorSalesPerformanceIcon, flatColorSettingsIcon, flatColorSmartphoneIcon, openAiIcon, refreshIcon, zedIcon } from "../shared/ui/icons";
+import { claudeIcon, flatColorAboutIcon, flatColorAreaChartIcon, flatColorCrystalOscillatorIcon, flatColorSalesPerformanceIcon, flatColorSettingsIcon, flatColorSmartphoneIcon, openAiIcon, refreshIcon, zedIcon } from "../shared/ui/icons";
 import { useMessage } from "../shared/ui/message";
 import { VirtualList } from "../shared/virtual/VirtualList";
 import { appStore, useAppStore } from "../shared/store/appStore";
@@ -25,9 +25,12 @@ import { PageActionsTarget } from "./PageActions";
 
 type MenuItem =
   | { kind: "page"; path: string; label: string; icon: IconifyIcon | string }
+  | { kind: "external"; id: string; label: string; icon: IconifyIcon | string }
   | { kind: "group"; label: string };
 
 const keptAlivePages = ["/", "/calls", "/remote", "/settings", "/harness/cursor", "/harness/zed", "/harness/claude", "/harness/codex", "/harness/antigravity", "/plugins"];
+const tutorialReadStorageKey = "queryone-byok:tutorial-read";
+const tutorialUrl = "https://queryone.casa/docs/tutorials/cursor/";
 
 export function AppLayout() {
   const { busy, cursorHarness, zedHarness, workspaceExtension } = useAppStore();
@@ -40,6 +43,7 @@ export function AppLayout() {
   const [currentVersion, setCurrentVersion] = useState("");
   const [leftActionTarget, setLeftActionTarget] = useState<HTMLDivElement | null>(null);
   const [rightActionTarget, setRightActionTarget] = useState<HTMLDivElement | null>(null);
+  const [confirmTutorial, setConfirmTutorial] = useState(false);
 
   useEffect(() => {
     let disposed = false;
@@ -85,6 +89,13 @@ export function AppLayout() {
       nav.removeEventListener("scroll", measure, { capture: true });
     };
   }, [location.pathname, cursorHarness?.settings_applied, zedHarness?.enabled, availableVersion, pluginsNeedAttention]);
+  const [tutorialRead, setTutorialRead] = useState(() => {
+    try {
+      return localStorage.getItem(tutorialReadStorageKey) === "true";
+    } catch {
+      return false;
+    }
+  });
   const menuItems: MenuItem[] = [
     { kind: "page", path: "/", label: t("数据概览"), icon: flatColorAreaChartIcon },
     { kind: "page", path: "/calls", label: t("调用详细"), icon: flatColorSalesPerformanceIcon },
@@ -98,7 +109,22 @@ export function AppLayout() {
     { kind: "page", path: "/remote", label: t("手机遥控"), icon: flatColorSmartphoneIcon },
     { kind: "page", path: "/plugins", label: t("插件配置"), icon: flatColorCrystalOscillatorIcon },
     { kind: "page", path: "/settings", label: t("系统设置"), icon: flatColorSettingsIcon },
+    { kind: "external", id: "tutorial", label: t("使用教程"), icon: flatColorAboutIcon },
   ];
+
+  const openTutorial = useCallback(() => {
+    setConfirmTutorial(false);
+    void api.openExternalUrl(tutorialUrl)
+      .then(() => {
+        setTutorialRead(true);
+        try {
+          localStorage.setItem(tutorialReadStorageKey, "true");
+        } catch {
+          // Read state remains valid for the current session when storage is unavailable.
+        }
+      })
+      .catch((cause) => message(cause instanceof Error ? cause.message : String(cause)));
+  }, [message]);
 
   const showUpdateReminder = Boolean(availableVersion && dismissedVersion !== availableVersion);
 
@@ -129,13 +155,27 @@ export function AppLayout() {
         />
         <VirtualList
           items={menuItems}
-          itemKey={(item) => item.kind === "group" ? `group-${item.label}` : item.path}
+          itemKey={(item) => item.kind === "group" ? `group-${item.label}` : item.kind === "external" ? `external-${item.id}` : item.path}
           estimatedItemHeight={36}
           itemGap={3}
           className={`${styles.navigationList} scroll-shadow-bottom`}
         >
           {(item) => item.kind === "group"
           ? <div className={styles.navigationGroup} key={`group-${item.label}`}>{item.label}</div>
+          : item.kind === "external"
+          ? <div className={styles.navigationRow} key={item.id}>
+            <button
+              type="button"
+              aria-label={`${item.label}${tutorialRead ? "" : `，${t("未读")}`}`}
+              onClick={() => setConfirmTutorial(true)}
+            >
+              {typeof item.icon === "string"
+                ? <Icon src={item.icon} size="1.3em" />
+                : <Icon icon={item.icon} size="1.3em" />}
+              <span>{item.label}</span>
+              {!tutorialRead && <span className={styles.menuIndicatorDot} aria-hidden="true" />}
+            </button>
+          </div>
           : <div className={styles.navigationRow} key={item.path}>
             <NavLink to={item.path} end={item.path === "/"}>
               {item.path === "/remote" && remoteAccount?.bound
@@ -163,6 +203,17 @@ export function AppLayout() {
         </VirtualList>
       </nav>
     </Card>
+    <ConfirmDialog
+      id="open-tutorial-dialog"
+      open={confirmTutorial}
+      title={t("打开使用教程？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("打开教程")}
+      onCancel={() => setConfirmTutorial(false)}
+      onConfirm={openTutorial}
+    >
+      <p>{t("将在系统浏览器中打开使用教程，是否继续？")}</p>
+    </ConfirmDialog>
     <ConfirmDialog
       id="app-update-reminder-dialog"
       open={showUpdateReminder}

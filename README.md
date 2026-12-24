@@ -19,7 +19,7 @@
 
 一个开源的本地 AI 模型网关与多工具统一管理桌面端应用，支持多种 AI 编程工具、模型协议与可视化管理功能。
 
-[下载最新版本](https://github.com/komeadanagito/queryone-byok/releases/latest) · [提交反馈](https://github.com/komeadanagito/queryone-byok/issues)
+[下载最新版本](https://github.com/komeadanagito/queryone-byok/releases/latest) · [使用教程](https://queryone.casa/docs/tutorials/cursor/) · [提交反馈](https://github.com/komeadanagito/queryone-byok/issues)
 
 [![Release](https://img.shields.io/github/v/release/komeadanagito/queryone-byok?style=flat-square)](https://github.com/komeadanagito/queryone-byok/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/komeadanagito/queryone-byok/total?style=flat-square)](https://github.com/komeadanagito/queryone-byok/releases)
