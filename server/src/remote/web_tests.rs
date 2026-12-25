@@ -819,6 +819,43 @@ async fn ssh_text_goes_to_the_original_cursor_session_without_local_workspace_ac
     let chat = phone.hear(|it| it["rows"][0]["text"] == "deploy it").await;
     assert_eq!(chat["readOnly"], true);
     assert_eq!(chat["running"], true);
+    assert_eq!(chat["canSendText"], false);
+    tokio::select! {
+        reply = phone.command(json!({"type":"send","text":"history only"})) => {
+            assert_eq!(reply["code"], "read_only");
+        }
+        call = agents.calls.recv() => panic!("saved history must not issue an RPC: {call:?}"),
+    }
+    agents.watch_event(pb::watch_agent_host_sessions_event::Event::Added(
+        pb::AgentHostSessionAdded {
+            session: Some(session("far")),
+        },
+    ));
+    phone.hear(|it| it["canSendText"] == true).await;
+    let updated = computer.runtime.overview.borrow().view();
+    let copies = updated["workspaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|ws| ws["chats"].as_array().unwrap())
+        .filter(|chat| chat["id"] == "far")
+        .count();
+    assert_eq!(copies, 1, "SSH must not appear as a local chat too");
+    phone
+        .say(json!({"command":{"type":"send","text":"permission denied"}}))
+        .await;
+    let (id, _) = agents
+        .called::<pb::SendAgentHostMessageRequest>("SendMessage")
+        .await;
+    agents
+        .send
+        .send(Box::new(move |cursor| {
+            cursor.refuse(&id, r#"{"kind":"connect_error","code":7}"#);
+        }))
+        .unwrap();
+    let denied = phone.hear_type("refused").await;
+    assert_eq!(denied["code"], "failed");
+    assert!(denied["message"].as_str().unwrap().contains(r#""code":7"#));
     phone
         .say(json!({"command":{"type":"send","text":"and now"}}))
         .await;
@@ -829,6 +866,29 @@ async fn ssh_text_goes_to_the_original_cursor_session_without_local_workspace_ac
     assert_eq!(message.text, "and now");
     agents.answer(&id, pb::SendAgentHostMessageResponse::default());
     phone.hear_type("done").await;
+    phone
+        .say(json!({"command":{"type":"send","text":"session vanished"}}))
+        .await;
+    let (id, _) = agents
+        .called::<pb::SendAgentHostMessageRequest>("SendMessage")
+        .await;
+    agents
+        .send
+        .send(Box::new(move |cursor| {
+            cursor.refuse(&id, r#"{"kind":"connect_error","code":5}"#);
+        }))
+        .unwrap();
+    assert_eq!(phone.hear_type("refused").await["code"], "read_only");
+    agents.watch_event(pb::watch_agent_host_sessions_event::Event::Deleted(
+        pb::AgentHostSessionDeleted {
+            session_id: "far".into(),
+        },
+    ));
+    phone.hear(|it| it["canSendText"] == false).await;
+    assert!(
+        agents.calls.is_empty(),
+        "must not retry or create a session"
+    );
     for command in [
         json!({"type": "stop"}),
         json!({"type": "pick", "kind": "mode", "id": "plan"}),

@@ -22,6 +22,9 @@ it("shows project files and changes for local work and keeps SSH paths off the l
     const render = () => renderToStaticMarkup(<WorkspaceTools />);
     expect(render()).toContain("Files");
     expect(render()).toContain("Changes");
+    expect(render()).toContain("Browser");
+    expect(render()).toContain("Terminal output");
+    expect(render()).toContain("Side chat");
     state.place.workspace = "ssh://box/project";
     expect(render()).not.toContain("Files");
     expect(render()).not.toContain("Changes");
@@ -46,6 +49,31 @@ it("offers all five desktop workspace tools with the project name and change cou
   } finally {
     vi.unstubAllGlobals();
     Object.assign(state, before);
+  }
+});
+
+import { AddressForm, TerminalOutput } from "./WebTools";
+
+it("lists each web link once and keeps credentials and non-web links out of the phone browser", () => {
+  const state = useRemoteStore.getInitialState();
+  const previous = state.rows;
+  try {
+    state.rows = [{ key: "1", kind: "assistant", blocks: [{ runs: [
+      { text: "Docs", href: "https://example.com/docs" },
+      { text: "Again", href: "https://example.com/docs" },
+      { text: "Private", href: "https://secret@example.com/" },
+      { text: "File", href: "/project/main.rs" },
+    ] }] }];
+    const html = renderToStaticMarkup(<AddressForm zh={false} />);
+    expect(html.match(/href="https:\/\/example.com\/docs"/g)).toHaveLength(1);
+    expect(html).not.toContain("secret");
+    expect(html).not.toContain("main.rs");
+    state.rows = [{ key: "2", kind: "tool", tool: { command: "pwd", output: "/repo" } }];
+    const output = renderToStaticMarkup(<TerminalOutput zh={false} />);
+    expect(output).toContain("pwd");
+    expect(output).toContain("/repo");
+  } finally {
+    state.rows = previous;
   }
 });
 

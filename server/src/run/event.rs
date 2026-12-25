@@ -44,6 +44,7 @@ impl From<crate::Error> for RunFailure {
             Error::Protocol(message) | Error::Config(message) => Self::Protocol(message),
             Error::Provider(message) => Self::Provider(message),
             Error::ProviderRefusal(message) => Self::ProviderRefusal(message),
+            Error::RemoteNotFound(_) => Self::ProviderRefusal(error.to_string()),
             Error::Store(message) => Self::Store(message),
             Error::Cancelled => Self::Client("run was cancelled".into()),
             Error::Http(error) => Self::Provider(error.to_string()),

@@ -146,6 +146,7 @@ export interface ChatPayload {
   queuePaused?: boolean;
   error?: string | null;
   readOnly?: boolean;
+  canSendText?: boolean;
   checkpointRev?: number;
   checkpointThrough?: number;
   retry?: { attempt?: number; seconds?: number } | null;

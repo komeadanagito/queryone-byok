@@ -29,6 +29,7 @@ import { workspaceTitle } from "~/lib/utils";
 import { BrowserPanel } from "./BrowserPanel";
 import { TerminalPanel } from "./TerminalPanel";
 import { Files } from "./Files";
+import { useWebTools } from "./WebTools";
 import { useRemoteStore } from "~/transport/store";
 
 type Instance = "terminal" | "browser";
@@ -75,6 +76,7 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
   const desktop = typeof window !== "undefined" && isDesktopEmbed();
   const store = useRemoteStore.getState();
   const { zh } = copy;
+  const web = useWebTools(zh);
   const online = useRemoteStore((s) => s.online);
   const running = useRemoteStore((s) => s.chat?.running);
   const place = useRemoteStore((s) => s.place);
@@ -414,6 +416,10 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
           action(Globe, labels.browser, () => instance("browser"), visible?.startsWith("browser:"))}
 
         {local && desktop && action(MessageCircle, labels.side, () => open("side"), visible === "side")}
+        {!desktop && web.actions.map(({ icon, label, run }) => (
+          <div key={label}>{action(icon, label, run)}</div>
+        ))}
+        {web.dialog}
         <div className="my-1.5 border-t border-border/60" />
         {local &&
           checkpoints.length > 0 &&

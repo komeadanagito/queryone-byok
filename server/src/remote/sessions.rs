@@ -80,6 +80,14 @@ struct Open {
     ssh: Vec<SshChat>,
 }
 
+impl Open {
+    fn local_sessions(&self) -> impl Iterator<Item = &pb::AgentHostSession> {
+        self.sessions
+            .values()
+            .filter(|row| !self.ssh.iter().any(|chat| chat.id == row.session_id))
+    }
+}
+
 /// A workspace as the phone lists it.
 #[derive(Default)]
 struct Listed<'a> {
@@ -97,7 +105,7 @@ impl Overview {
     ) -> impl Iterator<Item = (&str, pb::AgentHostSessionStatus, i64)> + '_ {
         self.open
             .iter()
-            .flat_map(|open| open.sessions.values())
+            .flat_map(Open::local_sessions)
             .filter(|session| session.parent.is_none())
             .map(|session| {
                 (
@@ -121,7 +129,7 @@ impl Overview {
     > + '_ {
         self.open
             .iter()
-            .flat_map(|open| open.sessions.values())
+            .flat_map(Open::local_sessions)
             .filter(|session| session.parent.is_none())
             .map(|session| {
                 (
@@ -137,7 +145,7 @@ impl Overview {
     pub fn has_workspace(&self, path: &str) -> bool {
         self.open.as_ref().is_some_and(|open| {
             open.workspaces.iter().any(|known| known == path)
-                || open.sessions.values().any(|session| {
+                || open.local_sessions().any(|session| {
                     session.parent.is_none()
                         && workspace_path(session.workspace.as_ref()) == Some(path)
                 })
@@ -152,7 +160,7 @@ impl Overview {
             return Vec::new();
         };
         let mut workspaces = open.workspaces.clone();
-        for session in open.sessions.values() {
+        for session in open.local_sessions() {
             if let Some(path) = workspace_path(session.workspace.as_ref()) {
                 if !workspaces.iter().any(|known| known == path) {
                     workspaces.push(path.to_owned());
@@ -167,7 +175,20 @@ impl Overview {
         open.is_some_and(|open| open.ssh.iter().any(|chat| chat.id == session))
     }
 
+    /// A stored SSH composer is not necessarily addressable by this Agents Window.
+    pub fn can_send_ssh_text(&self, session: &str) -> bool {
+        self.is_ssh(session)
+            && self
+                .open
+                .as_ref()
+                .and_then(|open| open.sessions.get(session))
+                .is_some_and(|row| row.parent.is_none())
+    }
+
     pub fn workspace_of(&self, session: &str) -> Option<String> {
+        if self.is_ssh(session) {
+            return None;
+        }
         let session = self.open.as_ref()?.sessions.get(session)?;
         workspace_path(session.workspace.as_ref()).map(ToOwned::to_owned)
     }
@@ -218,7 +239,7 @@ impl Overview {
             listed.entry(path.clone()).or_default().path = path;
         }
         // A subagent's session is part of the conversation that started it.
-        for session in open.sessions.values().filter(|it| it.parent.is_none()) {
+        for session in open.local_sessions().filter(|it| it.parent.is_none()) {
             let Some(path) = workspace_path(session.workspace.as_ref()) else {
                 continue;
             };

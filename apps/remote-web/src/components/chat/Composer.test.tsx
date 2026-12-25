@@ -7,6 +7,24 @@ import { useRemoteStore } from "~/transport/store";
 vi.mock("~/lib/theme", () => ({ readStoredTheme: () => "auto", applyThemeToDom: () => "light" }));
 import { ContextDetails } from "./ContextMeter";
 
+it("explains when Cursor only has SSH history and restores text input when the session is live", () => {
+  const state = useRemoteStore.getInitialState();
+  const previous = { ...state };
+  try {
+    state.locale = "zh";
+    state.place = { kind: "session", workspace: "ssh://host/repo", session: "far" };
+    state.chat = { type: "chat", session: "far", readOnly: true, canSendText: false };
+    const render = () => renderToStaticMarkup(<Composer />);
+    expect(render()).toContain("请在 Cursor 中打开原 SSH 会话");
+    expect(render()).toMatch(/<textarea[^>]*\breadonly\b/i);
+    state.chat.canSendText = true;
+    expect(render()).toContain("向 Cursor SSH 会话发送文字");
+    expect(render()).not.toMatch(/<textarea[^>]*\breadonly\b/i);
+  } finally {
+    Object.assign(state, previous);
+  }
+});
+
 it("keeps only add and send inside the writing surface", () => {
   const state = useRemoteStore.getInitialState();
   const previous = state.place;

@@ -282,6 +282,7 @@ export function Composer() {
 
   const running = Boolean(chat?.running);
   const readOnly = Boolean(chat?.readOnly);
+  const historyOnly = readOnly && chat?.canSendText === false;
   const editor = useRef<EditorView | null>(null);
   const caret = useRef<number | null>(null);
   const inline = text.search(elementPattern) >= 0;
@@ -465,7 +466,7 @@ export function Composer() {
   const canStop = !chat?.externalRunning && !readOnly && running && !quotes.length && !text.trim() && photos.length === 0;
   const externalBlocked = chat?.externalRunning && (readOnly || typeof window === "undefined" || !isDesktopEmbed());
   const canSend =
-    online && !externalBlocked && !sending && (canStop || quotes.length > 0 || text.trim().length > 0 || photos.length > 0);
+    online && !historyOnly && !externalBlocked && !sending && (canStop || quotes.length > 0 || text.trim().length > 0 || photos.length > 0);
 
   const submit = async () => {
     if (!canSend) return;
@@ -646,11 +647,12 @@ export function Composer() {
           </div>
         )}
         {/* Main Liquid Glass Composer Card */}
+        {historyOnly && <p role="status" className="mb-2 px-2 text-xs text-muted-foreground">{copy.composer.sshHistory}</p>}
         {readOnly ? (
           <div ref={surface} className="composer-glass flex items-center gap-2 rounded-[15px] px-3 py-1.5">
             <textarea ref={textareaRef} rows={1} className="max-h-[210px] min-w-0 flex-1 resize-none bg-transparent outline-none"
               value={text} onChange={(e) => setDraftText(key, e.target.value)} onKeyDown={handleKeyDown}
-              placeholder={copy.composer.sshText} aria-label={copy.composer.sshText} />
+              readOnly={historyOnly} placeholder={historyOnly ? "" : copy.composer.sshText} aria-label={historyOnly ? copy.composer.sshHistory : copy.composer.sshText} />
             <Button size="icon-sm-pill" disabled={!canSend} aria-label={copy.composer.send} onClick={() => void submit()}>
               <SendIcon className="size-4" />
             </Button>

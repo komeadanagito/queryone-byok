@@ -1560,10 +1560,20 @@ impl<'a> Session<'a> {
                 },
                 None => self.chosen().await?.ok_or(Refusal::NoModel)?,
             };
-            self.runtime
+            if !self.overview.borrow().can_send_ssh_text(&session) {
+                return Err(Refusal::ReadOnly);
+            }
+            // The session can disappear between WatchSessions and SendMessage.
+            match self
+                .runtime
                 .sessions
                 .send(&session, text, mode, model, &[])
-                .await?;
+                .await
+            {
+                Err(Error::RemoteNotFound(_)) => return Err(Refusal::ReadOnly),
+                Err(error) => return Err(error.into()),
+                Ok(_) => {}
+            }
             return Ok(json!({"type":"done","session":session}));
         }
         let chat = self.chat.as_mut().ok_or(Refusal::Offline)?;
@@ -2193,8 +2203,12 @@ impl<'a> Session<'a> {
     }
 
     fn is_read_only(&self) -> bool {
-        let session = self.chat.as_ref().and_then(Chat::session);
-        session.is_some_and(|session| self.overview.borrow().is_ssh(session))
+        self.chat.as_ref().is_some_and(|chat| {
+            chat.kept.is_some()
+                || chat
+                    .session()
+                    .is_some_and(|id| self.overview.borrow().is_ssh(id))
+        })
     }
 
     async fn reattach(&mut self) {

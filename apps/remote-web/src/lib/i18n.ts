@@ -81,6 +81,7 @@ export function getCopy(locale: Locale) {
     composer: {
       placeholder: zh ? "输入消息、指令或问题…" : "Ask anything…",
       queuePlaceholder: zh ? "Agent 运行中，可继续补充指令…" : "Agent is working — send a follow-up…",
+      sshHistory: zh ? "当前仅有历史记录，请在 Cursor 中打开原 SSH 会话，等待连接后再发送。" : "History only. Open the original SSH chat in Cursor and wait for it to connect before sending.",
       sshText: zh ? "向 Cursor SSH 会话发送文字…" : "Send text to Cursor SSH…",
       send: zh ? "发送" : "Send",
       stop: zh ? "停止生成" : "Stop",

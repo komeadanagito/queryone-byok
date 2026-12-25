@@ -111,6 +111,14 @@ impl Session<'_> {
         status["modelName"] = json!(chat.shown.as_ref().map(|(model, _)| &model.name));
         status["tuning"] = json!(chat.shown.as_ref().map(|(_, tuning)| tuning));
         status["readOnly"] = json!(read_only);
+        if read_only {
+            status["canSendText"] = json!(
+                chat.kept.is_some()
+                    && chat
+                        .session()
+                        .is_some_and(|id| self.overview.borrow().can_send_ssh_text(id))
+            );
+        }
         status["checkpointRev"] = json!(chat.checkpoint_rev.load(Ordering::Relaxed));
         status["retry"] = json!(chat
             .session()

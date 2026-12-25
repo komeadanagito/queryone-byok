@@ -316,6 +316,11 @@ fn disconnected() -> Error {
 }
 
 fn refusal(error: &str) -> Error {
+    if let Ok(details) = serde_json::from_str::<serde_json::Value>(error) {
+        if details["kind"] == "connect_error" && details["code"] == 5 {
+            return Error::RemoteNotFound(error.into());
+        }
+    }
     Error::Provider(format!("Grok Build refused the remote request: {error}"))
 }
 

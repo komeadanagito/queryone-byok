@@ -2,6 +2,7 @@
 import {
   ArrowRightLeftIcon,
   HistoryIcon,
+  GitCompareArrowsIcon,
   FolderOpenIcon,
   MonitorIcon,
   MoreHorizontalIcon,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { useWebTools } from "../layout/WebTools";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverOption, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { getCopy } from "~/lib/i18n";
@@ -31,9 +33,13 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
   const copy = getCopy(locale);
   const [open, setOpen] = useState(false);
 
+  const web = useWebTools(copy.zh);
+  const local = place?.workspace && !place.workspace.startsWith("ssh://");
   if (!place && !mobileMode) return null;
 
   return (
+    <>
+    {web.dialog}
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
@@ -47,7 +53,7 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
       >
         <MoreHorizontalIcon className="size-4" />
       </PopoverTrigger>
-      <PopoverPopup side="bottom" align="end" className="w-52">
+      <PopoverPopup side="bottom" align="end" className="max-h-[75dvh] w-52 overflow-y-auto">
         {place ? (
           <PopoverOption
             icon={<SearchIcon className="size-3.5" />}
@@ -58,7 +64,7 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
             }}
           />
         ) : null}
-        {place?.workspace && !place.workspace.startsWith("ssh://") && (
+        {local && (
           <PopoverOption
             icon={<FolderOpenIcon className="size-3.5" />}
             label={copy.zh ? "项目文件" : "Project files"}
@@ -68,7 +74,15 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
             }}
           />
         )}
-        {place?.kind === "session" ? (
+        {local && (
+          <PopoverOption icon={<GitCompareArrowsIcon className="size-3.5" />} label={copy.zh ? "更改" : "Changes"}
+            onClick={() => { setOpen(false); setDiffTab("changes"); setDiffPanelOpen(true); }} />
+        )}
+        {place && web.actions.map(({ icon: Icon, label, run }) => (
+          <PopoverOption key={label} icon={<Icon className="size-3.5" />} label={label}
+            onClick={() => { setOpen(false); run(); }} />
+        ))}
+        {local && place?.kind === "session" ? (
           <PopoverOption
             icon={<HistoryIcon className="size-3.5" />}
             label={`${copy.diff.checkpointsTab}${checkpoints.length ? ` (${checkpoints.length})` : ""}`}
@@ -101,5 +115,6 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
         ) : null}
       </PopoverPopup>
     </Popover>
+    </>
   );
 }

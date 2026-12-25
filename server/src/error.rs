@@ -23,6 +23,8 @@ pub enum Error {
     Cancelled,
     #[error("run not found: {0}")]
     RunNotFound(String),
+    #[error("Grok Build did not find the requested resource: {0}")]
+    RemoteNotFound(String),
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     #[error("database migration error: {0}")]
@@ -64,7 +66,7 @@ impl IntoResponse for Error {
             Self::Config(_) | Self::Protocol(_) | Self::Decode(_) | Self::Json(_) => {
                 StatusCode::BAD_REQUEST
             }
-            Self::RunNotFound(_) => StatusCode::NOT_FOUND,
+            Self::RunNotFound(_) | Self::RemoteNotFound(_) => StatusCode::NOT_FOUND,
             Self::Provider(_) | Self::ProviderRefusal(_) | Self::Http(_) => StatusCode::BAD_GATEWAY,
             Self::Cancelled => StatusCode::CONFLICT,
             Self::Store(_)
@@ -100,7 +102,7 @@ impl IntoResponse for Error {
                 false,
                 true,
             )),
-            Self::RunNotFound(_) => Some(cursor_error_detail(
+            Self::RunNotFound(_) | Self::RemoteNotFound(_) => Some(cursor_error_detail(
                 ai::error_details::Error::CustomMessage,
                 "Not Found",
                 message.clone(),

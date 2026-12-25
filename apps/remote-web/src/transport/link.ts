@@ -374,25 +374,42 @@ export class RemoteLink {
     this.target = target;
     window.addEventListener("online", this.handleWake);
     window.addEventListener("focus", this.handleWake);
+    window.addEventListener("pagehide", this.pause);
+    window.addEventListener("pageshow", this.handleVisibility);
     document.addEventListener("visibilitychange", this.handleVisibility);
   }
 
+  private paused = document.hidden;
+  private openedAt = 0;
+  private retries = 0;
+
+  private pause = () => {
+    // A suspended page cannot measure network timeouts, but its socket may still be live.
+    this.paused = true;
+    this.clearRetry();
+    this.clearTimers();
+    if (this.slow) {
+      this.slow = false;
+      this.cb.onSlow(false);
+    }
+  };
+
   private handleVisibility = () => {
-    if (!document.hidden) this.handleWake();
+    if (document.hidden) return this.pause();
+    this.paused = false;
+    this.handleWake();
   };
 
   private handleWake = () => {
-    if (this.closed) return;
-    this.retryMs = RETRY_MIN_MS;
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
-      this.connect();
-      return;
-    }
-    this.sendPing();
+    if (this.closed || this.paused || document.hidden || this.probeTimer !== null) return;
+    const ws = this.socket;
+    if (ws && ws.readyState === WebSocket.CONNECTING) this.watchDeadline(ws);
+    else if (ws?.readyState === WebSocket.OPEN) this.sendPing();
+    else if (!ws || ws.readyState === WebSocket.CLOSING) this.connect();
   };
 
   connect() {
-    if (this.closed) return;
+    if (this.closed || this.paused || (this.socket && this.socket.readyState === WebSocket.CONNECTING)) return;
     this.clearRetry();
     this.clearTimers();
     this.refusePending();
@@ -403,6 +420,8 @@ export class RemoteLink {
     const ws = new WebSocket(wsUrl.toString());
     this.socket = ws;
     prev?.close();
+    this.openedAt = 0;
+    this.watchDeadline(ws);
 
     ws.onopen = () => {
       if (this.socket !== ws) return;
@@ -410,6 +429,7 @@ export class RemoteLink {
         ws.send(JSON.stringify({ token: this.token }));
       }
       this.markHeard();
+      this.openedAt = Date.now();
       this.cb.onOpen();
     };
 
@@ -429,7 +449,7 @@ export class RemoteLink {
         this.handleRevoked();
         return;
       }
-      this.handleDrop();
+      this.handleDrop(ev.code);
     };
   }
 
@@ -458,6 +478,8 @@ export class RemoteLink {
     this.closed = true;
     window.removeEventListener("online", this.handleWake);
     window.removeEventListener("focus", this.handleWake);
+    window.removeEventListener("pagehide", this.pause);
+    window.removeEventListener("pageshow", this.handleVisibility);
     document.removeEventListener("visibilitychange", this.handleVisibility);
     this.clearRetry();
     this.clearTimers();
@@ -493,7 +515,11 @@ export class RemoteLink {
     this.cb.onMessage(msg);
   }
 
-  private handleDrop() {
+  private handleDrop(reason: number | string) {
+    console.debug("Remote connection lost", {
+      reason, background: this.paused, retries: ++this.retries,
+      connectedMs: this.openedAt ? Date.now() - this.openedAt : 0,
+    });
     this.clearTimers();
     if (this.slow) {
       this.slow = false;
@@ -502,7 +528,7 @@ export class RemoteLink {
     this.socket = null;
     this.refusePending();
     this.cb.onClose();
-    if (this.closed) return;
+    if (this.closed || this.paused) return;
     const delay = this.retryMs;
     this.retryMs = Math.min(this.retryMs * 2, RETRY_MAX_MS);
     this.retryTimer = window.setTimeout(() => {
@@ -516,25 +542,29 @@ export class RemoteLink {
       this.slow = false;
       this.cb.onSlow(false);
     }
-    this.quietTimer = window.setTimeout(() => {
-      if (document.hidden) this.markHeard();
-      else this.sendPing();
-    }, QUIET_MS);
+    if (!this.paused) this.quietTimer = window.setTimeout(() => this.sendPing(), QUIET_MS);
   }
 
   private sendPing() {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     // Server `enum Request` only recognizes `"overview"` (no `"ping"` variant);
     // sending `"overview"` both probes liveness and refreshes sidebar state.
+    if (this.paused || document.hidden) return;
     this.tell(KEEPALIVE_REQUEST);
     this.clearTimers();
+    this.watchDeadline(this.socket);
+  }
+
+  private watchDeadline(ws: WebSocket) {
     this.lateTimer = window.setTimeout(() => {
       this.slow = true;
       this.cb.onSlow(true);
     }, SLOW_MS);
     this.probeTimer = window.setTimeout(() => {
-      this.socket?.close();
-      this.handleDrop();
+      if (this.socket !== ws || this.paused || document.hidden) return;
+      const reason = ws.readyState === WebSocket.CONNECTING ? "handshake timeout" : "probe timeout";
+      ws.close();
+      this.handleDrop(reason);
     }, REPLY_MS);
   }
 

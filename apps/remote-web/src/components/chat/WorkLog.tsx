@@ -10,7 +10,7 @@ import type { TranscriptRow } from "~/lib/protocol";
 import { cn } from "~/lib/utils";
 import { useRemoteStore } from "~/transport/store";
 
-function ShellCommandBlock({
+export function ShellCommandBlock({
   command,
   output,
 }: {
