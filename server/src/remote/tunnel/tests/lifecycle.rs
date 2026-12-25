@@ -169,7 +169,9 @@ fn relay_retry_delays_include_jitter_and_never_precede_retry_after() {
     assert_eq!(retry::delay(1, 0., None), Duration::from_secs(1));
     assert_eq!(retry::delay(1, 1., None), Duration::from_secs(2));
     assert_eq!(retry::delay(2, 0.5, None), Duration::from_secs(3));
-    assert_eq!(retry::delay(10000, 1., None), Duration::from_secs(300));
+    assert_eq!(retry::delay(5, 1., None), Duration::from_secs(30));
+    assert_eq!(retry::delay(10000, 0., None), Duration::from_secs(15));
+    assert_eq!(retry::delay(10000, 1., None), Duration::from_secs(30));
     assert_eq!(
         retry::delay(8, 0., Some(Duration::from_secs(400))),
         Duration::from_secs(400)
@@ -181,4 +183,67 @@ fn only_a_registered_connection_that_stayed_alive_resets_backoff() {
     assert_eq!(retry::next_attempt(5, None), 6);
     assert_eq!(retry::next_attempt(5, Some(Duration::from_secs(29))), 6);
     assert_eq!(retry::next_attempt(5, Some(Duration::from_secs(30))), 1);
+}
+
+#[tokio::test]
+async fn transient_disconnect_schedules_retry_and_reconnects() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::extract::ws::Message;
+
+    let remote = remote_control().await;
+    let connections = Arc::new(AtomicUsize::new(0));
+    let drop_first = Arc::new(tokio::sync::Notify::new());
+    let connect = {
+        let connections = connections.clone();
+        let drop_first = drop_first.clone();
+        move |ws: WebSocketUpgrade, headers: axum::http::HeaderMap| {
+            let connections = connections.clone();
+            let drop_first = drop_first.clone();
+            async move {
+                let host = headers["host"].to_str().unwrap().to_owned();
+                let n = connections.fetch_add(1, Ordering::SeqCst);
+                ws.on_upgrade(move |mut socket| async move {
+                    let frame = json!({
+                        "type": "ready",
+                        "machine_id": "m-test",
+                        "url": format!("http://{host}/m/m-test")
+                    });
+                    socket
+                        .send(Message::Text(frame.to_string().into()))
+                        .await
+                        .unwrap();
+                    if n == 0 {
+                        drop_first.notified().await;
+                        let _ = socket.send(Message::Close(None)).await;
+                    } else {
+                        let _ = socket.recv().await;
+                    }
+                })
+            }
+        }
+    };
+    let relay = server(Router::new().route("/tunnel/connect", get(connect))).await;
+    bind(&remote, relay).await;
+    assert_eq!(wait_phase(&remote, "connected").await["attempt"], 1);
+
+    drop_first.notify_one();
+    let retrying = wait_phase(&remote, "retrying").await;
+    assert!(retrying["retry_at_ms"].is_number());
+
+    // First reconnect backoff is jittered in [1s, 2s]; allow up to 4s to reconnect.
+    let mut reconnected = None;
+    for _ in 0..160 {
+        let state = status(&remote).await;
+        if state["phase"] == "connected" && state["attempt"] == 2 {
+            reconnected = Some(state);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let reconnected =
+        reconnected.expect("tunnel must reconnect automatically after transient close");
+    assert_eq!(reconnected["connected"], true);
+    assert!(connections.load(Ordering::SeqCst) >= 2);
+    remote.disable().await.unwrap();
 }

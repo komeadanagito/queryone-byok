@@ -93,9 +93,12 @@ pub(super) fn parse_retry_after(raw: &str, now_ms: i64) -> Option<Duration> {
     (millis > 0).then(|| Duration::from_millis(millis.min(900_000) as u64))
 }
 
+// Cap reconnect backoff at 30s so desktop recovers promptly after sleep or brief network flaps.
+const MAX_BACKOFF_MS: u64 = 30_000;
+
 // T3 connection/supervisor.ts retryDelayMs, with managedTunnelStartup.ts's relay lower bound.
 pub(super) fn delay(attempt: u32, random: f64, retry_after: Option<Duration>) -> Duration {
-    let ceiling = (1_000u64 << attempt.min(9)).min(300_000);
+    let ceiling = (1_000u64 << attempt.min(9)).min(MAX_BACKOFF_MS);
     let jittered = (ceiling as f64 / 2.0 * (1.0 + random)).round();
     Duration::from_millis(jittered as u64).max(retry_after.unwrap_or_default())
 }

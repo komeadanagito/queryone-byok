@@ -160,10 +160,37 @@ impl Supervisor {
     async fn run(&self, cfg: WebTunnelSettings, phones: Phones) {
         let name = computer_name();
         let mut attempt: u32 = 1;
+        let mut has_connected = false;
         loop {
             let (failure, uptime) = match transport::connect(&cfg, &name).await {
-                Err(error) => (error, None),
+                Err(error) => {
+                    tracing::warn!(
+                        machine_id = %cfg.machine_id,
+                        attempt,
+                        cause = ?error.cause,
+                        phase = ?error.phase,
+                        error = error.message,
+                        "web tunnel connect failed"
+                    );
+                    (error, None)
+                }
                 Ok((socket, url, activity)) => {
+                    if has_connected || attempt > 1 {
+                        tracing::info!(
+                            machine_id = %cfg.machine_id,
+                            url = %url,
+                            attempt,
+                            "web tunnel reconnected"
+                        );
+                    } else {
+                        tracing::info!(
+                            machine_id = %cfg.machine_id,
+                            url = %url,
+                            attempt,
+                            "web tunnel connected"
+                        );
+                    }
+                    has_connected = true;
                     let start = Instant::now();
                     let (sender, checks) = mpsc::channel(8);
                     let status = Snapshot {
@@ -178,7 +205,16 @@ impl Supervisor {
                         _ = reachability::monitor(status, checks, &url, &cfg.machine_id, self) => return,
                     };
                     let Err(error) = result else { return };
-                    (error, Some(start.elapsed()))
+                    let elapsed = start.elapsed();
+                    tracing::warn!(
+                        machine_id = %cfg.machine_id,
+                        cause = ?error.cause,
+                        phase = ?error.phase,
+                        uptime_ms = elapsed.as_millis() as u64,
+                        error = error.message,
+                        "web tunnel disconnected"
+                    );
+                    (error, Some(elapsed))
                 }
             };
             let failure = if failure.revoke_binding {
@@ -212,6 +248,13 @@ impl Supervisor {
             })
             .await;
             let Some(delay) = wait else { return };
+            tracing::info!(
+                machine_id = %cfg.machine_id,
+                attempt = next,
+                delay_ms = delay.as_millis() as u64,
+                cause = ?failure.cause,
+                "web tunnel scheduling reconnect"
+            );
             tokio::time::sleep(delay).await;
             attempt = next;
             self.publish(Snapshot::connecting(attempt)).await;

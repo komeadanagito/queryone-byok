@@ -43,6 +43,8 @@ use crate::{
 const MAX_RESPONSE_BODY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_RELAY_FRAME_BYTES: usize = 2 * 1024 * 1024;
 const MAX_IN_FLIGHT: usize = 256;
+const BROWSER_CHANNEL_CAPACITY: usize = 256;
+const BROWSER_SEND_TIMEOUT: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
 const HEARTBEAT: Duration = Duration::from_secs(20);
 const LIVENESS_TIMEOUT: Duration = Duration::from_secs(60);
@@ -212,7 +214,7 @@ struct Browser {
 type Outgoing = mpsc::Sender<(Id, TunnelFrame)>;
 
 async fn browser(id: String, phones: Phones, rx: mpsc::Receiver<String>, output: Outgoing) {
-    let (tx, mut replies) = mpsc::channel(64);
+    let (tx, mut replies) = mpsc::channel(BROWSER_CHANNEL_CAPACITY);
     let serve = web::serve(Wire::Tunnel(TunnelWire { tx, rx }), phones, None);
     let forward = async {
         while let Some(data) = replies.recv().await {
@@ -229,6 +231,18 @@ async fn browser(id: String, phones: Phones, rx: mpsc::Receiver<String>, output:
             .await;
     };
     tokio::join!(serve, forward);
+}
+
+// Apply bounded async backpressure on bursty client input (e.g. rapid messages or image chunks)
+// before closing the browser channel rather than dropping frames.
+async fn forward_browser_text(input: &mpsc::Sender<String>, data: String, wait: Duration) -> bool {
+    match input.try_send(data) {
+        Ok(()) => true,
+        Err(mpsc::error::TrySendError::Full(data)) => {
+            matches!(time::timeout(wait, input.send(data)).await, Ok(Ok(())))
+        }
+        Err(mpsc::error::TrySendError::Closed(_)) => false,
+    }
 }
 
 async fn write(socket: &mut Socket, message: Message) -> Result<(), Failure> {
@@ -325,18 +339,27 @@ pub(super) async fn serve(
                         if tasks.len() >= MAX_IN_FLIGHT {
                             TunnelFrame::WsClose { id }
                         } else {
-                            let (input,rx) = mpsc::channel(64);
-                            let task = tasks.spawn(browser(id.clone(),phones.clone(),rx,output.clone()));
-                            browsers.insert(id, Browser{ input, task });
+                            let (input, rx) = mpsc::channel(BROWSER_CHANNEL_CAPACITY);
+                            let task = tasks.spawn(browser(id.clone(), phones.clone(), rx, output.clone()));
+                            browsers.insert(id, Browser { input, task });
                             continue;
                         }
                     }
                     TunnelFrame::WsText { id, data } => {
-                        if let Some(browser) = browsers.get(&id) {
-                            if browser.input.try_send(data).is_ok() { continue; }
+                        let delivered = match browsers.get(&id) {
+                            Some(browser) => {
+                                forward_browser_text(&browser.input, data, BROWSER_SEND_TIMEOUT)
+                                    .await
+                            }
+                            None => false,
+                        };
+                        if delivered {
+                            continue;
                         }
-                        // Queue overflow must disconnect this browser, not lose a command.
-                        if let Some(browser) = browsers.remove(&id) { browser.task.abort(); }
+                        // Backpressure timeout or exited task must disconnect this browser, not lose a command.
+                        if let Some(browser) = browsers.remove(&id) {
+                            browser.task.abort();
+                        }
                         TunnelFrame::WsClose { id }
                     }
                     TunnelFrame::WsClose { id } => {
@@ -423,5 +446,71 @@ pub(super) async fn dispatch_http(
         status,
         headers,
         body_b64: STANDARD.encode(&bytes),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn browser_input_absorbs_256_message_burst_and_applies_backpressure() {
+        assert_eq!(BROWSER_CHANNEL_CAPACITY, 256);
+        assert_eq!(BROWSER_SEND_TIMEOUT, Duration::from_secs(5));
+        let (tx, mut rx) = mpsc::channel(BROWSER_CHANNEL_CAPACITY);
+
+        for i in 0..BROWSER_CHANNEL_CAPACITY {
+            assert!(forward_browser_text(&tx, format!("msg-{i}"), BROWSER_SEND_TIMEOUT).await);
+        }
+
+        // Sending beyond capacity must wait for the consumer to drain rather than drop immediately.
+        let drain = tokio::spawn(async move {
+            time::sleep(Duration::from_millis(40)).await;
+            let mut items = Vec::with_capacity(BROWSER_CHANNEL_CAPACITY + 4);
+            while let Some(item) = rx.recv().await {
+                items.push(item);
+            }
+            items
+        });
+
+        for i in 0..4 {
+            assert!(
+                forward_browser_text(&tx, format!("overflow-{i}"), Duration::from_secs(2)).await,
+                "burst beyond channel capacity must backpressure instead of closing"
+            );
+        }
+        drop(tx);
+
+        let received = drain.await.unwrap();
+        assert_eq!(received.len(), BROWSER_CHANNEL_CAPACITY + 4);
+        assert_eq!(received[0], "msg-0");
+        assert_eq!(received[BROWSER_CHANNEL_CAPACITY - 1], "msg-255");
+        assert_eq!(received[BROWSER_CHANNEL_CAPACITY], "overflow-0");
+        assert_eq!(received[BROWSER_CHANNEL_CAPACITY + 3], "overflow-3");
+    }
+
+    #[tokio::test]
+    async fn stalled_browser_input_times_out_backpressure_and_signals_close() {
+        let (tx, _rx) = mpsc::channel(2);
+        assert!(forward_browser_text(&tx, "a".into(), Duration::from_millis(80)).await);
+        assert!(forward_browser_text(&tx, "b".into(), Duration::from_millis(80)).await);
+
+        let started = Instant::now();
+        let ok = forward_browser_text(&tx, "c".into(), Duration::from_millis(80)).await;
+        assert!(!ok, "stalled browser must fail after timeout");
+        assert!(
+            started.elapsed() >= Duration::from_millis(60),
+            "must wait for bounded timeout before failing"
+        );
+    }
+
+    #[tokio::test]
+    async fn closed_browser_input_fails_immediately_without_waiting() {
+        let (tx, rx) = mpsc::channel(2);
+        drop(rx);
+
+        let started = Instant::now();
+        assert!(!forward_browser_text(&tx, "x".into(), Duration::from_secs(5)).await);
+        assert!(started.elapsed() < Duration::from_millis(100));
     }
 }
