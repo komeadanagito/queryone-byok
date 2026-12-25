@@ -23,9 +23,10 @@ use crate::{
 };
 
 use super::{
+    handoff,
     relay::Relay,
     ssh::{Kept, SshChat, SshChats},
-    transcript::file_name,
+    transcript::{file_name, Row},
 };
 
 const WORKSPACES_INTERVAL: Duration = Duration::from_secs(10);
@@ -486,9 +487,19 @@ impl Sessions {
     }
 
     pub async fn fork(&self, session_id: &str, last_turn_id: &str) -> Result<String> {
+        self.fork_session(session_id, Some(last_turn_id)).await
+    }
+
+    /// Forks a native Cursor session at `last_turn_id` (or at HEAD when `None`) without
+    /// mutating the source session.
+    pub async fn fork_session(
+        &self,
+        session_id: &str,
+        last_turn_id: Option<&str>,
+    ) -> Result<String> {
         let request = pb::ForkAgentHostSessionRequest {
             session_id: session_id.into(),
-            last_turn_id: Some(last_turn_id.into()),
+            last_turn_id: last_turn_id.map(Into::into),
         };
         let response: pb::ForkAgentHostSessionResponse =
             self.relay.call("ForkSession", &request).await?;
@@ -769,6 +780,60 @@ fn unanswerable() -> Error {
     Error::Protocol("this question can be answered only on the computer".into())
 }
 
+/// Seed context for a non-mutating forked draft created up to an optional 1-based turn boundary.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct ForkSeed {
+    pub kept_turns: usize,
+    pub total_turns: usize,
+    pub prompt: String,
+}
+
+/// Returns the transcript slice covering up to `turn` human turns (1-based; `None` keeps all)
+/// along with `(kept_turns, total_turns)` without mutating the source rows.
+pub(super) fn slice_rows_through_turn(rows: &[Row], turn: Option<usize>) -> (&[Row], usize, usize) {
+    let total_turns = rows.iter().filter(|row| row.kind() == "human").count();
+    let keep = turn.map_or(total_turns, |requested| requested.min(total_turns));
+    if keep >= total_turns {
+        return (rows, total_turns, total_turns);
+    }
+    let end = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.kind() == "human")
+        .nth(keep)
+        .map_or(rows.len(), |(index, _)| index);
+    (&rows[..end], keep, total_turns)
+}
+
+/// Builds a concise fork seed prompt from a read-only slice of `rows` and workspace Git state.
+pub(super) async fn build_fork_seed(
+    source_session: &str,
+    source_agent: &str,
+    workspace: &std::path::Path,
+    rows: &[Row],
+    turn: Option<usize>,
+) -> ForkSeed {
+    let (sliced, kept_turns, total_turns) = slice_rows_through_turn(rows, turn);
+    let note = if total_turns == 0 {
+        format!(
+            "Forked from session `{source_session}`. Continue this task in a separate branch of thought without altering the source session."
+        )
+    } else {
+        format!(
+            "Forked from session `{source_session}` at turn {kept_turns} of {total_turns}. Continue independently from this checkpoint without altering the source session."
+        )
+    };
+    let body = handoff::build_prompt(source_agent, workspace, sliced, Some(&note)).await;
+    let header = format!(
+        "[Session Fork from {source_agent} `{source_session}` (turn {kept_turns}/{total_turns})]"
+    );
+    ForkSeed {
+        kept_turns,
+        total_turns,
+        prompt: format!("{header}\n\n{body}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -846,5 +911,60 @@ mod tests {
         assert!(!overview.has_workspace("/other"));
         overview.open.as_mut().unwrap().sessions.clear();
         assert!(!overview.has_workspace("/repo"));
+    }
+
+    #[test]
+    fn slice_rows_through_turn_cuts_at_turn_boundary_without_mutating_source() {
+        let mut transcript = super::super::transcript::Transcript::default();
+        transcript.said("first request");
+        transcript.wrote("first answer");
+        transcript.said("second request");
+        transcript.wrote("second answer");
+        transcript.said("third request");
+        transcript.wrote("third answer");
+        let rows = transcript.rows();
+
+        let (all, kept, total) = slice_rows_through_turn(rows, None);
+        assert_eq!((all.len(), kept, total), (6, 3, 3));
+
+        let (first_only, kept, total) = slice_rows_through_turn(rows, Some(1));
+        assert_eq!((first_only.len(), kept, total), (2, 1, 3));
+        assert_eq!(first_only[0].text(), "first request");
+        assert_eq!(first_only[1].text(), "first answer");
+
+        let (two_turns, kept, total) = slice_rows_through_turn(rows, Some(2));
+        assert_eq!((two_turns.len(), kept, total), (4, 2, 3));
+        assert_eq!(two_turns[3].text(), "second answer");
+
+        let (empty, kept, total) = slice_rows_through_turn(rows, Some(0));
+        assert_eq!((empty.len(), kept, total), (0, 0, 3));
+
+        let (clamped, kept, total) = slice_rows_through_turn(rows, Some(99));
+        assert_eq!((clamped.len(), kept, total), (6, 3, 3));
+    }
+
+    #[tokio::test]
+    async fn build_fork_seed_omits_turns_after_the_fork_point() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut transcript = super::super::transcript::Transcript::default();
+        transcript.said("keep turn one");
+        transcript.wrote("reply one");
+        transcript.said("drop turn two");
+        transcript.wrote("reply two");
+
+        let seed = build_fork_seed(
+            "claude:orig",
+            "Claude Code",
+            dir.path(),
+            transcript.rows(),
+            Some(1),
+        )
+        .await;
+        assert_eq!((seed.kept_turns, seed.total_turns), (1, 2));
+        assert!(seed.prompt.contains("turn 1/2"));
+        assert!(seed.prompt.contains("keep turn one"));
+        assert!(seed.prompt.contains("reply one"));
+        assert!(!seed.prompt.contains("drop turn two"));
+        assert!(!seed.prompt.contains("reply two"));
     }
 }

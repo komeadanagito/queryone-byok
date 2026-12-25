@@ -15,6 +15,7 @@ pub(crate) mod presence;
 mod project_files;
 mod relay;
 mod sessions;
+mod side_chat;
 mod ssh;
 mod transcript;
 mod tunnel;
@@ -565,7 +566,8 @@ impl Inner {
                     self.sessions.clone(),
                     self.agents.clone(),
                     self.models.clone(),
-                );
+                )
+                .with_store(self.store.clone());
                 tokio::spawn(workspace.clone().follow());
                 workspace
             })

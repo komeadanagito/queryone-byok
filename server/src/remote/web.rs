@@ -31,18 +31,20 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     cursor::protocol::proto::agent::v1::{self as pb, agent_host_session_event::Event},
+    store::Store,
     Error, Result,
 };
 
 use super::{
     access::{Access, Claim},
-    agents::{AgentHub, AgentKind, Prompt, SharedSession},
+    agents::{terminal::TerminalReplayStore, AgentHub, AgentKind, Prompt, SharedSession},
     checkpoint::{self, RevertTarget, TurnCheckpoint},
     git, handoff,
     images::{Chunk, ImageError, Uploads},
     models::{set_context, set_effort, Model, Models},
     project_files::{self, Operation, MAX_FILE_BYTES},
-    sessions::{Overview, Sessions, Verdict},
+    sessions::{self, Overview, Sessions, Verdict},
+    side_chat::{self, SideChatError, SideChatStore},
     ssh::Kept,
     transcript::{file_name, Row, Transcript},
     wire::Wire,
@@ -67,6 +69,9 @@ pub(super) struct Workspace {
     sessions: Sessions,
     agents: AgentHub,
     models: Models,
+    store: Option<Store>,
+    side_chats: SideChatStore,
+    terminals: TerminalReplayStore,
     overview: watch::Sender<Overview>,
     projects: watch::Sender<BTreeSet<String>>,
     queues: Queues,
@@ -79,11 +84,19 @@ impl Workspace {
             sessions,
             agents,
             models,
+            store: None,
+            side_chats: SideChatStore::default(),
+            terminals: TerminalReplayStore::default(),
             overview: watch::channel(Overview::default()).0,
             projects: watch::channel(BTreeSet::new()).0,
             queues: Queues::default(),
             stop: CancellationToken::new(),
         }
+    }
+
+    pub(super) fn with_store(mut self, store: Store) -> Self {
+        self.store = Some(store);
+        self
     }
 
     pub(super) async fn follow(self) {
@@ -468,13 +481,161 @@ fn draft_agent<'de, D: serde::Deserializer<'de>>(
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum Request {
     Overview,
+    Ping {
+        ts: Option<i64>,
+    },
     Attach(String),
     Draft(DraftTarget),
+    Fork {
+        session: String,
+        turn: Option<usize>,
+    },
+    SideChat {
+        session: String,
+        question: String,
+        selection: Option<String>,
+    },
     Command(Command),
+}
+
+// Accept both the original externally-tagged protocol ("overview", {"attach":...},
+// {"command":{"type":...}}) and top-level typed frames ({"type":"ping"}, {"type":"fork"},
+// {"type":"side_chat"}, {"type":"worktree_*"}).
+impl<'de> Deserialize<'de> for Request {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        if let Some(tag) = value.as_str() {
+            return match tag {
+                "overview" => Ok(Self::Overview),
+                "ping" => Ok(Self::Ping { ts: None }),
+                other => Err(serde::de::Error::custom(format!(
+                    "unknown request: {other}"
+                ))),
+            };
+        }
+        let Some(obj) = value.as_object() else {
+            return Err(serde::de::Error::custom(
+                "request must be a string or object",
+            ));
+        };
+        if let Some(kind) = obj.get("type").and_then(Value::as_str) {
+            return match kind {
+                "ping" => {
+                    #[derive(Deserialize)]
+                    #[serde(deny_unknown_fields)]
+                    struct PingPayload {
+                        #[serde(rename = "type")]
+                        _kind: String,
+                        #[serde(default)]
+                        ts: Option<i64>,
+                    }
+                    let payload: PingPayload =
+                        serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+                    Ok(Self::Ping { ts: payload.ts })
+                }
+                "fork" => {
+                    #[derive(Deserialize)]
+                    #[serde(deny_unknown_fields)]
+                    struct ForkPayload {
+                        #[serde(rename = "type")]
+                        _kind: String,
+                        #[serde(default)]
+                        session: Option<String>,
+                        #[serde(default)]
+                        turn: Option<usize>,
+                    }
+                    let payload: ForkPayload =
+                        serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+                    Ok(Self::Fork {
+                        session: payload.session.unwrap_or_default(),
+                        turn: payload.turn,
+                    })
+                }
+                "side_chat" => {
+                    #[derive(Deserialize)]
+                    #[serde(deny_unknown_fields)]
+                    struct SideChatPayload {
+                        #[serde(rename = "type")]
+                        _kind: String,
+                        #[serde(default)]
+                        session: Option<String>,
+                        question: String,
+                        #[serde(default)]
+                        selection: Option<String>,
+                    }
+                    let payload: SideChatPayload =
+                        serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+                    Ok(Self::SideChat {
+                        session: payload.session.unwrap_or_default(),
+                        question: payload.question,
+                        selection: payload.selection,
+                    })
+                }
+                "worktree_list" | "worktree_create" | "worktree_remove" | "terminal_replay" => {
+                    let command: Command =
+                        serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+                    Ok(Self::Command(command))
+                }
+                other => Err(serde::de::Error::custom(format!(
+                    "unknown typed request: {other}"
+                ))),
+            };
+        }
+
+        #[derive(Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        enum TaggedRequest {
+            Overview,
+            Ping {
+                #[serde(default)]
+                ts: Option<i64>,
+            },
+            Attach(String),
+            Draft(DraftTarget),
+            Fork {
+                #[serde(default)]
+                session: Option<String>,
+                #[serde(default)]
+                turn: Option<usize>,
+            },
+            SideChat {
+                #[serde(default)]
+                session: Option<String>,
+                question: String,
+                #[serde(default)]
+                selection: Option<String>,
+            },
+            Command(Command),
+        }
+
+        let parsed: TaggedRequest =
+            serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+        Ok(match parsed {
+            TaggedRequest::Overview => Self::Overview,
+            TaggedRequest::Ping { ts } => Self::Ping { ts },
+            TaggedRequest::Attach(id) => Self::Attach(id),
+            TaggedRequest::Draft(target) => Self::Draft(target),
+            TaggedRequest::Fork { session, turn } => Self::Fork {
+                session: session.unwrap_or_default(),
+                turn,
+            },
+            TaggedRequest::SideChat {
+                session,
+                question,
+                selection,
+            } => Self::SideChat {
+                session: session.unwrap_or_default(),
+                question,
+                selection,
+            },
+            TaggedRequest::Command(command) => Self::Command(command),
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -546,9 +707,40 @@ enum Command {
         #[serde(default)]
         push: bool,
     },
+    WorktreeList {
+        #[serde(default)]
+        workspace: Option<String>,
+    },
+    WorktreeCreate {
+        #[serde(default)]
+        workspace: Option<String>,
+        #[serde(default)]
+        branch: Option<String>,
+        #[serde(default)]
+        path: Option<String>,
+    },
     WorktreeRemove {
         #[serde(default)]
+        path: Option<String>,
+        #[serde(default)]
         force: bool,
+    },
+    Fork {
+        #[serde(default)]
+        session: Option<String>,
+        #[serde(default)]
+        turn: Option<usize>,
+    },
+    SideChat {
+        #[serde(default)]
+        session: Option<String>,
+        question: String,
+        #[serde(default)]
+        selection: Option<String>,
+    },
+    TerminalReplay {
+        #[serde(default)]
+        session: Option<String>,
     },
     Comments {
         thread: String,
@@ -1130,8 +1322,66 @@ impl<'a> Session<'a> {
                 });
                 (false, None)
             }
-            Command::WorktreeRemove { force } => {
+            Command::WorktreeList {
+                workspace: requested_ws,
+            } => {
+                let target_ws = self.resolve_worktree_workspace(requested_ws.as_deref());
+                tokio::spawn(async move {
+                    let result = async {
+                        if read_only {
+                            return Err(Refusal::ReadOnly);
+                        }
+                        let ws = target_ws?;
+                        let listing = worktree::list(std::path::Path::new(&ws)).await?;
+                        Ok(json!({
+                            "type": "worktree_list",
+                            "repoRoot": listing.repo_root,
+                            "worktrees": listing.worktrees,
+                        }))
+                    }
+                    .await;
+                    let _ = tx.send(CommandReply { result, session });
+                });
+                (true, None)
+            }
+            Command::WorktreeCreate {
+                workspace: requested_ws,
+                branch,
+                path,
+            } => {
                 let git_gate = Arc::clone(&self.git_gate);
+                let target_ws = self.resolve_worktree_workspace(requested_ws.as_deref());
+                let projects = self.runtime.projects.clone();
+                tokio::spawn(async move {
+                    let _guard = git_gate.lock().await;
+                    let result = async {
+                        if read_only {
+                            return Err(Refusal::ReadOnly);
+                        }
+                        let ws = target_ws?;
+                        let info = worktree::create_at(
+                            std::path::Path::new(&ws),
+                            branch.as_deref(),
+                            path.as_deref().map(std::path::Path::new),
+                        )
+                        .await?;
+                        projects.send_if_modified(|known| known.insert(info.path.clone()));
+                        Ok(json!({
+                            "type": "worktree_created",
+                            "path": info.path,
+                            "branch": info.branch,
+                            "repoRoot": info.repo_root,
+                            "worktree": info,
+                        }))
+                    }
+                    .await;
+                    let _ = tx.send(CommandReply { result, session });
+                });
+                (true, None)
+            }
+            Command::WorktreeRemove { path, force } => {
+                let git_gate = Arc::clone(&self.git_gate);
+                let projects = self.runtime.projects.clone();
                 tokio::spawn(async move {
                     let _guard = git_gate.lock().await;
                     let result = async {
@@ -1139,13 +1389,106 @@ impl<'a> Session<'a> {
                             return Err(Refusal::ReadOnly);
                         }
                         let workspace = workspace.ok_or(Refusal::Gone)?;
-                        worktree::remove(std::path::Path::new(&workspace), force).await?;
-                        Ok(json!({ "type": "worktree_removed", "workspace": workspace }))
+                        let removed = worktree::remove_for_repo(
+                            std::path::Path::new(&workspace),
+                            path.as_deref().map(std::path::Path::new),
+                            force,
+                        )
+                        .await?;
+                        projects.send_if_modified(|known| known.remove(&removed));
+                        Ok(json!({
+                            "type": "worktree_removed",
+                            "workspace": removed,
+                            "path": removed,
+                        }))
                     }
                     .await;
                     let _ = tx.send(CommandReply { result, session });
                 });
                 (false, None)
+            }
+            Command::SideChat {
+                session: requested_session,
+                question,
+                selection,
+            } => {
+                let target_session = requested_session
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| session.clone());
+                let (readonly_context, preferred_model) =
+                    self.side_chat_context(target_session.as_deref());
+                let side_chats = self.runtime.side_chats.clone();
+                let store = self.runtime.store.clone();
+                let stop = self.session_stop.clone();
+                tokio::spawn(async move {
+                    let reply_session = target_session.clone().or(session);
+                    let result = async {
+                        let sid = target_session.as_deref().ok_or(Refusal::Gone)?;
+                        let turn = side_chat::ask(
+                            &side_chats,
+                            store.as_ref(),
+                            sid,
+                            &question,
+                            selection.as_deref(),
+                            readonly_context.as_deref(),
+                            preferred_model.as_deref(),
+                            stop,
+                        )
+                        .await
+                        .map_err(|err| match err {
+                            SideChatError::NoModel => Refusal::NoModel,
+                            SideChatError::EmptyQuestion => Refusal::Failed(Error::Config(
+                                "side-chat question cannot be empty".into(),
+                            )),
+                            SideChatError::Provider(error) => Refusal::Failed(error),
+                        })?;
+                        Ok(json!({
+                            "type": "side_chat_reply",
+                            "id": turn.id,
+                            "question": turn.question,
+                            "selection": turn.selection,
+                            "answer": turn.answer,
+                            "model": turn.model,
+                            "createdAtMs": turn.created_at_ms,
+                        }))
+                    }
+                    .await;
+                    let _ = tx.send(CommandReply {
+                        result,
+                        session: reply_session,
+                    });
+                });
+                (true, None)
+            }
+            Command::TerminalReplay {
+                session: requested_session,
+            } => {
+                let target_session = requested_session
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| session.clone());
+                let terminals = self.runtime.terminals.clone();
+                tokio::spawn(async move {
+                    let reply_session = target_session.clone().or(session);
+                    let result = match target_session.as_deref() {
+                        Some(sid) => {
+                            let replay = terminals.replay(sid);
+                            Ok(json!({
+                                "type": "terminal_replay",
+                                "output": replay.output,
+                                "totalBytes": replay.total_bytes,
+                                "truncated": replay.truncated,
+                            }))
+                        }
+                        None => Err(Refusal::Gone),
+                    };
+                    let _ = tx.send(CommandReply {
+                        result,
+                        session: reply_session,
+                    });
+                });
+                (true, None)
             }
             Command::ListDirectories { path, after } => {
                 let stop = self.session_stop.clone();
@@ -1265,6 +1608,7 @@ impl<'a> Session<'a> {
         }
         match serde_json::from_str(text)? {
             Request::Overview => self.list().await,
+            Request::Ping { ts } => self.wire.send(json!({"type": "pong", "ts": ts})).await,
             Request::Attach(id) => {
                 if let Some((agent, _)) = AgentKind::parse_session_id(&id) {
                     let mut chat = Chat::for_agent(Place::Session(id.clone()), agent);
@@ -1313,49 +1657,121 @@ impl<'a> Session<'a> {
                 self.relabel().await?;
                 self.publish().await
             }
-            Request::Command(command) => {
-                match self.try_spawn_background(command) {
-                    Ok(pending) => {
-                        self.pending_replies.push_back(pending);
-                        Ok(())
+            Request::Fork { session, turn } => {
+                let session = (!session.trim().is_empty()).then_some(session);
+                self.dispatch_command(Command::Fork { session, turn }).await
+            }
+            Request::SideChat {
+                session,
+                question,
+                selection,
+            } => {
+                let session = (!session.trim().is_empty()).then_some(session);
+                self.dispatch_command(Command::SideChat {
+                    session,
+                    question,
+                    selection,
+                })
+                .await
+            }
+            Request::Command(command) => self.dispatch_command(command).await,
+        }
+    }
+
+    async fn dispatch_command(&mut self, command: Command) -> Result<()> {
+        match self.try_spawn_background(command) {
+            Ok(pending) => {
+                self.pending_replies.push_back(pending);
+                Ok(())
+            }
+            Err(command) => {
+                let unchanged = matches!(
+                    command,
+                    Command::ImageChunk(_)
+                        | Command::ImagePreview { .. }
+                        | Command::ImageCancel { .. }
+                );
+                let result = self.carry_out(command).await;
+                // A draft that became a session, even if its first message then failed.
+                let session = self
+                    .chat
+                    .as_ref()
+                    .and_then(Chat::session)
+                    .map(ToOwned::to_owned);
+                let reply = CommandReply { result, session };
+                if self.pending_replies.is_empty() {
+                    self.finish_command_reply(FinishedReply {
+                        reply,
+                        unchanged,
+                        verify_project_root: None,
+                    })
+                    .await
+                } else {
+                    self.pending_replies.push_back(PendingReply {
+                        slot: ReplySlot::Ready(reply),
+                        unchanged,
+                        verify_project_root: None,
+                    });
+                    if !unchanged {
+                        self.relabel().await?;
                     }
-                    Err(command) => {
-                        let unchanged = matches!(
-                            command,
-                            Command::ImageChunk(_)
-                                | Command::ImagePreview { .. }
-                                | Command::ImageCancel { .. }
-                        );
-                        let result = self.carry_out(command).await;
-                        // A draft that became a session, even if its first message then failed.
-                        let session = self
-                            .chat
-                            .as_ref()
-                            .and_then(Chat::session)
-                            .map(ToOwned::to_owned);
-                        let reply = CommandReply { result, session };
-                        if self.pending_replies.is_empty() {
-                            self.finish_command_reply(FinishedReply {
-                                reply,
-                                unchanged,
-                                verify_project_root: None,
-                            })
-                            .await
-                        } else {
-                            self.pending_replies.push_back(PendingReply {
-                                slot: ReplySlot::Ready(reply),
-                                unchanged,
-                                verify_project_root: None,
-                            });
-                            if !unchanged {
-                                self.relabel().await?;
-                            }
-                            Ok(())
-                        }
-                    }
+                    Ok(())
                 }
             }
         }
+    }
+
+    fn resolve_worktree_workspace(&self, requested: Option<&str>) -> Result<String, Refusal> {
+        let Some(candidate) = requested.map(str::trim).filter(|s| !s.is_empty()) else {
+            return self.active_workspace().ok_or(Refusal::Gone);
+        };
+        let active = self.active_workspace();
+        let known = active.as_deref() == Some(candidate)
+            || self.projects.borrow().contains(candidate)
+            || self
+                .overview
+                .borrow()
+                .workspaces()
+                .iter()
+                .any(|ws| ws == candidate)
+            || self
+                .runtime
+                .agents
+                .summaries()
+                .iter()
+                .any(|summary| summary.workspace == candidate);
+        known
+            .then(|| candidate.to_owned())
+            .ok_or(Refusal::InvalidProject)
+    }
+
+    fn side_chat_context(&self, target_session: Option<&str>) -> (Option<String>, Option<String>) {
+        if let Some(chat) = &self.chat {
+            let matches_active = target_session.is_none() || chat.session() == target_session;
+            if matches_active {
+                if let Some(shared) = &chat.agent_session {
+                    let guard = shared.lock();
+                    let context = side_chat::summarize_readonly_context(guard.visible_rows());
+                    let model = guard.selected_model.as_ref().map(|m| m.id.clone());
+                    return (context, model);
+                }
+                let context = side_chat::summarize_readonly_context(chat.transcript.rows());
+                let model = chat
+                    .model
+                    .clone()
+                    .or_else(|| chat.shown.as_ref().map(|(m, _)| m.id.clone()));
+                return (context, model);
+            }
+        }
+        if let Some(sid) = target_session {
+            if let Some(shared) = self.runtime.agents.get_session(sid) {
+                let guard = shared.lock();
+                let context = side_chat::summarize_readonly_context(guard.visible_rows());
+                let model = guard.selected_model.as_ref().map(|m| m.id.clone());
+                return (context, model);
+            }
+        }
+        (None, None)
     }
 
     fn active_workspace(&self) -> Option<String> {
@@ -1458,6 +1874,7 @@ impl<'a> Session<'a> {
                 self.carry_out_handoff(&target_agent, note.as_deref(), execute)
                     .await
             }
+            Command::Fork { session, turn } => self.carry_out_fork(session, turn).await,
             Command::ListDirectories { .. }
             | Command::ProjectFiles { .. }
             | Command::ProjectPreview { .. }
@@ -1465,7 +1882,11 @@ impl<'a> Session<'a> {
             | Command::GitDiff { .. }
             | Command::GitBranch { .. }
             | Command::GitCommit { .. }
+            | Command::WorktreeList { .. }
+            | Command::WorktreeCreate { .. }
             | Command::WorktreeRemove { .. }
+            | Command::SideChat { .. }
+            | Command::TerminalReplay { .. }
             | Command::Comments { .. }
             | Command::CheckpointList
             | Command::CheckpointDiff { .. }
@@ -1641,7 +2062,12 @@ impl<'a> Session<'a> {
             | Command::GitDiff { .. }
             | Command::GitBranch { .. }
             | Command::GitCommit { .. }
+            | Command::WorktreeList { .. }
+            | Command::WorktreeCreate { .. }
             | Command::WorktreeRemove { .. }
+            | Command::Fork { .. }
+            | Command::SideChat { .. }
+            | Command::TerminalReplay { .. }
             | Command::Comments { .. }
             | Command::CheckpointList
             | Command::CheckpointDiff { .. }
@@ -1948,7 +2374,12 @@ impl<'a> Session<'a> {
             | Command::GitDiff { .. }
             | Command::GitBranch { .. }
             | Command::GitCommit { .. }
+            | Command::WorktreeList { .. }
+            | Command::WorktreeCreate { .. }
             | Command::WorktreeRemove { .. }
+            | Command::Fork { .. }
+            | Command::SideChat { .. }
+            | Command::TerminalReplay { .. }
             | Command::Comments { .. }
             | Command::CheckpointList
             | Command::CheckpointDiff { .. }
@@ -2087,6 +2518,185 @@ impl<'a> Session<'a> {
             "agent": target_kind.as_str(),
             "workspace": workspace,
             "session": id,
+        }))
+    }
+
+    async fn carry_out_fork(
+        &mut self,
+        requested_session: Option<String>,
+        turn: Option<usize>,
+    ) -> Result<Value, Refusal> {
+        let source_id = requested_session
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                self.chat
+                    .as_ref()
+                    .and_then(Chat::session)
+                    .map(ToOwned::to_owned)
+            })
+            .ok_or(Refusal::Gone)?;
+
+        if let Some((agent_kind, _)) = AgentKind::parse_session_id(&source_id) {
+            let shared = match self
+                .chat
+                .as_ref()
+                .filter(|chat| chat.session() == Some(source_id.as_str()))
+                .and_then(|chat| chat.agent_session.clone())
+            {
+                Some(active) => Some(active),
+                None => match self.runtime.agents.get_session(&source_id) {
+                    Some(existing) => Some(existing),
+                    None => self.runtime.agents.attach(&source_id).await.ok(),
+                },
+            };
+            let (workspace, rows, mode, selected_model, effort) = if let Some(shared) = shared {
+                let guard = shared.lock();
+                (
+                    guard.workspace.clone(),
+                    guard.visible_rows().to_vec(),
+                    guard.mode.clone(),
+                    guard.selected_model.clone(),
+                    guard.effort.clone(),
+                )
+            } else {
+                let summary = self
+                    .runtime
+                    .agents
+                    .summaries()
+                    .into_iter()
+                    .find(|item| item.id == source_id)
+                    .ok_or(Refusal::Gone)?;
+                (summary.workspace, Vec::new(), None, None, None)
+            };
+            if workspace.is_empty() {
+                return Err(Refusal::Gone);
+            }
+            let seed = sessions::build_fork_seed(
+                &source_id,
+                agent_display_name(agent_kind),
+                std::path::Path::new(&workspace),
+                &rows,
+                turn,
+            )
+            .await;
+            let mut draft = Chat::for_agent(Place::Draft(workspace.clone()), agent_kind);
+            draft.agent_mode = mode;
+            draft.agent_model = selected_model;
+            draft.agent_effort = effort;
+            self.chat = Some(draft);
+            return Ok(json!({
+                "type": "forked",
+                "sourceSession": source_id,
+                "draft": workspace,
+                "workspace": workspace,
+                "agent": agent_kind.as_str(),
+                "turn": seed.kept_turns,
+                "totalTurns": seed.total_turns,
+                "prompt": seed.prompt,
+                "native": false,
+            }));
+        }
+
+        if self.overview.borrow().is_ssh(&source_id) {
+            return Err(Refusal::ReadOnly);
+        }
+        let workspace = self
+            .overview
+            .borrow()
+            .workspace_of(&source_id)
+            .or_else(|| {
+                self.chat
+                    .as_ref()
+                    .filter(|chat| chat.session() == Some(source_id.as_str()))
+                    .and_then(|_| self.active_workspace())
+            })
+            .ok_or(Refusal::Gone)?;
+
+        let (rows, mode, model, context, effort) = match self
+            .chat
+            .as_ref()
+            .filter(|chat| chat.session() == Some(source_id.as_str()))
+        {
+            Some(chat) => (
+                chat.transcript.rows().to_vec(),
+                chat.mode,
+                chat.model.clone(),
+                chat.context.clone(),
+                chat.effort.clone(),
+            ),
+            None => (Vec::new(), None, None, None, None),
+        };
+        let (_, kept_turns, total_turns) = sessions::slice_rows_through_turn(&rows, turn);
+
+        // Prefer native Cursor session fork when the requested turn maps to a known Cursor turn id.
+        let native_branch = match turn {
+            None => self
+                .runtime
+                .sessions
+                .fork_session(&source_id, None)
+                .await
+                .ok(),
+            Some(0) => None,
+            Some(k) => {
+                let items = checkpoint::list(std::path::Path::new(&workspace), &source_id).await;
+                let turn_id = items
+                    .get(k - 1)
+                    .and_then(|cp| cp.cursor.as_ref())
+                    .map(|cursor| cursor.turn_id.as_str())
+                    .filter(|id| !id.is_empty());
+                match turn_id {
+                    Some(tid) => self.runtime.sessions.fork(&source_id, tid).await.ok(),
+                    None => None,
+                }
+            }
+        };
+
+        if let Some(branch) = native_branch {
+            let mut forked = Chat::new(Place::Session(branch));
+            forked.mode = mode;
+            forked.model = model;
+            forked.context = context;
+            forked.effort = effort;
+            self.chat = Some(forked);
+            self.reattach().await;
+            return Ok(json!({
+                "type": "forked",
+                "sourceSession": source_id,
+                "draft": Value::Null,
+                "workspace": workspace,
+                "agent": "cursor",
+                "turn": kept_turns,
+                "totalTurns": total_turns,
+                "prompt": Value::Null,
+                "native": true,
+            }));
+        }
+
+        let seed = sessions::build_fork_seed(
+            &source_id,
+            "Cursor",
+            std::path::Path::new(&workspace),
+            &rows,
+            turn,
+        )
+        .await;
+        let mut draft = Chat::new(Place::Draft(workspace.clone()));
+        draft.mode = mode;
+        draft.model = model;
+        draft.context = context;
+        draft.effort = effort;
+        self.chat = Some(draft);
+        Ok(json!({
+            "type": "forked",
+            "sourceSession": source_id,
+            "draft": workspace,
+            "workspace": workspace,
+            "agent": "cursor",
+            "turn": seed.kept_turns,
+            "totalTurns": seed.total_turns,
+            "prompt": seed.prompt,
+            "native": false,
         }))
     }
 
@@ -2258,6 +2868,20 @@ impl<'a> Session<'a> {
                     chat.fresh = false;
                 }
                 Err(error) => tracing::warn!(%error, "cannot read the conversation so far"),
+            }
+        }
+        // Buffer live shell terminal output per session for redacted remote client replay.
+        if let (Event::InteractionUpdate(update), Some(session)) = (&event, chat.session()) {
+            if let Some(pb::interaction_update::Message::ShellOutputDelta(delta)) = &update.message
+            {
+                let chunk = match delta.event.as_ref() {
+                    Some(pb::shell_output_delta_update::Event::Stdout(out)) => out.data.as_str(),
+                    Some(pb::shell_output_delta_update::Event::Stderr(err)) => err.data.as_str(),
+                    _ => "",
+                };
+                if !chunk.is_empty() {
+                    let _ = self.runtime.terminals.record(session, chunk.as_bytes());
+                }
             }
         }
         // Once Cursor reports a mode, that is the one the phone asked for.

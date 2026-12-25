@@ -81,7 +81,8 @@ impl Computer {
             sessions,
             AgentHub::disabled(),
             Models::new(store.clone(), None),
-        );
+        )
+        .with_store(store.clone());
         let phones = Phones::new(access.clone(), runtime.clone());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
@@ -195,7 +196,12 @@ impl Phone {
                 "git_status",
                 "git_diff",
                 "git_commit",
+                "worktree_list",
+                "worktree_created",
                 "worktree_removed",
+                "forked",
+                "side_chat_reply",
+                "terminal_replay",
                 "checkpoints",
                 "checkpoint_diff",
                 "checkpoint_reverted",
@@ -3147,4 +3153,281 @@ async fn early_turn_started_before_conversation_state_does_not_skip_history_rest
         .await;
     assert_eq!(chat["running"], true);
     assert_eq!(chat["open"], true);
+}
+
+#[tokio::test]
+async fn ping_replies_immediately_with_pong_without_sending_overview() {
+    let computer = Computer::start().await;
+    let mut phone = computer.phone().await;
+    // Drain initial computer + overview frames sent on connect.
+    phone.hear_type("overview").await;
+
+    phone
+        .say(json!({"type": "ping", "ts": 1_700_000_000_123i64}))
+        .await;
+    let first = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let frame = phone.0.next().await.expect("socket open").unwrap();
+            if let Frame::Text(text) = frame {
+                break serde_json::from_str::<Value>(&text).unwrap();
+            }
+        }
+    })
+    .await
+    .expect("pong must arrive immediately");
+    assert_eq!(first, json!({"type": "pong", "ts": 1_700_000_000_123i64}));
+
+    // Ping without ts echoes null ts cleanly.
+    phone.say(json!({"type": "ping"})).await;
+    let second = phone.hear_type("pong").await;
+    assert_eq!(second, json!({"type": "pong", "ts": null}));
+}
+
+#[tokio::test]
+async fn worktree_list_create_and_remove_work_via_command_and_top_level_requests() {
+    let repo = super::super::git::tests::init_temp_repo().await;
+    let repo_str = repo.path().to_string_lossy().into_owned();
+    let computer = Computer::start().await;
+    let mut phone = computer.phone().await;
+    phone.hear_type("overview").await;
+
+    phone
+        .say(json!({ "draft": { "workspace": repo_str, "agent": "claude_code" } }))
+        .await;
+    phone.hear_type("chat").await;
+
+    let initial = phone.command(json!({ "type": "worktree_list" })).await;
+    assert_eq!(initial["type"], "worktree_list");
+    assert_eq!(initial["worktrees"].as_array().unwrap().len(), 1);
+    assert_eq!(initial["worktrees"][0]["main"], true);
+
+    // Create via top-level WS request form as well.
+    phone
+        .say(json!({ "type": "worktree_create", "branch": "feat/ws-wt" }))
+        .await;
+    let created = phone.hear_type("worktree_created").await;
+    assert_eq!(created["branch"], "feat/ws-wt");
+    let wt_path = created["path"].as_str().unwrap().to_owned();
+    assert!(std::path::Path::new(&wt_path).exists());
+
+    let after_create = phone.command(json!({ "type": "worktree_list" })).await;
+    assert_eq!(after_create["worktrees"].as_array().unwrap().len(), 2);
+
+    // Remove by explicit path while still attached to primary workspace.
+    let removed = phone
+        .command(json!({ "type": "worktree_remove", "path": wt_path, "force": true }))
+        .await;
+    assert_eq!(removed["type"], "worktree_removed");
+    assert!(!std::path::Path::new(&wt_path).exists());
+
+    let after_remove = phone.command(json!({ "type": "worktree_list" })).await;
+    assert_eq!(after_remove["worktrees"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn fork_creates_seeded_draft_up_to_requested_turn_without_mutating_source_session() {
+    let repo = super::super::git::tests::init_temp_repo().await;
+    let root = repo.path().to_string_lossy().into_owned();
+    let computer = Computer::start().await;
+    let source_id = "claude:fork-src";
+    let shared = computer.runtime.agents.get_or_create_session(
+        source_id,
+        AgentKind::ClaudeCode,
+        root.clone(),
+        "Original".into(),
+    );
+    {
+        let mut guard = shared.lock();
+        guard.mode = Some("plan".into());
+        guard.transcript.said("first task");
+        guard.transcript.wrote("first answer");
+        guard.transcript.said("second task");
+        guard.transcript.wrote("second answer");
+    }
+
+    let mut phone = computer.phone().await;
+    phone.hear_type("overview").await;
+    phone.say(json!({ "attach": source_id })).await;
+    phone.hear_type("chat").await;
+
+    // Top-level Request::Fork up to turn 1.
+    phone
+        .say(json!({ "type": "fork", "session": source_id, "turn": 1 }))
+        .await;
+    let reply = phone.hear_type("forked").await;
+    assert_eq!(reply["sourceSession"], source_id);
+    assert_eq!(reply["native"], false);
+    assert_eq!(reply["session"], Value::Null);
+    assert_eq!(reply["draft"], root);
+    assert_eq!(reply["agent"], "claude_code");
+    assert_eq!(reply["turn"], 1);
+    assert_eq!(reply["totalTurns"], 2);
+    let prompt = reply["prompt"].as_str().unwrap();
+    assert!(prompt.contains("first task"));
+    assert!(prompt.contains("first answer"));
+    assert!(!prompt.contains("second task"));
+    assert!(!prompt.contains("second answer"));
+
+    // Source session transcript must remain completely intact.
+    let source_rows = shared.lock().visible_rows().to_vec();
+    assert_eq!(source_rows.len(), 4);
+    assert_eq!(source_rows[3].text(), "second answer");
+}
+
+#[tokio::test]
+async fn fork_uses_native_cursor_fork_when_available() {
+    let computer = Computer::start().await;
+    let mut agents = Agents::open(&computer.relay, vec![session("one")]);
+    let mut phone = computer.phone().await;
+    phone.hear(|it| it["reachable"] == true).await;
+    phone.say(json!({ "attach": "one" })).await;
+    agents.attached("one").await;
+
+    phone
+        .say(json!({ "command": { "type": "fork", "session": "one" } }))
+        .await;
+    let (id, fork_req) = agents
+        .called::<pb::ForkAgentHostSessionRequest>("ForkSession")
+        .await;
+    assert_eq!(fork_req.session_id, "one");
+    assert_eq!(fork_req.last_turn_id, None);
+    agents.answer(
+        &id,
+        pb::ForkAgentHostSessionResponse {
+            session_id: "one-fork".into(),
+        },
+    );
+    agents.attached("one-fork").await;
+    let reply = phone.hear_type("forked").await;
+    assert_eq!(reply["sourceSession"], "one");
+    assert_eq!(reply["session"], "one-fork");
+    assert_eq!(reply["native"], true);
+    assert_eq!(reply["draft"], Value::Null);
+}
+
+#[tokio::test]
+async fn side_chat_refuses_without_model_and_answers_without_polluting_main_chat() {
+    let computer = Computer::start().await;
+    let source_id = "claude:side-test";
+    let shared = computer.runtime.agents.get_or_create_session(
+        source_id,
+        AgentKind::ClaudeCode,
+        workspace_path().into(),
+        "Main".into(),
+    );
+    {
+        let mut guard = shared.lock();
+        guard.transcript.said("main question");
+        guard.transcript.wrote("main answer");
+    }
+
+    let mut phone = computer.phone().await;
+    phone.hear_type("overview").await;
+    phone.say(json!({ "attach": source_id })).await;
+    phone.hear_type("chat").await;
+
+    // 1. No model configured -> graceful refusal with code "no_model".
+    let refused = phone
+        .command(json!({
+            "type": "side_chat",
+            "session": source_id,
+            "question": "Explain this snippet",
+            "selection": "let x = 1;"
+        }))
+        .await;
+    assert_eq!(refused["type"], "refused");
+    assert_eq!(refused["code"], "no_model");
+
+    // 2. Configure a local mock OpenAI chat server and test top-level Request::SideChat.
+    let app = axum::Router::new().fallback(|| async {
+        let sse = concat!(
+            "data: {\"id\":\"cmpl-side\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"It binds x to 1.\"}}]}\n\n",
+            "data: {\"id\":\"cmpl-side\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        ([("content-type", "text/event-stream")], sse)
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://{}/v1/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    let mock = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    computer
+        .store
+        .create_model(
+            &serde_json::from_value(json!({
+                "display_name": "Side Model",
+                "type": "openai",
+                "base_url": url,
+                "use_full_url": true,
+                "api_key": "test",
+                "openai_endpoint": crate::model::OPENAI_CHAT_ENDPOINT,
+                "tooltip_data": "Side",
+                "model_id": "gpt-4o-mini"
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    phone
+        .say(json!({
+            "type": "side_chat",
+            "session": source_id,
+            "question": "What does let x = 1 do?",
+            "selection": "let x = 1;"
+        }))
+        .await;
+    let reply = phone.hear_type("side_chat_reply").await;
+    assert_eq!(reply["session"], source_id);
+    assert_eq!(reply["answer"], "It binds x to 1.");
+    assert_eq!(reply["model"], "Side Model");
+    assert_eq!(reply["selection"], "let x = 1;");
+
+    // Main session transcript must remain completely unchanged.
+    assert_eq!(shared.lock().visible_rows().len(), 2);
+    assert_eq!(computer.runtime.side_chats.history(source_id).len(), 1);
+    mock.abort();
+}
+
+#[tokio::test]
+async fn terminal_replay_returns_buffered_shell_output_with_secrets_redacted_across_reconnects() {
+    let computer = Computer::start().await;
+    let mut agents = Agents::open(&computer.relay, vec![session("one")]);
+    let mut phone = computer.phone().await;
+    phone.say(json!({ "attach": "one" })).await;
+    agents.attached("one").await;
+
+    agents.event(
+        "one",
+        Event::InteractionUpdate(pb::InteractionUpdate {
+            message: Some(pb::interaction_update::Message::ShellOutputDelta(
+                pb::ShellOutputDeltaUpdate {
+                    event: Some(pb::shell_output_delta_update::Event::Stdout(
+                        pb::ShellStreamStdout {
+                            data: "OPENAI_API_KEY=sk-proj-1234567890abcdef\nready\n".into(),
+                        },
+                    )),
+                },
+            )),
+        }),
+    );
+    // Allow event loop to process the shell delta.
+    phone.say(json!({ "type": "ping", "ts": 1 })).await;
+    phone.hear_type("pong").await;
+
+    // A brand-new reconnecting client replays buffered output with secrets masked.
+    let mut reconnected = computer.phone().await;
+    reconnected.hear_type("overview").await;
+    let replay = reconnected
+        .command(json!({ "type": "terminal_replay", "session": "one" }))
+        .await;
+    assert_eq!(replay["type"], "terminal_replay");
+    assert_eq!(replay["session"], "one");
+    let output = replay["output"].as_str().unwrap();
+    assert!(output.contains("OPENAI_API_KEY=[REDACTED]"));
+    assert!(output.contains("ready"));
+    assert!(!output.contains("sk-proj-1234567890abcdef"));
 }
