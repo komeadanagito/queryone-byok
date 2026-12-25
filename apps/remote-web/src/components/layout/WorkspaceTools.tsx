@@ -12,6 +12,10 @@ import {
   ChevronsRight,
   File,
   Diff,
+  FolderGit2,
+  GitFork,
+  LayoutTemplate,
+  MessageSquareQuote,
   SquareTerminal,
   Globe,
   MessageCircle,
@@ -21,11 +25,12 @@ import {
   Search,
   ArrowRightLeft,
 } from "lucide-react";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { getCopy } from "~/lib/i18n";
 import { projectAgents } from "~/lib/protocol";
 import { isDesktopEmbed } from "~/transport/link";
 import { workspaceTitle } from "~/lib/utils";
+import { ArtifactsPanel, extractArtifacts } from "./ArtifactsPanel";
 import { BrowserPanel } from "./BrowserPanel";
 import { TerminalPanel } from "./TerminalPanel";
 import { Files } from "./Files";
@@ -33,7 +38,7 @@ import { useWebTools } from "./WebTools";
 import { useRemoteStore } from "~/transport/store";
 
 type Instance = "terminal" | "browser";
-type Panel = "files" | "side" | `${Instance}:${number}`;
+type Panel = "files" | "artifacts" | "side" | `${Instance}:${number}`;
 function isInstance(id: string): id is `${Instance}:${number}` {
   return id.startsWith("browser:") || id.startsWith("terminal:");
 }
@@ -80,6 +85,8 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
   const online = useRemoteStore((s) => s.online);
   const running = useRemoteStore((s) => s.chat?.running);
   const place = useRemoteStore((s) => s.place);
+  const rows = useRemoteStore((s) => s.rows);
+  const artifactCount = useMemo(() => extractArtifacts(rows).length, [rows]);
   useEffect(() => {
     if (!online || !local || !expanded || running || diffOpen) return;
     let current = true;
@@ -95,6 +102,7 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
   }, [online, local, expanded, running, diffOpen, place]);
   const labels = {
     changes: zh ? "更改" : "Changes",
+    artifacts: copy.artifacts.tab,
     terminal: zh ? "终端" : "Terminal",
     files: zh ? "文件" : "Files",
     browser: zh ? "浏览器" : "Browser",
@@ -122,7 +130,14 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
     store.setDiffTab(tab);
     store.setDiffPanelOpen(!(diffOpen && diffTab === tab));
   };
-  const action = (Icon: typeof File, title: string, run: () => void, active = false, stats = false) => (
+  const action = (
+    Icon: typeof File,
+    title: string,
+    run: () => void,
+    active = false,
+    stats = false,
+    badge?: number,
+  ) => (
     <button
       type="button"
       aria-label={title}
@@ -134,6 +149,11 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
       <Icon className="size-4 shrink-0" strokeWidth={1.7} />
       {expanded && <span className="truncate">{title}</span>}
       {expanded && stats && !!files?.length && <Counts files={files} />}
+      {expanded && badge !== undefined && badge > 0 && (
+        <span className="ml-auto rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+          {badge}
+        </span>
+      )}
     </button>
   );
   const name = workspaceTitle({ id: workspace });
@@ -246,18 +266,23 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
         selectFile(file);
       }
     }
+    function openArtifacts() {
+      open("artifacts");
+    }
     window.addEventListener("workspace-link", follow);
+    window.addEventListener("workspace-open-artifacts", openArtifacts);
     window.addEventListener(locateComment, jump);
     return () => {
       cancel?.();
       window.removeEventListener("workspace-link", follow);
+      window.removeEventListener("workspace-open-artifacts", openArtifacts);
       window.removeEventListener(locateComment, jump);
     };
   }, [place, zh]);
   return (
     <aside
       className={`min-h-0 shrink-0 md:flex md:max-w-[max(320px,calc(100%-300px))] ${
-        visible === "files"
+        visible === "files" || visible === "artifacts"
           ? "flex max-md:fixed! max-md:inset-0 max-md:z-40 max-md:w-full! max-md:bg-card max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
           : "hidden"
       }`}
@@ -297,7 +322,7 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
           }}
         />
       )}
-      {local && (
+      {(local || visible === "artifacts") && (
         <section
           className={
             active
@@ -339,6 +364,11 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
           {(tabs.some((t) => t === "files" || t.startsWith("file:")) || visible === "files") && (
             <div className={visible === "files" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               <Files nav={{ zh, path, select: selectFile }} initial={filter} root={name} />
+            </div>
+          )}
+          {(tabs.includes("artifacts") || visible === "artifacts") && (
+            <div className={visible === "artifacts" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <ArtifactsPanel zh={zh} />
             </div>
           )}
           {desktop &&
@@ -403,6 +433,14 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
             diffOpen && diffTab === "changes",
             true,
           )}
+        {action(
+          LayoutTemplate,
+          labels.artifacts,
+          () => open("artifacts"),
+          visible === "artifacts",
+          false,
+          artifactCount,
+        )}
         {local &&
           desktop &&
           action(
@@ -421,6 +459,21 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
         ))}
         {web.dialog}
         <div className="my-1.5 border-t border-border/60" />
+        {session &&
+          action(MessageSquareQuote, copy.sideChat.title, () => {
+            const picked = typeof window !== "undefined" ? window.getSelection?.()?.toString().trim() : "";
+            store.setSideChatOpen(true, picked || undefined);
+          })}
+        {session &&
+          action(GitFork, copy.workbench.forkTitle, () => {
+            void store.forkSession();
+          })}
+        {local &&
+          action(FolderGit2, copy.workbench.worktrees, () => {
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("workspace-open-worktrees"));
+            }
+          })}
         {local &&
           checkpoints.length > 0 &&
           action(History, copy.diff.checkpointsTab, () => diff("checkpoints"))}

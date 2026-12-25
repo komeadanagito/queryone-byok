@@ -199,6 +199,26 @@ export type ActivePlace =
       branch?: string | null;
     };
 
+export interface SideChatEntry {
+  id: string;
+  session: string;
+  question: string;
+  selection?: string | null;
+  answer: string;
+  model?: string;
+  createdAtMs?: number;
+}
+
+export interface WorktreeInfo {
+  path: string;
+  head: string;
+  branch?: string | null;
+  main: boolean;
+  bare: boolean;
+  detached: boolean;
+  prunable: boolean;
+}
+
 export interface DirectoryPage {
   type: "directories";
   path: string;
@@ -218,7 +238,43 @@ export type CommandReply =
   | { type: "git_status"; status: GitStatusInfo }
   | { type: "git_diff"; path?: string | null; diff: string; truncated?: boolean }
   | { type: "git_commit"; hash: string; pushed?: boolean }
-  | { type: "worktree_removed"; workspace?: string }
+  | {
+      type: "side_chat_reply";
+      session: string;
+      id: string;
+      question: string;
+      selection?: string | null;
+      answer: string;
+      model?: string;
+      createdAtMs?: number;
+    }
+  | {
+      type: "forked";
+      sourceSession: string;
+      session?: string | null;
+      draft?: string | null;
+      workspace: string;
+      agent: string;
+      turn: number;
+      totalTurns: number;
+      prompt?: string | null;
+      native: boolean;
+    }
+  | {
+      type: "worktree_list";
+      repoRoot: string;
+      worktrees: WorktreeInfo[];
+      session?: string | null;
+    }
+  | {
+      type: "worktree_created";
+      path: string;
+      branch: string;
+      repoRoot: string;
+      worktree?: { path: string; branch: string; repoRoot: string };
+      session?: string | null;
+    }
+  | { type: "worktree_removed"; workspace?: string; path?: string; session?: string | null }
   | { type: "checkpoints"; items: CheckpointItem[] }
   | { type: "checkpoint_diff"; id: string; diff: string; truncated?: boolean }
   | { type: "checkpoint_reverted"; session: string; id: string; prompt?: string }

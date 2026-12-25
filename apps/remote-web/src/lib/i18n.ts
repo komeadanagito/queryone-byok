@@ -336,6 +336,69 @@ export function getCopy(locale: Locale) {
       moreActions: zh ? "更多操作" : "More actions",
       switchComputer: zh ? "切换电脑" : "Switch computer",
     },
+    inbox: {
+      label: zh ? "待确认" : "Needs input",
+      count: (n: number) =>
+        zh ? `${n} 个会话等待确认` : n === 1 ? "1 thread awaiting input" : `${n} threads awaiting input`,
+      jump: zh ? "跳转" : "Open",
+      current: zh ? "当前" : "Here",
+    },
+    sideChat: {
+      title: zh ? "侧边问答" : "Side Q&A",
+      subtitle: zh ? "不污染主对话上下文的快速提问" : "Quick Q&A without polluting the main thread",
+      selectionLabel: zh ? "引用片段" : "Selected context",
+      selectionPlaceholder: zh ? "粘贴或选中代码片段（可选）…" : "Paste or select code/text (optional)…",
+      useSelection: zh ? "抓取选中" : "Use selection",
+      clearSelection: zh ? "清除" : "Clear",
+      questionPlaceholder: zh ? "针对当前会话或代码快速提问…" : "Ask a quick question about this thread or snippet…",
+      send: zh ? "提问" : "Ask",
+      asking: zh ? "思考中…" : "Thinking…",
+      clearHistory: zh ? "清空" : "Clear",
+      empty: zh
+        ? "在此快速提问不会写入主对话历史或破坏上下文前缀缓存。"
+        : "Questions asked here stay isolated and never mutate main chat history or prefix cache.",
+      noSession: zh ? "请先打开一个会话再发起侧边问答。" : "Open an active session to use Side Q&A.",
+      close: zh ? "关闭侧边问答" : "Close Side Q&A",
+    },
+    workbench: {
+      fork: zh ? "分支" : "Fork",
+      forkTitle: zh ? "分支当前会话" : "Fork session",
+      forked: zh ? "已创建会话分支" : "Session forked",
+      worktree: "Worktree",
+      worktrees: zh ? "Git Worktree 管理" : "Git Worktrees",
+      worktreeCreate: zh ? "新建 Worktree" : "Create worktree",
+      worktreeBranchPlaceholder: zh ? "新分支名（例如 feat/ui）" : "Branch name (e.g. feat/ui)",
+      worktreePathPlaceholder: zh ? "目标路径（可选，自动分配）" : "Path (optional, auto-assigned)",
+      worktreeEmpty: zh ? "当前仓库暂无 Worktree 列表" : "No worktrees found",
+      worktreeMain: zh ? "主工作区" : "Main",
+      worktreeRemove: zh ? "移除" : "Remove",
+      worktreeCreated: (branch: string) => (zh ? `已创建 Worktree (${branch})` : `Created worktree (${branch})`),
+      worktreeRefresh: zh ? "刷新" : "Refresh",
+      worktreeStartThread: zh ? "新建对话" : "New thread",
+      loading: zh ? "加载中…" : "Loading…",
+    },
+    artifacts: {
+      tab: zh ? "预览" : "Artifacts",
+      title: zh ? "成果预览" : "Artifacts",
+      emptyTitle: zh ? "当前对话暂无可预览成果" : "No previewable artifacts yet",
+      emptyDesc: zh
+        ? "当 Agent 输出 HTML、SVG、Markdown 或代码块时，会自动提取到这里供实时预览与评审。"
+        : "HTML, SVG, Markdown, and code blocks from this thread appear here for live preview and review.",
+      previewMode: zh ? "预览" : "Preview",
+      sourceMode: zh ? "源码" : "Source",
+      copy: zh ? "复制" : "Copy",
+      copied: zh ? "已复制" : "Copied",
+      count: (n: number) => (zh ? `${n} 项成果` : n === 1 ? "1 artifact" : `${n} artifacts`),
+      feedbackPlaceholder: zh ? "针对该成果输入评审意见并发送给 Agent…" : "Send review notes about this artifact to the agent…",
+      sendFeedback: zh ? "发送反馈" : "Send notes",
+      feedbackSent: zh ? "已将评审意见发送给 Agent" : "Review notes sent to agent",
+      kinds: {
+        html: "HTML",
+        svg: "SVG",
+        markdown: "Markdown",
+        code: zh ? "代码" : "Code",
+      } as Record<string, string>,
+    },
   };
 }
 

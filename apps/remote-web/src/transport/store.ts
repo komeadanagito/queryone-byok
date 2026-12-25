@@ -17,7 +17,9 @@ import {
   type MenuItemOption,
   type OverviewPayload,
   type ProjectFileEntry,
+  type SideChatEntry,
   type TranscriptRow,
+  type WorktreeInfo,
 } from "~/lib/protocol";
 import {
   applyThemeToDom,
@@ -211,6 +213,12 @@ interface RemoteStoreState {
   addProjectOpen: boolean;
   settingsOpen: boolean;
   handoffOpen: boolean;
+  sideChatOpen: boolean;
+  sideChatSelection: string;
+  sideChatBySession: Record<string, SideChatEntry[]>;
+  worktrees: WorktreeInfo[];
+  worktreeRepoRoot: string | null;
+  loadingWorktrees: boolean;
   previewFilePath: string | null;
   checkpointDiffTarget: { cp: CheckpointItem; diff: string; truncated: boolean } | null;
   checkpointRevertTarget: CheckpointItem | null;
@@ -246,6 +254,14 @@ interface RemoteStoreState {
   setAddProjectOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setHandoffOpen: (open: boolean) => void;
+  setSideChatOpen: (open: boolean, selection?: string) => void;
+  setSideChatSelection: (selection: string) => void;
+  clearSideChat: (sessionId: string) => void;
+  askSideChat: (question: string, selection?: string) => Promise<SideChatEntry | null>;
+  forkSession: (turn?: number) => Promise<boolean>;
+  listWorktrees: (workspace?: string) => Promise<WorktreeInfo[]>;
+  createWorktree: (branch?: string, path?: string) => Promise<string | null>;
+  removeWorktreeByPath: (path: string, force?: boolean) => Promise<boolean>;
   setPreviewFilePath: (path: string | null) => void;
   setCheckpointDiffTarget: (target: RemoteStoreState["checkpointDiffTarget"]) => void;
   setCheckpointRevertTarget: (cp: CheckpointItem | null) => void;
@@ -350,6 +366,12 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
     addProjectOpen: false,
     settingsOpen: false,
     handoffOpen: false,
+    sideChatOpen: false,
+    sideChatSelection: "",
+    sideChatBySession: {},
+    worktrees: [],
+    worktreeRepoRoot: null,
+    loadingWorktrees: false,
     previewFilePath: null,
     checkpointDiffTarget: null,
     checkpointRevertTarget: null,
@@ -414,6 +436,18 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
     setAddProjectOpen: (addProjectOpen) => set({ addProjectOpen }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     setHandoffOpen: (handoffOpen) => set({ handoffOpen }),
+    setSideChatOpen: (sideChatOpen, selection) =>
+      set((s) => ({
+        sideChatOpen,
+        sideChatSelection: selection !== undefined ? selection : s.sideChatSelection,
+      })),
+    setSideChatSelection: (sideChatSelection) => set({ sideChatSelection }),
+    clearSideChat: (sessionId) =>
+      set((s) => {
+        const next = { ...s.sideChatBySession };
+        delete next[sessionId];
+        return { sideChatBySession: next };
+      }),
     setPreviewFilePath: (previewFilePath) => set({ previewFilePath }),
     setCheckpointDiffTarget: (checkpointDiffTarget) => set({ checkpointDiffTarget }),
     setCheckpointRevertTarget: (checkpointRevertTarget) => set({ checkpointRevertTarget }),
@@ -1147,6 +1181,124 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
           gitStatus: null,
         });
         activeLink?.tell("overview");
+        return true;
+      }
+      return false;
+    },
+
+    askSideChat: async (question, selection) => {
+      const trimmed = question.trim();
+      if (!trimmed) return null;
+      const place = get().place;
+      const session = place?.kind === "session" ? place.session : undefined;
+      const cleanSelection = selection?.trim() || undefined;
+      const reply = await get().sendCommand({
+        type: "side_chat",
+        ...(session ? { session } : null),
+        question: trimmed,
+        ...(cleanSelection ? { selection: cleanSelection } : null),
+      });
+      if (reply.type === "side_chat_reply") {
+        const entry: SideChatEntry = {
+          id: reply.id || `sc-${Date.now()}`,
+          session: reply.session || session || "default",
+          question: reply.question || trimmed,
+          selection: reply.selection ?? cleanSelection ?? null,
+          answer: reply.answer,
+          model: reply.model,
+          createdAtMs: reply.createdAtMs ?? Date.now(),
+        };
+        set((s) => ({
+          sideChatBySession: {
+            ...s.sideChatBySession,
+            [entry.session]: [...(s.sideChatBySession[entry.session] ?? []), entry],
+          },
+        }));
+        return entry;
+      }
+      return null;
+    },
+
+    forkSession: async (turn) => {
+      const place = get().place;
+      if (place?.kind !== "session") return false;
+      const reply = await get().sendCommand({
+        type: "fork",
+        session: place.session,
+        ...(typeof turn === "number" ? { turn } : null),
+      });
+      if (reply.type !== "forked") return false;
+      const copy = getCopy(get().locale);
+      if (reply.native && reply.session) {
+        get().selectSession(reply.session, {
+          kind: "session",
+          session: reply.session,
+          workspace: reply.workspace,
+          agent: reply.agent,
+        });
+      } else {
+        get().startDraft(reply.workspace, reply.agent);
+        if (reply.prompt) {
+          get().setDraftText(placeKey(get().place), reply.prompt);
+        }
+      }
+      activeLink?.tell("overview");
+      get().toast(copy.workbench.forked, "success");
+      return true;
+    },
+
+    listWorktrees: async (workspace) => {
+      const targetWorkspace = workspace ?? get().place?.workspace;
+      set({ loadingWorktrees: true });
+      const reply = await get().sendCommand({
+        type: "worktree_list",
+        ...(targetWorkspace ? { workspace: targetWorkspace } : null),
+      });
+      set({ loadingWorktrees: false });
+      if (reply.type === "worktree_list") {
+        set({
+          worktrees: reply.worktrees ?? [],
+          worktreeRepoRoot: reply.repoRoot ?? null,
+        });
+        return reply.worktrees ?? [];
+      }
+      return get().worktrees;
+    },
+
+    createWorktree: async (branch, path) => {
+      const targetWorkspace = get().place?.workspace;
+      const cleanBranch = branch?.trim() || undefined;
+      const cleanPath = path?.trim() || undefined;
+      const reply = await get().sendCommand({
+        type: "worktree_create",
+        ...(targetWorkspace ? { workspace: targetWorkspace } : null),
+        ...(cleanBranch ? { branch: cleanBranch } : null),
+        ...(cleanPath ? { path: cleanPath } : null),
+      });
+      if (reply.type === "worktree_created") {
+        const copy = getCopy(get().locale);
+        get().toast(copy.workbench.worktreeCreated(reply.branch), "success");
+        activeLink?.tell("overview");
+        void get().listWorktrees(targetWorkspace);
+        return reply.path;
+      }
+      return null;
+    },
+
+    removeWorktreeByPath: async (path, force = false) => {
+      const trimmed = path.trim();
+      if (!trimmed) return false;
+      const targetWorkspace = get().place?.workspace;
+      const reply = await get().sendCommand({
+        type: "worktree_remove",
+        path: trimmed,
+        force,
+      });
+      if (reply.type === "worktree_removed") {
+        const copy = getCopy(get().locale);
+        get().toast(copy.diff.worktreeRemoved, "success");
+        activeLink?.tell("overview");
+        void get().listWorktrees(targetWorkspace);
         return true;
       }
       return false;

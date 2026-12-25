@@ -1,13 +1,14 @@
 //! Opens workspace tools, project files and web addresses from one palette.
-import { File, GitPullRequest, Globe, MessageCircle, Plus, Search, SquareTerminal, Diff } from "lucide-react";
+import { File, GitPullRequest, Globe, LayoutTemplate, MessageCircle, Plus, Search, SquareTerminal, Diff } from "lucide-react";
 import { useState } from "react";
 import { Popover, PopoverTrigger, PopoverPopup } from "~/components/ui/popover";
 import { browserAddress } from "./browser";
 
-export type Tool = "files" | "changes" | "browser" | "side" | "terminal";
+export type Tool = "files" | "changes" | "artifacts" | "browser" | "side" | "terminal";
 export const icons = {
   files: File,
   changes: Diff,
+  artifacts: LayoutTemplate,
   browser: Globe,
   side: MessageCircle,
   terminal: SquareTerminal,
@@ -73,7 +74,7 @@ export function OpenTool({
             <span className="truncate">{url}</span>
           </button>
         )}
-        {(["files", "changes", "terminal", "browser", "side"] as Tool[]).map((tool) => {
+        {(["files", "changes", "artifacts", "terminal", "browser", "side"] as Tool[]).map((tool) => {
           if (!desktop && ["terminal", "side", "browser"].includes(tool)) return null;
           const Icon = icons[tool];
           return (

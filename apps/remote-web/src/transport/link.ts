@@ -5,12 +5,15 @@ import { secureGet, secureRemove, secureSet } from "~/transport/runtime";
 
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 15_000;
-const QUIET_MS = 10_000;
-const SLOW_MS = 2_500;
-const REPLY_MS = 12_000;
+// Relaxed thresholds avoid false-positive disconnects on high-latency mobile/relay links.
+export const QUIET_MS = 20_000;
+export const SLOW_MS = 5_000;
+export const REPLY_MS = 25_000;
 
-/** Server `Request` enum only accepts `"overview"` (not `"ping"`) as a keepalive probe. */
-export const KEEPALIVE_REQUEST = "overview";
+/** Lightweight keepalive probe answered immediately by server `pong` without rebuilding workspace overviews. */
+export function keepalivePing(now: number = Date.now()): { type: "ping"; ts: number } {
+  return { type: "ping", ts: now };
+}
 
 const TOKEN_STORAGE_PREFIX = "cursor-byok-remote-token:";
 const APPROVAL_STORAGE_PREFIX = "queryone:approval:";
@@ -33,6 +36,10 @@ const COMMAND_REPLY_TYPES = new Set([
   "git_status",
   "git_diff",
   "git_commit",
+  "side_chat_reply",
+  "forked",
+  "worktree_list",
+  "worktree_created",
   "worktree_removed",
   "checkpoints",
   "checkpoint_diff",
@@ -547,10 +554,8 @@ export class RemoteLink {
 
   private sendPing() {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
-    // Server `enum Request` only recognizes `"overview"` (no `"ping"` variant);
-    // sending `"overview"` both probes liveness and refreshes sidebar state.
     if (this.paused || document.hidden) return;
-    this.tell(KEEPALIVE_REQUEST);
+    this.tell(keepalivePing());
     this.clearTimers();
     this.watchDeadline(this.socket);
   }

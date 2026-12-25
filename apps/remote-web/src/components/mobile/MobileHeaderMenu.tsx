@@ -1,9 +1,12 @@
 //! Narrow-screen workspace overflow menu exposing Checkpoints, Handoff, Find, and Switch Computer.
 import {
   ArrowRightLeftIcon,
+  GitForkIcon,
   HistoryIcon,
   GitCompareArrowsIcon,
   FolderOpenIcon,
+  LayoutTemplateIcon,
+  MessageSquareQuoteIcon,
   MonitorIcon,
   MoreHorizontalIcon,
   SearchIcon,
@@ -25,6 +28,8 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
   const setDiffTab = useRemoteStore((s) => s.setDiffTab);
   const setDiffPanelOpen = useRemoteStore((s) => s.setDiffPanelOpen);
   const setHandoffOpen = useRemoteStore((s) => s.setHandoffOpen);
+  const setSideChatOpen = useRemoteStore((s) => s.setSideChatOpen);
+  const forkSession = useRemoteStore((s) => s.forkSession);
   const setThreadFindOpen = useRemoteStore((s) => s.setThreadFindOpen);
 
   const mobileMode = useMobileStore((s) => s.mobileMode);
@@ -82,6 +87,36 @@ export function MobileHeaderMenu({ canHandoff }: { canHandoff: boolean }) {
           <PopoverOption key={label} icon={<Icon className="size-3.5" />} label={label}
             onClick={() => { setOpen(false); run(); }} />
         ))}
+        {place ? (
+          <PopoverOption
+            icon={<LayoutTemplateIcon className="size-3.5" />}
+            label={copy.artifacts.title}
+            onClick={() => {
+              setOpen(false);
+              window.dispatchEvent(new CustomEvent("workspace-open-artifacts"));
+            }}
+          />
+        ) : null}
+        {place?.kind === "session" ? (
+          <PopoverOption
+            icon={<MessageSquareQuoteIcon className="size-3.5" />}
+            label={copy.sideChat.title}
+            onClick={() => {
+              setOpen(false);
+              setSideChatOpen(true);
+            }}
+          />
+        ) : null}
+        {place?.kind === "session" ? (
+          <PopoverOption
+            icon={<GitForkIcon className="size-3.5" />}
+            label={copy.workbench.forkTitle}
+            onClick={() => {
+              setOpen(false);
+              void forkSession();
+            }}
+          />
+        ) : null}
         {local && place?.kind === "session" ? (
           <PopoverOption
             icon={<HistoryIcon className="size-3.5" />}

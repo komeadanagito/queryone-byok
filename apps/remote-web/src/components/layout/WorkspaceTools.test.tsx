@@ -93,3 +93,26 @@ it("allows commenting on a web element without inserting it into the draft", () 
   expect(view).toContain("Comment on element");
   expect(view).toContain("Pick element");
 });
+
+it("exposes the live Artifacts preview tab and Fork, Worktree, and Side Q&A workbench actions", () => {
+  const state = useRemoteStore.getInitialState();
+  const before = { ...state };
+  try {
+    state.locale = "en";
+    state.place = { kind: "session", session: "one", workspace: "/project" };
+    state.rows = [
+      {
+        key: "a1",
+        kind: "assistant",
+        blocks: [{ kind: "code", lang: "html", text: "<section>Demo</section>" }],
+      },
+    ];
+    const html = renderToStaticMarkup(<WorkspaceTools />);
+    expect(html).toContain('aria-label="Artifacts"');
+    expect(html).toContain('aria-label="Side Q&amp;A"');
+    expect(html).toContain('aria-label="Fork session"');
+    expect(html).toContain('aria-label="Git Worktrees"');
+  } finally {
+    Object.assign(state, before);
+  }
+});

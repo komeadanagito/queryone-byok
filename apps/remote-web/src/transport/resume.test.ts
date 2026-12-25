@@ -1,6 +1,6 @@
 //! Exercises background suspension, live socket reuse and recovery without command replay.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { RemoteLink } from "./link";
+import { QUIET_MS, RemoteLink, REPLY_MS, SLOW_MS } from "./link";
 
 const sockets: Socket[] = [];
 class Socket {
@@ -48,7 +48,7 @@ it("keeps a live socket and pending command across a suspended heartbeat", async
   const ws = sockets[0];
   ws.open();
   const result = link.command({ type: "add_project" });
-  vi.advanceTimersByTime(10000);
+  vi.advanceTimersByTime(QUIET_MS);
   hide(true);
   vi.advanceTimersByTime(60000);
   expect(ws.close).not.toHaveBeenCalled();
@@ -56,6 +56,7 @@ it("keeps a live socket and pending command across a suspended heartbeat", async
   ws.send.mockClear();
   wake();
   expect(ws.send).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(ws.send.mock.calls[0][0])).toEqual({ type: "ping", ts: expect.any(Number) });
   ws.onmessage({ data: '{"type":"done"}' });
   expect(await result).toEqual({ type: "done" });
   expect(cb.onClose).not.toHaveBeenCalled();
@@ -83,7 +84,9 @@ it("gives a stalled handshake a fresh deadline on resume and recovers once", () 
   vi.advanceTimersByTime(60000);
   wake();
   expect(sockets).toHaveLength(1);
-  vi.advanceTimersByTime(14000);
+  vi.advanceTimersByTime(REPLY_MS - 1);
+  expect(sockets).toHaveLength(1);
+  vi.advanceTimersByTime(2000);
   expect(sockets).toHaveLength(2);
   link.destroy();
   wake();
@@ -105,7 +108,7 @@ it("does not let repeated focus signals extend a dead connection forever", () =>
   sockets[0].open();
   wake();
   for (let i = 0; i < 3; i++) {
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(9000);
     window.dispatchEvent(new Event("focus"));
   }
   expect(sockets[0].close).toHaveBeenCalledOnce();
@@ -118,7 +121,74 @@ it("only replaces an unresponsive open socket after a fresh foreground probe", (
   vi.advanceTimersByTime(30000);
   expect(sockets).toHaveLength(1);
   window.dispatchEvent(new Event("pageshow"));
-  vi.advanceTimersByTime(14000);
+  vi.advanceTimersByTime(REPLY_MS - 1);
+  expect(sockets).toHaveLength(1);
+  vi.advanceTimersByTime(2000);
   expect(sockets).toHaveLength(2);
   expect(cb.onUnpaired).not.toHaveBeenCalled();
+});
+
+it("probes quiet sockets with ping and treats pong as liveness without forwarding to app", () => {
+  const ws = sockets[0];
+  ws.open();
+  ws.send.mockClear();
+
+  vi.advanceTimersByTime(QUIET_MS - 1);
+  expect(ws.send).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(1);
+  expect(ws.send).toHaveBeenCalledTimes(1);
+  const probe = JSON.parse(ws.send.mock.calls[0][0]) as { type: string; ts: number };
+  expect(probe.type).toBe("ping");
+  expect(typeof probe.ts).toBe("number");
+
+  vi.advanceTimersByTime(SLOW_MS - 1);
+  expect(cb.onSlow).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(1);
+  expect(cb.onSlow).toHaveBeenLastCalledWith(true);
+
+  vi.advanceTimersByTime(REPLY_MS - SLOW_MS - 1);
+  expect(ws.close).not.toHaveBeenCalled();
+
+  ws.onmessage({ data: JSON.stringify({ type: "pong", ts: probe.ts }) });
+  expect(cb.onSlow).toHaveBeenLastCalledWith(false);
+  expect(cb.onMessage).not.toHaveBeenCalled();
+  expect(ws.close).not.toHaveBeenCalled();
+
+  ws.send.mockClear();
+  vi.advanceTimersByTime(QUIET_MS - 1);
+  expect(ws.send).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(ws.send).toHaveBeenCalledTimes(1);
+});
+
+it("treats any server frame such as overview as liveness for backward compatibility", () => {
+  const ws = sockets[0];
+  ws.open();
+  ws.send.mockClear();
+
+  vi.advanceTimersByTime(QUIET_MS + SLOW_MS);
+  expect(cb.onSlow).toHaveBeenLastCalledWith(true);
+
+  const overview = { type: "overview", reachable: true, workspaces: [] };
+  ws.onmessage({ data: JSON.stringify(overview) });
+  expect(cb.onSlow).toHaveBeenLastCalledWith(false);
+  expect(cb.onMessage).toHaveBeenCalledWith(overview);
+
+  vi.advanceTimersByTime(QUIET_MS - 1);
+  expect(ws.close).not.toHaveBeenCalled();
+});
+
+it("closes an unresponsive socket once the relaxed reply deadline elapses", () => {
+  const ws = sockets[0];
+  ws.open();
+  ws.send.mockClear();
+
+  vi.advanceTimersByTime(QUIET_MS + REPLY_MS - 1);
+  expect(ws.close).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(1);
+  expect(ws.close).toHaveBeenCalledOnce();
+  expect(cb.onClose).toHaveBeenCalledOnce();
 });

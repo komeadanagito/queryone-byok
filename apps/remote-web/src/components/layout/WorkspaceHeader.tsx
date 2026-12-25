@@ -3,23 +3,234 @@ import { useEffect, useState } from "react";
 import { CommentIndex, locateComment, useComments } from "../chat/ConversationComments";
 import {
   MessagesSquare,
+  MessageSquareQuoteIcon,
   ArrowRightLeftIcon,
+  FolderGit2Icon,
   GitBranchIcon,
   GitCompareArrowsIcon,
+  GitForkIcon,
   HistoryIcon,
   PanelLeftIcon,
+  PlusIcon,
+  RefreshCwIcon,
   SearchIcon,
+  SquarePenIcon,
+  Trash2Icon,
 } from "lucide-react";
 
 import { AgentIcon } from "~/components/brand/AgentIcon";
+import { SideChatPanel } from "~/components/chat/SideChatPanel";
+import { InboxBanner } from "~/components/layout/InboxBanner";
 import { MobileHeaderMenu } from "~/components/mobile/MobileHeaderMenu";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Input, Spinner } from "~/components/ui/primitives";
 import { getCopy } from "~/lib/i18n";
 import { projectAgents, workspaceOfSession } from "~/lib/protocol";
 import { cn, workspaceTitle } from "~/lib/utils";
 import { isDesktopEmbed } from "~/transport/link";
 import { useRemoteStore } from "~/transport/store";
+
+function WorktreeQuickPopover({
+  branchLabel,
+  disabled,
+}: {
+  branchLabel: string | null;
+  disabled: boolean;
+}) {
+  const locale = useRemoteStore((s) => s.locale);
+  const worktrees = useRemoteStore((s) => s.worktrees);
+  const loadingWorktrees = useRemoteStore((s) => s.loadingWorktrees);
+  const listWorktrees = useRemoteStore((s) => s.listWorktrees);
+  const createWorktree = useRemoteStore((s) => s.createWorktree);
+  const removeWorktreeByPath = useRemoteStore((s) => s.removeWorktreeByPath);
+  const startDraft = useRemoteStore((s) => s.startDraft);
+
+  const copy = getCopy(locale);
+  const [open, setOpen] = useState(false);
+  const [branch, setBranch] = useState("");
+  const [path, setPath] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [removingPath, setRemovingPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleOpen = () => {
+      setOpen(true);
+      void listWorktrees();
+    };
+    window.addEventListener("workspace-open-worktrees", handleOpen);
+    return () => window.removeEventListener("workspace-open-worktrees", handleOpen);
+  }, [listWorktrees]);
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      void listWorktrees();
+    }
+  };
+
+  const handleCreate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (creating || disabled) return;
+    setCreating(true);
+    try {
+      const createdPath = await createWorktree(branch, path);
+      if (createdPath) {
+        setBranch("");
+        setPath("");
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleRemove = async (targetPath: string) => {
+    if (removingPath) return;
+    setRemovingPath(targetPath);
+    try {
+      await removeWorktreeByPath(targetPath, false);
+    } finally {
+      setRemovingPath(null);
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost-muted"
+            size="sm-pill"
+            disabled={disabled}
+            title={copy.workbench.worktrees}
+            aria-label={copy.workbench.worktrees}
+            className="h-6.5 max-w-[160px] px-2 font-mono text-[11px]"
+          />
+        }
+      >
+        {branchLabel ? (
+          <GitBranchIcon className="size-3 shrink-0 opacity-80" />
+        ) : (
+          <FolderGit2Icon className="size-3.5 shrink-0 opacity-80" />
+        )}
+        <span className="hidden truncate sm:inline">{branchLabel || copy.workbench.worktree}</span>
+      </PopoverTrigger>
+
+      <PopoverPopup side="bottom" align="end" className="w-80 space-y-3 p-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 font-semibold text-foreground">
+            <FolderGit2Icon className="size-3.5 text-muted-foreground" />
+            <span>{copy.workbench.worktrees}</span>
+          </div>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="icon-sm-pill"
+            title={copy.workbench.worktreeRefresh}
+            aria-label={copy.workbench.worktreeRefresh}
+            disabled={loadingWorktrees}
+            onClick={() => void listWorktrees()}
+            className="size-6"
+          >
+            <RefreshCwIcon className={cn("size-3", loadingWorktrees && "animate-spin")} />
+          </Button>
+        </div>
+
+        <div className="max-h-48 space-y-1.5 overflow-y-auto">
+          {loadingWorktrees && worktrees.length === 0 ? (
+            <div className="flex items-center justify-center gap-2 py-4 text-muted-foreground">
+              <Spinner className="size-3" />
+              <span>{copy.workbench.loading}</span>
+            </div>
+          ) : worktrees.length === 0 ? (
+            <p className="py-3 text-center text-muted-foreground">{copy.workbench.worktreeEmpty}</p>
+          ) : (
+            worktrees.map((wt) => (
+              <div
+                key={wt.path}
+                className="flex items-center justify-between gap-2 rounded-[12px] border border-border bg-card/80 px-2.5 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <GitBranchIcon className="size-3 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-mono font-medium text-foreground">
+                      {wt.branch || wt.head.slice(0, 7) || "HEAD"}
+                    </span>
+                    {wt.main ? (
+                      <Badge variant="secondary" size="sm">
+                        {copy.workbench.worktreeMain}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground" title={wt.path}>
+                    {wt.path}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon-sm-pill"
+                    title={copy.workbench.worktreeStartThread}
+                    aria-label={copy.workbench.worktreeStartThread}
+                    onClick={() => {
+                      setOpen(false);
+                      startDraft(wt.path);
+                    }}
+                    className="size-6"
+                  >
+                    <SquarePenIcon className="size-3" />
+                  </Button>
+                  {!wt.main ? (
+                    <Button
+                      type="button"
+                      variant="ghost-destructive"
+                      size="icon-sm-pill"
+                      title={copy.workbench.worktreeRemove}
+                      aria-label={copy.workbench.worktreeRemove}
+                      disabled={removingPath === wt.path}
+                      onClick={() => void handleRemove(wt.path)}
+                      className="size-6"
+                    >
+                      <Trash2Icon className="size-3" />
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <form onSubmit={(e) => void handleCreate(e)} className="space-y-2 border-t border-border pt-2.5">
+          <Input
+            value={branch}
+            onChange={(e) => setBranch(e.target.value)}
+            placeholder={copy.workbench.worktreeBranchPlaceholder}
+            aria-label={copy.workbench.worktreeBranchPlaceholder}
+            className="h-8 text-xs"
+          />
+          <Input
+            value={path}
+            onChange={(e) => setPath(e.target.value)}
+            placeholder={copy.workbench.worktreePathPlaceholder}
+            aria-label={copy.workbench.worktreePathPlaceholder}
+            className="h-8 font-mono text-xs"
+          />
+          <Button
+            type="submit"
+            size="sm-pill"
+            disabled={creating || disabled}
+            className="w-full"
+          >
+            {creating ? <Spinner className="size-3" /> : <PlusIcon className="size-3.5" />}
+            <span>{copy.workbench.worktreeCreate}</span>
+          </Button>
+        </form>
+      </PopoverPopup>
+    </Popover>
+  );
+}
 
 export function WorkspaceHeader() {
   const overview = useRemoteStore((s) => s.overview);
@@ -29,6 +240,8 @@ export function WorkspaceHeader() {
   const gitStatus = useRemoteStore((s) => s.gitStatus);
   const sidebarOpen = useRemoteStore((s) => s.sidebarOpen);
   const diffPanelOpen = useRemoteStore((s) => s.diffPanelOpen);
+  const sideChatOpen = useRemoteStore((s) => s.sideChatOpen);
+  const online = useRemoteStore((s) => s.online);
   const locale = useRemoteStore((s) => s.locale);
 
   const setSidebarOpen = useRemoteStore((s) => s.setSidebarOpen);
@@ -36,8 +249,12 @@ export function WorkspaceHeader() {
   const setDiffPanelOpen = useRemoteStore((s) => s.setDiffPanelOpen);
   const setDiffTab = useRemoteStore((s) => s.setDiffTab);
   const setHandoffOpen = useRemoteStore((s) => s.setHandoffOpen);
+  const setSideChatOpen = useRemoteStore((s) => s.setSideChatOpen);
+  const forkSession = useRemoteStore((s) => s.forkSession);
   const setCommandPaletteOpen = useRemoteStore((s) => s.setCommandPaletteOpen);
   const setThreadFindOpen = useRemoteStore((s) => s.setThreadFindOpen);
+
+  const [forking, setForking] = useState(false);
 
   const { notes } = useComments();
   const [review,setReview]=useState(false);
@@ -54,7 +271,7 @@ export function WorkspaceHeader() {
     };
   },[place]);
   const copy = getCopy(locale);
-  const desktopEmbed = isDesktopEmbed();
+  const desktopEmbed = typeof window !== "undefined" && isDesktopEmbed();
 
   const workspace =
     place?.kind === "session"
@@ -86,6 +303,23 @@ export function WorkspaceHeader() {
     gitStatus?.branch ||
     sessionSummary?.branch ||
     (place?.kind === "draft" && place.worktree ? place.branch || "worktree" : null);
+  const isLocalWorkspace = Boolean(place?.workspace && !place.workspace.startsWith("ssh://"));
+  const canFork = place?.kind === "session" && online;
+
+  const handleOpenSideChat = () => {
+    const picked = typeof window !== "undefined" ? window.getSelection?.()?.toString().trim() : "";
+    setSideChatOpen(true, picked || undefined);
+  };
+
+  const handleFork = async () => {
+    if (!canFork || forking) return;
+    setForking(true);
+    try {
+      await forkSession();
+    } finally {
+      setForking(false);
+    }
+  };
 
   return (
     <>
@@ -145,13 +379,48 @@ export function WorkspaceHeader() {
         </nav>
       </div>
 
-      {/* Right: Branch badge + Liquid Glass Capsule Action Group */}
-      <div className="flex shrink-0 items-center gap-2">
-        {branchLabel ? (
-          <Badge variant="outline" className="q-capsule hidden max-w-[150px] px-2.5 font-mono sm:inline-flex">
-            <GitBranchIcon className="size-3 shrink-0 opacity-75" />
-            <span className="truncate">{branchLabel}</span>
-          </Badge>
+      {/* Right: Workbench quick triggers (Worktree, Fork, Side Q&A) + Liquid Glass Capsule Group */}
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {place ? (
+          <div className="q-capsule-group flex items-center gap-0.5 p-0.5">
+            {isLocalWorkspace ? (
+              <WorktreeQuickPopover branchLabel={branchLabel} disabled={!online} />
+            ) : branchLabel ? (
+              <Badge variant="outline" className="hidden max-w-[140px] border-0 px-2 font-mono sm:inline-flex">
+                <GitBranchIcon className="size-3 shrink-0 opacity-75" />
+                <span className="truncate">{branchLabel}</span>
+              </Badge>
+            ) : null}
+
+            {place.kind === "session" ? (
+              <Button
+                variant="ghost-muted"
+                size="sm-pill"
+                disabled={!canFork || forking}
+                title={copy.workbench.forkTitle}
+                aria-label={copy.workbench.forkTitle}
+                onClick={() => void handleFork()}
+                className="h-6.5 px-2"
+              >
+                {forking ? <Spinner className="size-3" /> : <GitForkIcon className="size-3.5" />}
+                <span className="hidden lg:inline">{copy.workbench.fork}</span>
+              </Button>
+            ) : null}
+
+            {place.kind === "session" ? (
+              <Button
+                variant={sideChatOpen ? "default" : "ghost-muted"}
+                size="sm-pill"
+                title={copy.sideChat.title}
+                aria-label={copy.sideChat.title}
+                onClick={handleOpenSideChat}
+                className="h-6.5 px-2"
+              >
+                <MessageSquareQuoteIcon className="size-3.5" />
+                <span className="hidden lg:inline">{copy.sideChat.title}</span>
+              </Button>
+            ) : null}
+          </div>
         ) : null}
 
         {place ? (
@@ -249,6 +518,8 @@ export function WorkspaceHeader() {
         <MobileHeaderMenu canHandoff={canHandoff} />
       </div>
     </header>
+    <InboxBanner />
+    <SideChatPanel />
     {review && (place?.kind==="session" || notes.length>0) && (
       <section className="shrink-0 px-2 text-sm md:hidden" aria-label={copy.zh ? "收藏" : "Bookmarks"}>
         <CommentIndex zh={copy.zh} />

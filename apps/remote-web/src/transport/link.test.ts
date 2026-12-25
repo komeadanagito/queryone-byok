@@ -6,9 +6,12 @@ import {
   baseHref,
   browserId,
   isRelayMount,
-  KEEPALIVE_REQUEST,
+  keepalivePing,
+  QUIET_MS,
   RemoteLink,
+  REPLY_MS,
   resolveUrl,
+  SLOW_MS,
   WS_CLOSE_UNLINKED,
   type ConnectionTarget,
 } from "./link";
@@ -40,6 +43,90 @@ it("delivers a folder page before the next add-project reply on the same connect
     receive!({ data: JSON.stringify({ type: "done" }) });
     expect(await folders).toEqual(page);
     expect(await add).toEqual({ type: "done" });
+  } finally {
+    link.destroy();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("resolves side_chat_reply, forked, worktree_list, and worktree_created replies in FIFO order", async () => {
+  let receive: (ev: { data: string }) => void;
+  const sent: string[] = [];
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    set onmessage(value: typeof receive) { receive = value; }
+    send(payload: string) { sent.push(payload); }
+    close() {}
+  }
+  const onMessage = vi.fn();
+  vi.stubGlobal("WebSocket", Socket);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), {
+    location: { href: "https://remote.example/" }, setTimeout: vi.fn(), clearTimeout: vi.fn(),
+  }));
+  vi.stubGlobal("document", new EventTarget());
+  const link = new RemoteLink("host", "token", {
+    onOpen: vi.fn(), onClose: vi.fn(), onSlow: vi.fn(), onUnpaired: vi.fn(), onMessage,
+  });
+  try {
+    link.connect();
+    const sideChat = link.command({ type: "side_chat", session: "s1", question: "why?" });
+    const fork = link.command({ type: "fork", session: "s1", turn: 2 });
+    const wtList = link.command({ type: "worktree_list" });
+    const wtCreate = link.command({ type: "worktree_create", branch: "feat/wt" });
+
+    const sideReply = {
+      type: "side_chat_reply",
+      session: "s1",
+      id: "sc-1",
+      question: "why?",
+      selection: null,
+      answer: "Because.",
+      model: "claude-sonnet",
+      createdAtMs: 1000,
+    };
+    const forkReply = {
+      type: "forked",
+      sourceSession: "s1",
+      session: "s2",
+      draft: null,
+      workspace: "/repo",
+      agent: "codex",
+      turn: 2,
+      totalTurns: 4,
+      prompt: null,
+      native: true,
+    };
+    const listReply = {
+      type: "worktree_list",
+      repoRoot: "/repo",
+      worktrees: [{ path: "/repo", head: "abc", branch: "main", main: true, bare: false, detached: false, prunable: false }],
+      session: "s1",
+    };
+    const createReply = {
+      type: "worktree_created",
+      path: "/repo/.wt/feat-wt",
+      branch: "feat/wt",
+      repoRoot: "/repo",
+      session: "s1",
+    };
+
+    receive!({ data: JSON.stringify(sideReply) });
+    receive!({ data: JSON.stringify(forkReply) });
+    receive!({ data: JSON.stringify(listReply) });
+    receive!({ data: JSON.stringify(createReply) });
+
+    expect(await sideChat).toEqual(sideReply);
+    expect(await fork).toEqual(forkReply);
+    expect(await wtList).toEqual(listReply);
+    expect(await wtCreate).toEqual(createReply);
+    expect(onMessage).not.toHaveBeenCalled();
+    expect(sent.map((raw) => JSON.parse(raw))).toEqual([
+      { command: { type: "side_chat", session: "s1", question: "why?" } },
+      { command: { type: "fork", session: "s1", turn: 2 } },
+      { command: { type: "worktree_list" } },
+      { command: { type: "worktree_create", branch: "feat/wt" } },
+    ]);
   } finally {
     link.destroy();
     vi.unstubAllGlobals();
@@ -93,8 +180,11 @@ describe("relay URL resolution", () => {
     expect(isRelayMount({ pathname: "/" })).toBe(false);
   });
 
-  it("uses the server-supported overview probe and 4403 unlink close code", () => {
-    expect(KEEPALIVE_REQUEST).toBe("overview");
+  it("uses lightweight ping probes, relaxed thresholds, and 4403 unlink close code", () => {
+    expect(keepalivePing(1_700_000_000_000)).toEqual({ type: "ping", ts: 1_700_000_000_000 });
+    expect(QUIET_MS).toBe(20_000);
+    expect(SLOW_MS).toBe(5_000);
+    expect(REPLY_MS).toBe(25_000);
     expect(WS_CLOSE_UNLINKED).toBe(4403);
   });
 });
