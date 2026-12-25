@@ -1,3 +1,5 @@
+//! Hosts the desktop Tauri runtime, local server lifecycle, and native window bridge.
+
 use std::{
     process::{Command, ExitCode},
     sync::{
@@ -161,6 +163,25 @@ async fn open_data_dir_handler(
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
+#[derive(serde::Deserialize)]
+struct PendingApprovalsRequest {
+    count: usize,
+}
+
+async fn set_pending_approvals_handler(
+    Extension(app): Extension<AppHandle>,
+    Json(request): Json<PendingApprovalsRequest>,
+) -> std::result::Result<StatusCode, (StatusCode, String)> {
+    tray::set_pending_approvals(&app, request.count)
+        .map(|_| StatusCode::NO_CONTENT)
+        .map_err(|error| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("failed to update tray pending approvals: {error}"),
+            )
+        })
+}
+
 fn desktop_api_router(app: AppHandle) -> Router {
     Router::new()
         .route(
@@ -170,6 +191,10 @@ fn desktop_api_router(app: AppHandle) -> Router {
         .route(
             "/__byok-api__/api/desktop/open-data-dir",
             post(open_data_dir_handler),
+        )
+        .route(
+            "/__byok-api__/api/desktop/pending-approvals",
+            post(set_pending_approvals_handler),
         )
         .layer(Extension(app))
 }

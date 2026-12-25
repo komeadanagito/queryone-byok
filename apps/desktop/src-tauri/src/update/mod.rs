@@ -1,3 +1,5 @@
+//! Checks GitHub Releases and installs in-app desktop updates with resumable HTTP Range downloads.
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -15,6 +17,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+use tokio::io::AsyncWriteExt;
 
 #[cfg(target_os = "windows")]
 mod replacement;
@@ -110,7 +114,18 @@ pub(crate) async fn install_portable_update(
         ensure_target_writable(&target)
             .map_err(|error| format!("the application directory is not writable: {error}"))?;
 
-        let bytes = download_update_bytes(&download_url).await?;
+        let client = update_download_http_client()?;
+        let safe_version = sanitize_version_for_filename(&update.version);
+        let zip_path =
+            std::env::temp_dir().join(format!("queryone-byok-update-{safe_version}.zip"));
+        download_to_file_resumable(&client, &download_url, &zip_path).await?;
+        let bytes = tokio::fs::read(&zip_path).await.map_err(|error| {
+            format!(
+                "failed to read downloaded update archive {}: {error}",
+                zip_path.display()
+            )
+        })?;
+        let _ = tokio::fs::remove_file(&zip_path).await;
         let payload = extract_windows_payload(&bytes)
             .map_err(|error| format!("invalid Windows update archive: {error}"))?;
         let staged = stage_payload(&target, &payload)
@@ -152,18 +167,17 @@ pub(crate) async fn install_portable_update(
         ensure_target_writable(&target_app)
             .map_err(|error| format!("the application directory is not writable: {error}"))?;
 
-        let bytes = download_update_bytes(&download_url).await?;
+        let client = update_download_http_client()?;
         let pid = std::process::id();
+        let safe_version = sanitize_version_for_filename(&update.version);
         let dmg_path =
-            std::env::temp_dir().join(format!("queryone-byok-update-{expected_version}-{pid}.dmg"));
+            std::env::temp_dir().join(format!("queryone-byok-update-{safe_version}.dmg"));
         let mount_dir =
-            std::env::temp_dir().join(format!("queryone-byok-mount-{expected_version}-{pid}"));
-        fs::write(&dmg_path, &bytes)
-            .map_err(|error| format!("failed to write downloaded DMG: {error}"))?;
+            std::env::temp_dir().join(format!("queryone-byok-mount-{safe_version}-{pid}"));
+        download_to_file_resumable(&client, &download_url, &dmg_path).await?;
 
-        spawn_macos_dmg_updater(&dmg_path, &mount_dir, &target_app, pid).map_err(|error| {
+        spawn_macos_dmg_updater(&dmg_path, &mount_dir, &target_app, pid).inspect_err(|_| {
             let _ = fs::remove_file(&dmg_path);
-            error
         })?;
 
         app.exit(0);
@@ -204,6 +218,33 @@ fn update_http_client() -> Result<reqwest::Client, String> {
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .map_err(|error| format!("failed to build update HTTP client: {error}"))
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn update_download_http_client() -> Result<reqwest::Client, String> {
+    // Large installers routinely exceed the 60s total timeout used for manifest checks;
+    // connect and idle read timeouts let slow links finish while stalled transfers abort
+    // and leave the .part file intact for resume.
+    reqwest::Client::builder()
+        .user_agent(concat!("queryone-byok-desktop/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .read_timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|error| format!("failed to build update download HTTP client: {error}"))
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn sanitize_version_for_filename(version: &str) -> String {
+    version
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 fn release_page_url(version: &str) -> String {
@@ -361,19 +402,181 @@ async fn latest_update(app: &AppHandle) -> Result<Option<ResolvedPortableUpdate>
     Ok(resolve_manifest_update(&current, manifest))
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
-async fn download_update_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let bytes = update_http_client()?
-        .get(url)
-        .send()
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+fn part_path(dest_path: &Path) -> PathBuf {
+    let mut name = dest_path.as_os_str().to_os_string();
+    name.push(".part");
+    PathBuf::from(name)
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+async fn remove_file_if_exists(path: &Path) -> std::io::Result<()> {
+    match tokio::fs::remove_file(path).await {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+fn validate_content_range_start(
+    headers: &reqwest::header::HeaderMap,
+    expected_offset: u64,
+    url: &str,
+) -> Result<(), String> {
+    let Some(raw) = headers.get(reqwest::header::CONTENT_RANGE) else {
+        return Ok(());
+    };
+    let value = raw
+        .to_str()
+        .map_err(|_| format!("invalid Content-Range header in 206 response from {url}"))?;
+    let start = value
+        .trim()
+        .strip_prefix("bytes ")
+        .and_then(|rest| rest.split_once('-'))
+        .and_then(|(start, _)| start.parse::<u64>().ok())
+        .ok_or_else(|| {
+            format!("malformed Content-Range header '{value}' in 206 response from {url}")
+        })?;
+    if start != expected_offset {
+        return Err(format!(
+            "Content-Range start {start} does not match requested offset {expected_offset} for {url}"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+async fn write_response_chunks(
+    response: &mut reqwest::Response,
+    file: &mut tokio::fs::File,
+    part: &Path,
+    url: &str,
+) -> Result<(), String> {
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|error| format!("failed to download the update: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("failed to download the update: {error}"))?
-        .bytes()
+        .map_err(|error| format!("failed to read update payload from {url}: {error}"))?
+    {
+        file.write_all(&chunk).await.map_err(|error| {
+            format!("failed to write partial update {}: {error}", part.display())
+        })?;
+    }
+    file.flush()
         .await
-        .map_err(|error| format!("failed to read update payload: {error}"))?;
-    Ok(bytes.to_vec())
+        .map_err(|error| format!("failed to flush partial update {}: {error}", part.display()))
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+async fn download_to_file_resumable(
+    client: &reqwest::Client,
+    url: &str,
+    dest_path: &Path,
+) -> Result<(), String> {
+    let part = part_path(dest_path);
+    if let Some(parent) = dest_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        tokio::fs::create_dir_all(parent).await.map_err(|error| {
+            format!(
+                "failed to prepare update directory {}: {error}",
+                parent.display()
+            )
+        })?;
+    }
+
+    let mut offset = match tokio::fs::metadata(&part).await {
+        Ok(meta) => meta.len(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) => {
+            return Err(format!(
+                "failed to inspect partial update {}: {error}",
+                part.display()
+            ));
+        }
+    };
+    let mut retried_after_416 = false;
+
+    loop {
+        let mut request = client.get(url);
+        if offset > 0 {
+            request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
+        }
+
+        let mut response = request
+            .send()
+            .await
+            .map_err(|error| format!("failed to download update from {url}: {error}"))?;
+
+        match response.status() {
+            reqwest::StatusCode::PARTIAL_CONTENT => {
+                if offset == 0 {
+                    return Err(format!(
+                        "server returned 206 Partial Content without a Range request for {url}"
+                    ));
+                }
+                validate_content_range_start(response.headers(), offset, url)?;
+                let mut file = tokio::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&part)
+                    .await
+                    .map_err(|error| {
+                        format!(
+                            "failed to open partial update {} for append: {error}",
+                            part.display()
+                        )
+                    })?;
+                write_response_chunks(&mut response, &mut file, &part, url).await?;
+                // Drop the handle explicitly before rename so Windows does not reject
+                // moving an open file.
+                drop(file);
+                break;
+            }
+            reqwest::StatusCode::OK => {
+                let mut file = tokio::fs::OpenOptions::new()
+                    .create(true)
+                    .write(true)
+                    .truncate(true)
+                    .open(&part)
+                    .await
+                    .map_err(|error| {
+                        format!(
+                            "failed to open partial update {} for write: {error}",
+                            part.display()
+                        )
+                    })?;
+                write_response_chunks(&mut response, &mut file, &part, url).await?;
+                drop(file);
+                break;
+            }
+            reqwest::StatusCode::RANGE_NOT_SATISFIABLE if offset > 0 && !retried_after_416 => {
+                // Discard a stale or oversized .part file and retry once from byte 0.
+                remove_file_if_exists(&part).await.map_err(|error| {
+                    format!(
+                        "failed to remove stale partial update {}: {error}",
+                        part.display()
+                    )
+                })?;
+                offset = 0;
+                retried_after_416 = true;
+            }
+            status => {
+                return Err(format!(
+                    "failed to download update from {url}: unexpected HTTP status {status}"
+                ));
+            }
+        }
+    }
+
+    tokio::fs::rename(&part, dest_path).await.map_err(|error| {
+        format!(
+            "failed to move completed update {} to {}: {error}",
+            part.display(),
+            dest_path.display()
+        )
+    })
 }
 
 fn is_newer_version(current: &str, candidate: &str) -> bool {
@@ -609,5 +812,350 @@ mod tests {
             macos_app_bundle_from_exe(Path::new("/usr/local/bin/queryone-byok-desktop")),
             None
         );
+    }
+
+    fn test_http_client() -> reqwest::Client {
+        reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .expect("test HTTP client")
+    }
+
+    async fn spawn_mock_server(router: axum::Router) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local mock server");
+        let addr = listener.local_addr().expect("mock server local addr");
+        let handle = tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        (format!("http://{addr}"), handle)
+    }
+
+    #[tokio::test]
+    async fn fresh_download_writes_complete_payload_and_removes_part_file() {
+        use axum::{http::HeaderMap, routing::get, Router};
+        use std::sync::{Arc, Mutex};
+
+        let payload = b"fresh-update-installer-payload-0123456789".to_vec();
+        let seen_ranges: Arc<Mutex<Vec<Option<String>>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let handler_payload = payload.clone();
+        let handler_ranges = seen_ranges.clone();
+        let router = Router::new().route(
+            "/installer.dmg",
+            get(move |headers: HeaderMap| {
+                let payload = handler_payload.clone();
+                let ranges = handler_ranges.clone();
+                async move {
+                    let range = headers
+                        .get(axum::http::header::RANGE)
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned);
+                    ranges.lock().unwrap().push(range);
+                    (axum::http::StatusCode::OK, payload)
+                }
+            }),
+        );
+
+        let (base_url, server) = spawn_mock_server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("QueryOne-Byok_1.2.0.dmg");
+
+        download_to_file_resumable(
+            &test_http_client(),
+            &format!("{base_url}/installer.dmg"),
+            &dest,
+        )
+        .await
+        .expect("fresh 200 download should succeed");
+
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        assert!(!part_path(&dest).exists());
+        assert_eq!(*seen_ranges.lock().unwrap(), vec![None]);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn resumes_existing_partial_download_with_http_range_206() {
+        use axum::{
+            http::{header, HeaderMap, StatusCode},
+            routing::get,
+            Router,
+        };
+        use std::sync::{Arc, Mutex};
+
+        let payload = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".to_vec();
+        let split_at = 14usize;
+        let seen_ranges: Arc<Mutex<Vec<Option<String>>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let handler_payload = payload.clone();
+        let handler_ranges = seen_ranges.clone();
+        let router = Router::new().route(
+            "/installer.dmg",
+            get(move |headers: HeaderMap| {
+                let payload = handler_payload.clone();
+                let ranges = handler_ranges.clone();
+                async move {
+                    let range = headers
+                        .get(header::RANGE)
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned);
+                    ranges.lock().unwrap().push(range.clone());
+                    let expected = format!("bytes={split_at}-");
+                    assert_eq!(range.as_deref(), Some(expected.as_str()));
+
+                    let suffix = payload[split_at..].to_vec();
+                    let content_range =
+                        format!("bytes {split_at}-{}/{}", payload.len() - 1, payload.len());
+                    (
+                        StatusCode::PARTIAL_CONTENT,
+                        [(header::CONTENT_RANGE, content_range)],
+                        suffix,
+                    )
+                }
+            }),
+        );
+
+        let (base_url, server) = spawn_mock_server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("QueryOne-Byok_1.2.0_aarch64.dmg");
+        let part = part_path(&dest);
+        assert_eq!(
+            part.file_name().and_then(|name| name.to_str()),
+            Some("QueryOne-Byok_1.2.0_aarch64.dmg.part")
+        );
+        std::fs::write(&part, &payload[..split_at]).unwrap();
+
+        download_to_file_resumable(
+            &test_http_client(),
+            &format!("{base_url}/installer.dmg"),
+            &dest,
+        )
+        .await
+        .expect("resumed 206 download should succeed");
+
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        assert!(!part.exists());
+        assert_eq!(
+            *seen_ranges.lock().unwrap(),
+            vec![Some(format!("bytes={split_at}-"))]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn truncates_partial_file_when_server_ignores_range_and_returns_200() {
+        use axum::{
+            http::{header, HeaderMap, StatusCode},
+            routing::get,
+            Router,
+        };
+        use std::sync::{Arc, Mutex};
+
+        let payload = b"complete-fresh-body-from-server".to_vec();
+        let seen_ranges: Arc<Mutex<Vec<Option<String>>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let handler_payload = payload.clone();
+        let handler_ranges = seen_ranges.clone();
+        let router = Router::new().route(
+            "/installer.zip",
+            get(move |headers: HeaderMap| {
+                let payload = handler_payload.clone();
+                let ranges = handler_ranges.clone();
+                async move {
+                    let range = headers
+                        .get(header::RANGE)
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned);
+                    ranges.lock().unwrap().push(range);
+                    (StatusCode::OK, payload)
+                }
+            }),
+        );
+
+        let (base_url, server) = spawn_mock_server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("QueryOne-Byok_1.2.0.zip");
+        let part = part_path(&dest);
+        std::fs::write(&part, b"stale-prefix").unwrap();
+
+        download_to_file_resumable(
+            &test_http_client(),
+            &format!("{base_url}/installer.zip"),
+            &dest,
+        )
+        .await
+        .expect("200 fallback should truncate stale part and succeed");
+
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        assert!(!part.exists());
+        assert_eq!(
+            *seen_ranges.lock().unwrap(),
+            vec![Some("bytes=12-".to_string())]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn recovers_from_416_by_discarding_corrupt_part_and_retrying_full_download_once() {
+        use axum::{
+            http::{header, HeaderMap, StatusCode},
+            response::IntoResponse,
+            routing::get,
+            Router,
+        };
+        use std::sync::{Arc, Mutex};
+
+        let payload = b"valid-installer-payload".to_vec();
+        let seen_ranges: Arc<Mutex<Vec<Option<String>>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let handler_payload = payload.clone();
+        let handler_ranges = seen_ranges.clone();
+        let router = Router::new().route(
+            "/installer.dmg",
+            get(move |headers: HeaderMap| {
+                let payload = handler_payload.clone();
+                let ranges = handler_ranges.clone();
+                async move {
+                    let range = headers
+                        .get(header::RANGE)
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned);
+                    ranges.lock().unwrap().push(range.clone());
+                    if range.is_some() {
+                        (
+                            StatusCode::RANGE_NOT_SATISFIABLE,
+                            [(header::CONTENT_RANGE, format!("bytes */{}", payload.len()))],
+                            Vec::new(),
+                        )
+                            .into_response()
+                    } else {
+                        (StatusCode::OK, payload).into_response()
+                    }
+                }
+            }),
+        );
+
+        let (base_url, server) = spawn_mock_server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("QueryOne-Byok_1.2.0.dmg");
+        let part = part_path(&dest);
+        let corrupt = vec![b'X'; payload.len() + 32];
+        std::fs::write(&part, &corrupt).unwrap();
+
+        download_to_file_resumable(
+            &test_http_client(),
+            &format!("{base_url}/installer.dmg"),
+            &dest,
+        )
+        .await
+        .expect("416 should discard corrupt part and succeed on full retry");
+
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        assert!(!part.exists());
+        assert_eq!(
+            *seen_ranges.lock().unwrap(),
+            vec![Some(format!("bytes={}-", corrupt.len())), None]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn stops_after_one_416_retry_and_preserves_part_on_server_error() {
+        use axum::{http::StatusCode, routing::get, Router};
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+
+        let attempts_416 = Arc::new(AtomicUsize::new(0));
+        let counter = attempts_416.clone();
+        let router = Router::new()
+            .route(
+                "/always-416",
+                get(move || {
+                    let counter = counter.clone();
+                    async move {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                        StatusCode::RANGE_NOT_SATISFIABLE
+                    }
+                }),
+            )
+            .route(
+                "/server-error",
+                get(|| async { StatusCode::SERVICE_UNAVAILABLE }),
+            );
+
+        let (base_url, server) = spawn_mock_server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+
+        let dest_416 = dir.path().join("always-416.dmg");
+        std::fs::write(part_path(&dest_416), b"stale-bytes").unwrap();
+        let err = download_to_file_resumable(
+            &test_http_client(),
+            &format!("{base_url}/always-416"),
+            &dest_416,
+        )
+        .await
+        .expect_err("repeated 416 must fail after a single retry");
+        assert!(err.contains("416"), "error should mention 416: {err}");
+        assert_eq!(attempts_416.load(Ordering::SeqCst), 2);
+        assert!(!dest_416.exists());
+
+        let dest_503 = dir.path().join("server-error.dmg");
+        let part_503 = part_path(&dest_503);
+        std::fs::write(&part_503, b"keep-my-progress").unwrap();
+        assert!(download_to_file_resumable(
+            &test_http_client(),
+            &format!("{base_url}/server-error"),
+            &dest_503,
+        )
+        .await
+        .is_err());
+        assert_eq!(std::fs::read(&part_503).unwrap(), b"keep-my-progress");
+        assert!(!dest_503.exists());
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn rejects_mismatched_content_range_on_206_without_corrupting_part() {
+        use axum::{
+            http::{header, StatusCode},
+            routing::get,
+            Router,
+        };
+
+        let router = Router::new().route(
+            "/bad-range",
+            get(|| async {
+                (
+                    StatusCode::PARTIAL_CONTENT,
+                    [(header::CONTENT_RANGE, "bytes 0-9/20")],
+                    b"0123456789".to_vec(),
+                )
+            }),
+        );
+
+        let (base_url, server) = spawn_mock_server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("bad-range.dmg");
+        let part = part_path(&dest);
+        std::fs::write(&part, b"12345").unwrap();
+
+        let err = download_to_file_resumable(
+            &test_http_client(),
+            &format!("{base_url}/bad-range"),
+            &dest,
+        )
+        .await
+        .expect_err("mismatched Content-Range start must fail");
+        assert!(
+            err.contains("Content-Range start 0 does not match requested offset 5"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(std::fs::read(&part).unwrap(), b"12345");
+        assert!(!dest.exists());
+        server.abort();
     }
 }
