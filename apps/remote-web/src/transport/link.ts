@@ -25,6 +25,7 @@ export type ConnectionTarget =
       mode: "mobile";
       relayUrl: string;
       machineId: string;
+      lan?: boolean;
       pairingCode?: string;
       accountBearer?: string;
     };
@@ -70,6 +71,7 @@ export function targetBaseHref(
 ): string {
   if (target.mode === "mobile") {
     const cleanOrigin = target.relayUrl.replace(/\/+$/, "");
+    if (target.lan) return cleanOrigin + "/";
     return `${cleanOrigin}/mobile/m/${target.machineId}/`;
   }
   return baseHref(loc);
@@ -88,8 +90,8 @@ export function browserId(
   target: ConnectionTarget = { mode: "window" },
 ): string {
   if (target.mode === "mobile") {
-    const host = new URL(target.relayUrl).host;
-    return `${host}/m/${target.machineId}`;
+    if (target.lan) return new URL(target.relayUrl).origin;
+    return `${new URL(target.relayUrl).origin}/m/${target.machineId}`;
   }
   const path = (loc.pathname || "/").replace(/\/+$/, "");
   return path ? loc.host + path : loc.host;
@@ -99,10 +101,7 @@ export function isDesktopEmbed(loc: Pick<Location, "pathname"> = window.location
   return loc.pathname === "/__byok-api__/api/remote/agent/index.html";
 }
 
-export function sideWorkspace(): string | undefined {
-  if (typeof window === "undefined" || !isDesktopEmbed()) return;
-  return window.frameElement?.getAttribute("data-side-workspace") || undefined;
-}
+
 
 export function isRelayMount(loc: Pick<Location, "pathname"> = window.location): boolean {
   return /^\/(m\/[^/]+|preview)(\/|$)/.test(loc.pathname || "/");

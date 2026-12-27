@@ -71,7 +71,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 141,
+          "line": 143,
           "column": 18
         }
       ]
@@ -164,7 +164,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 232,
+          "line": 245,
           "column": 13
         }
       ]
@@ -176,20 +176,8 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 909,
+          "line": 911,
           "column": 54
-        }
-      ]
-    },
-    "0447252c938487bb": {
-      "source": "点击右侧自动生成并复制",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 255,
-          "column": 23
         }
       ]
     },
@@ -202,7 +190,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 964,
+          "line": 966,
           "column": 38
         }
       ]
@@ -248,7 +236,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1090,
+          "line": 1092,
           "column": 24
         },
         {
@@ -283,7 +271,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 236,
+          "line": 235,
           "column": 51
         },
         {
@@ -307,6 +295,18 @@
           "file": "features/settings/CommitSettingsCard.tsx",
           "line": 216,
           "column": 23
+        }
+      ]
+    },
+    "053461ce86d26572": {
+      "source": "成功",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 160,
+          "column": 5
         }
       ]
     },
@@ -344,7 +344,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1199,
+          "line": 1201,
           "column": 32
         }
       ]
@@ -469,18 +469,6 @@
         }
       ]
     },
-    "095b751a68e708b2": {
-      "source": "下拉选择",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 227,
-          "column": 54
-        }
-      ]
-    },
     "099008ea7a42ebd1": {
       "source": "自定义 Headers 的值必须都是字符串",
       "kind": "text",
@@ -500,17 +488,17 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 89,
+          "line": 107,
           "column": 65
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 123,
+          "line": 131,
           "column": 25
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 109,
+          "line": 122,
           "column": 45
         }
       ]
@@ -534,7 +522,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1152,
+          "line": 1154,
           "column": 16
         }
       ]
@@ -561,7 +549,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1020,
+          "line": 1022,
           "column": 29
         }
       ]
@@ -629,6 +617,18 @@
         }
       ]
     },
+    "0c00594c255decdf": {
+      "source": "近 12 个月",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 401,
+          "column": 21
+        }
+      ]
+    },
     "0c72229b7db0e1a9": {
       "source": "模型输出",
       "kind": "text",
@@ -670,7 +670,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1282,
+          "line": 1284,
           "column": 30
         }
       ]
@@ -723,18 +723,6 @@
         }
       ]
     },
-    "0e694e9dfbf35918": {
-      "source": "输入与输出每百万 token 价格必须是非负数字",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 56,
-          "column": 15
-        }
-      ]
-    },
     "0e69b9774b0e5f77": {
       "source": "开启手机遥控",
       "kind": "text",
@@ -742,12 +730,12 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 59,
+          "line": 67,
           "column": 20
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 64,
+          "line": 72,
           "column": 24
         }
       ]
@@ -879,18 +867,6 @@
         }
       ]
     },
-    "1265191535dec096": {
-      "source": "隐藏密钥",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 262,
-          "column": 47
-        }
-      ]
-    },
     "12ae77e6202d063e": {
       "source": "自定义 Headers",
       "kind": "text",
@@ -1004,12 +980,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1293,
+          "line": 1295,
           "column": 42
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1472,
+          "line": 1474,
           "column": 42
         },
         {
@@ -1026,7 +1002,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1106,
+          "line": 1108,
           "column": 24
         }
       ]
@@ -1038,7 +1014,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1428,
+          "line": 1430,
           "column": 30
         }
       ]
@@ -1050,7 +1026,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 789,
+          "line": 791,
           "column": 15
         },
         {
@@ -1067,20 +1043,8 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 463,
+          "line": 465,
           "column": 13
-        }
-      ]
-    },
-    "15582d1123c4355b": {
-      "source": "自动同步模型，再点",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 197,
-          "column": 54
         }
       ]
     },
@@ -1091,12 +1055,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 902,
+          "line": 904,
           "column": 63
         },
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 149,
+          "line": 151,
           "column": 65
         },
         {
@@ -1106,7 +1070,7 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 191,
+          "line": 200,
           "column": 65
         }
       ]
@@ -1147,7 +1111,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 956,
+          "line": 958,
           "column": 47
         }
       ]
@@ -1161,7 +1125,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 769,
+          "line": 771,
           "column": 17
         }
       ]
@@ -1238,8 +1202,20 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1382,
+          "line": 1384,
           "column": 34
+        }
+      ]
+    },
+    "18012c3a5d4cf60e": {
+      "source": "Cursor 扩展，安装后重载窗口生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 82,
+          "column": 9
         }
       ]
     },
@@ -1295,18 +1271,6 @@
         }
       ]
     },
-    "192f30d08066497a": {
-      "source": "模型价格",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 128,
-          "column": 62
-        }
-      ]
-    },
     "19658d9fa9aa8de4": {
       "source": "安装中…",
       "kind": "text",
@@ -1321,6 +1285,11 @@
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 196,
           "column": 29
+        },
+        {
+          "file": "shell/AppLayout.tsx",
+          "line": 233,
+          "column": 34
         }
       ]
     },
@@ -1467,18 +1436,6 @@
         }
       ]
     },
-    "1be6406d49fa522d": {
-      "source": "缓存价格必须是非负数字，留空则与输入价相同",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 60,
-          "column": 15
-        }
-      ]
-    },
     "1c6926877b1bbfb2": {
       "source": "总请求：{tokens}",
       "kind": "template",
@@ -1500,17 +1457,17 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 82,
+          "line": 81,
           "column": 42
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 241,
+          "line": 240,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 268,
+          "line": 267,
           "column": 58
         }
       ]
@@ -1545,11 +1502,6 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 132,
-          "column": 38
-        },
-        {
           "file": "features/calls/tokenParts.ts",
           "line": 18,
           "column": 25
@@ -1575,12 +1527,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1453,
+          "line": 1455,
           "column": 37
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1457,
+          "line": 1459,
           "column": 32
         },
         {
@@ -1592,18 +1544,6 @@
           "file": "features/agents/AntigravityPage.tsx",
           "line": 453,
           "column": 31
-        }
-      ]
-    },
-    "1f601fc0b6398187": {
-      "source": "Glass 兼容模式通过本地客户端中继 SSH 推理，无需配置远端主机；切换后需重启 Grok Build。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/AgentWindowSettingsCard.tsx",
-          "line": 159,
-          "column": 19
         }
       ]
     },
@@ -1656,15 +1596,27 @@
         }
       ]
     },
+    "206ea896472e87ef": {
+      "source": "明细",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 349,
+          "column": 17
+        }
+      ]
+    },
     "2087c777c06fefe5": {
       "source": "输入",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 131,
-          "column": 38
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 153,
+          "column": 5
         }
       ]
     },
@@ -1687,12 +1639,12 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 114,
+          "line": 132,
           "column": 76
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 132,
+          "line": 140,
           "column": 65
         }
       ]
@@ -1718,7 +1670,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 323,
+          "line": 322,
           "column": 43
         }
       ]
@@ -1742,7 +1694,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 151,
+          "line": 150,
           "column": 15
         }
       ]
@@ -1895,7 +1847,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1313,
+          "line": 1315,
           "column": 67
         }
       ]
@@ -1919,7 +1871,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 727,
+          "line": 729,
           "column": 15
         },
         {
@@ -1940,18 +1892,6 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 327,
           "column": 21
-        }
-      ]
-    },
-    "271e26e613fb5e63": {
-      "source": "请先在 Grok Build 页面初始化并信任本地 CA、开启接管后再配置 SSH 主机。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/AgentWindowSettingsCard.tsx",
-          "line": 214,
-          "column": 18
         }
       ]
     },
@@ -1976,7 +1916,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1301,
+          "line": 1303,
           "column": 30
         }
       ]
@@ -1990,6 +1930,11 @@
           "file": "features/calls/CallList.tsx",
           "line": 130,
           "column": 99
+        },
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 164,
+          "column": 7
         }
       ]
     },
@@ -2026,18 +1971,6 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 214,
           "column": 31
-        }
-      ]
-    },
-    "292300674981623e": {
-      "source": "已切换为 Molten 新版模式，重启 Grok Build 后生效",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/AgentWindowSettingsCard.tsx",
-          "line": 57,
-          "column": 13
         }
       ]
     },
@@ -2100,7 +2033,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 308,
+          "line": 307,
           "column": 42
         }
       ]
@@ -2125,18 +2058,6 @@
         {
           "file": "features/settings/MigrationSettingsCard.tsx",
           "line": 68,
-          "column": 19
-        }
-      ]
-    },
-    "2b7d8d6ee044adf8": {
-      "source": "绑定后与 Zed 实时共用同一模型池，后续增删模型点 Fetch Models 即可同步",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 285,
           "column": 19
         }
       ]
@@ -2191,7 +2112,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1526,
+          "line": 1532,
           "column": 22
         },
         {
@@ -2211,7 +2132,7 @@
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 159,
+          "line": 160,
           "column": 105
         },
         {
@@ -2256,7 +2177,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 232,
+          "line": 231,
           "column": 81
         },
         {
@@ -2286,7 +2207,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 210,
+          "line": 220,
           "column": 20
         }
       ]
@@ -2417,7 +2338,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 178,
+          "line": 177,
           "column": 15
         }
       ]
@@ -2460,7 +2381,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 407,
+          "line": 409,
           "column": 33
         },
         {
@@ -2477,7 +2398,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 209,
+          "line": 219,
           "column": 14
         }
       ]
@@ -2489,12 +2410,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1097,
+          "line": 1099,
           "column": 35
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1527,
+          "line": 1533,
           "column": 23
         },
         {
@@ -2565,7 +2486,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 308,
+          "line": 307,
           "column": 52
         }
       ]
@@ -2594,25 +2515,13 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 177,
+          "line": 179,
           "column": 17
         },
         {
           "file": "features/plugins/WorkspaceSearchEntry.tsx",
           "line": 124,
           "column": 81
-        }
-      ]
-    },
-    "307f3ccdeaa9a964": {
-      "source": "输出价（每百万）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 102,
-          "column": 74
         }
       ]
     },
@@ -2625,7 +2534,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1001,
+          "line": 1003,
           "column": 62
         }
       ]
@@ -2639,30 +2548,6 @@
           "file": "features/remote/AccessLink.tsx",
           "line": 39,
           "column": 8
-        }
-      ]
-    },
-    "31a9f5e75b069b51": {
-      "source": "装好扩展就会自动连接，不用配对。Grok Build 会自己打开网页，或把你已打开的网页放进蓝色「Grok Build」标签组；拖出标签组就收回了。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/BrowserDevToolsCard.tsx",
-          "line": 47,
-          "column": 19
-        }
-      ]
-    },
-    "31abd0c78725c36b": {
-      "source": "主模型能识图时直接使用原图。纯文本模型默认由 Grok Build 识图，也可指定视觉模型或 MCP。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/VisionSettingsCard.tsx",
-          "line": 64,
-          "column": 19
         }
       ]
     },
@@ -2697,6 +2582,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 219,
           "column": 64
+        }
+      ]
+    },
+    "32c72a94d460b1b9": {
+      "source": "Cursor 原生识图",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/VisionSettingsCard.tsx",
+          "line": 30,
+          "column": 31
         }
       ]
     },
@@ -2791,18 +2688,6 @@
         }
       ]
     },
-    "367679d49833d6b5": {
-      "source": "已关闭接管并恢复 Zed 默认配置",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/ZedSettingsPage.tsx",
-          "line": 26,
-          "column": 65
-        }
-      ]
-    },
     "3687b041114f7115": {
       "source": "接入模式",
       "kind": "text",
@@ -2810,7 +2695,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 864,
+          "line": 866,
           "column": 76
         },
         {
@@ -2839,12 +2724,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1293,
+          "line": 1295,
           "column": 54
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1472,
+          "line": 1474,
           "column": 54
         }
       ]
@@ -2861,18 +2746,6 @@
         }
       ]
     },
-    "372de251576d4cc0": {
-      "source": "重载 Grok Build 窗口后生效",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/WorkspaceSearchEntry.tsx",
-          "line": 81,
-          "column": 9
-        }
-      ]
-    },
     "372f063628a01ef5": {
       "source": "编辑供应商",
       "kind": "text",
@@ -2880,7 +2753,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 829,
+          "line": 831,
           "column": 9
         }
       ]
@@ -2899,18 +2772,6 @@
           "file": "shared/ui/Pagination.tsx",
           "line": 27,
           "column": 93
-        }
-      ]
-    },
-    "37aa6ad6a36d46fa": {
-      "source": "打开设置",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 174,
-          "column": 26
         }
       ]
     },
@@ -2992,6 +2853,23 @@
         }
       ]
     },
+    "38eefacbb326e37f": {
+      "source": "7 天",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 208,
+          "column": 51
+        },
+        {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 37,
+          "column": 29
+        }
+      ]
+    },
     "39131a6859d0dfaf": {
       "source": "原生支持图片",
       "kind": "text",
@@ -3033,7 +2911,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 132,
+          "line": 134,
           "column": 45
         }
       ]
@@ -3088,6 +2966,18 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 26,
           "column": 31
+        }
+      ]
+    },
+    "3b0437d0883e53e9": {
+      "source": "重载 Cursor 窗口后生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 81,
+          "column": 9
         }
       ]
     },
@@ -3156,7 +3046,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 128,
+          "line": 131,
           "column": 16
         }
       ]
@@ -3168,12 +3058,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 315,
+          "line": 314,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 321,
+          "line": 320,
           "column": 26
         }
       ]
@@ -3212,13 +3102,13 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 187,
+          "line": 196,
           "column": 14
         },
         {
           "file": "features/settings/BrowserDevToolsCard.tsx",
           "line": 49,
-          "column": 97
+          "column": 129
         }
       ]
     },
@@ -3229,7 +3119,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1285,
+          "line": 1287,
           "column": 26
         }
       ]
@@ -3241,12 +3131,12 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 147,
+          "line": 165,
           "column": 41
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 73,
+          "line": 81,
           "column": 17
         }
       ]
@@ -3258,12 +3148,12 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 128,
+          "line": 146,
           "column": 47
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 144,
+          "line": 152,
           "column": 47
         }
       ]
@@ -3280,17 +3170,17 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 116,
+          "line": 124,
           "column": 16
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 117,
+          "line": 125,
           "column": 21
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 128,
+          "line": 136,
           "column": 14
         }
       ]
@@ -3317,18 +3207,6 @@
         {
           "file": "features/remote/WebTunnel.tsx",
           "line": 220,
-          "column": 21
-        }
-      ]
-    },
-    "3f35a6fd43b36a2c": {
-      "source": "控制 Grok Build TAB 相关接口的连接方式。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/TabSettingsCard.tsx",
-          "line": 52,
           "column": 21
         }
       ]
@@ -3380,11 +3258,6 @@
           "column": 86
         },
         {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 162,
-          "column": 25
-        },
-        {
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 320,
           "column": 80
@@ -3396,12 +3269,12 @@
         },
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 109,
+          "line": 127,
           "column": 19
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 129,
+          "line": 137,
           "column": 19
         }
       ]
@@ -3451,7 +3324,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1161,
+          "line": 1163,
           "column": 55
         },
         {
@@ -3470,7 +3343,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 446,
+          "line": 448,
           "column": 15
         },
         {
@@ -3487,7 +3360,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 144,
+          "line": 146,
           "column": 47
         }
       ]
@@ -3521,7 +3394,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1418,
+          "line": 1420,
           "column": 30
         }
       ]
@@ -3574,18 +3447,6 @@
         }
       ]
     },
-    "43ce1dc7ed8f283d": {
-      "source": "还没有可供 Zed / Delta 使用的模型",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/ZedSettingsPage.tsx",
-          "line": 59,
-          "column": 19
-        }
-      ]
-    },
     "445929acec35f00a": {
       "source": "agy 可执行文件路径",
       "kind": "text",
@@ -3610,12 +3471,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 296,
+          "line": 295,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 299,
+          "line": 298,
           "column": 73
         }
       ]
@@ -3629,18 +3490,6 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 45,
           "column": 23
-        }
-      ]
-    },
-    "45fd61abff66d784": {
-      "source": "已切换为 Glass 兼容模式，重启 Grok Build 后生效",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/AgentWindowSettingsCard.tsx",
-          "line": 56,
-          "column": 13
         }
       ]
     },
@@ -3679,20 +3528,8 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 464,
+          "line": 466,
           "column": 13
-        }
-      ]
-    },
-    "47cc81a53ecac9e0": {
-      "source": "Grok Build · 主代理",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/tokenParts.ts",
-          "line": 127,
-          "column": 40
         }
       ]
     },
@@ -3732,18 +3569,6 @@
         }
       ]
     },
-    "48a6310ca4e51706": {
-      "source": "缓存读取价，留空与输入相同",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 100,
-          "column": 123
-        }
-      ]
-    },
     "48b970b568a7f8f9": {
       "source": "代理设置",
       "kind": "text",
@@ -3777,7 +3602,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1026,
+          "line": 1028,
           "column": 66
         }
       ]
@@ -3794,13 +3619,13 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 98,
+          "line": 106,
           "column": 112
         },
         {
           "file": "features/settings/BrowserDevToolsCard.tsx",
           "line": 49,
-          "column": 62
+          "column": 94
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
@@ -3855,6 +3680,11 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 93,
           "column": 76
+        },
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 335,
+          "column": 52
         },
         {
           "file": "shared/ui/DataTable.tsx",
@@ -4040,18 +3870,6 @@
         }
       ]
     },
-    "4c1d524e561e4235": {
-      "source": "配置教程",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/ZedSettingsPage.tsx",
-          "line": 52,
-          "column": 18
-        }
-      ]
-    },
     "4d0680f9efaef147": {
       "source": "未读",
       "kind": "text",
@@ -4059,7 +3877,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 169,
+          "line": 185,
           "column": 67
         }
       ]
@@ -4076,18 +3894,6 @@
         }
       ]
     },
-    "4d765f8c22e9e2b9": {
-      "source": "Grok Build 官方",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/tokenParts.ts",
-          "line": 73,
-          "column": 12
-        }
-      ]
-    },
     "4d8b707e2a6b054c": {
       "source": "前往手机遥控设置",
       "kind": "text",
@@ -4095,7 +3901,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 112,
+          "line": 130,
           "column": 33
         }
       ]
@@ -4148,7 +3954,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 576,
+          "line": 578,
           "column": 17
         }
       ]
@@ -4220,7 +4026,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1531,
+          "line": 1537,
           "column": 10
         }
       ]
@@ -4232,19 +4038,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1433,
-          "column": 30
-        }
-      ]
-    },
-    "518de6ca9fb93186": {
-      "source": "已开启 Zed / Delta 原生 Agent 接管",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/ZedSettingsPage.tsx",
-          "line": 26,
+          "line": 1435,
           "column": 30
         }
       ]
@@ -4258,18 +4052,6 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 176,
           "column": 11
-        }
-      ]
-    },
-    "51d04bc3d286f018": {
-      "source": "近1自然日",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 36,
-          "column": 30
         }
       ]
     },
@@ -4294,7 +4076,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 156,
+          "line": 157,
           "column": 70
         }
       ]
@@ -4311,6 +4093,18 @@
         }
       ]
     },
+    "52a0cbef79179f87": {
+      "source": "每分钟",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 262,
+          "column": 21
+        }
+      ]
+    },
     "5319e7374f78fb38": {
       "source": "已接管",
       "kind": "text",
@@ -4323,13 +4117,20 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 191,
+          "line": 207,
           "column": 51
-        },
+        }
+      ]
+    },
+    "534cb3fa8fbf373f": {
+      "source": "读取",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
         {
-          "file": "shell/AppLayout.tsx",
-          "line": 197,
-          "column": 39
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 167,
+          "column": 5
         }
       ]
     },
@@ -4354,7 +4155,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1423,
+          "line": 1425,
           "column": 30
         }
       ]
@@ -4378,7 +4179,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 230,
+          "line": 229,
           "column": 26
         }
       ]
@@ -4455,7 +4256,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1486,
+          "line": 1492,
           "column": 30
         }
       ]
@@ -4472,15 +4273,15 @@
         }
       ]
     },
-    "55b32be540a6e6d2": {
-      "source": "开启接管 Zed / Delta",
+    "558ada6d138d4e15": {
+      "source": "按小时的分布",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/ZedSettingsPage.tsx",
-          "line": 19,
-          "column": 64
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 421,
+          "column": 17
         }
       ]
     },
@@ -4491,13 +4292,13 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 187,
+          "line": 189,
           "column": 46
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 222,
-          "column": 51
+          "line": 233,
+          "column": 77
         }
       ]
     },
@@ -4542,7 +4343,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1377,
+          "line": 1379,
           "column": 37
         }
       ]
@@ -4581,7 +4382,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 90,
+          "line": 108,
           "column": 54
         },
         {
@@ -4627,7 +4428,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 738,
+          "line": 740,
           "column": 17
         }
       ]
@@ -4654,7 +4455,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 92,
+          "line": 94,
           "column": 13
         }
       ]
@@ -4791,13 +4592,13 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 191,
+          "line": 200,
           "column": 29
         },
         {
           "file": "features/settings/BrowserDevToolsCard.tsx",
           "line": 49,
-          "column": 86
+          "column": 118
         }
       ]
     },
@@ -4808,7 +4609,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 954,
+          "line": 956,
           "column": 46
         }
       ]
@@ -4849,6 +4650,18 @@
         }
       ]
     },
+    "5c783c4679655185": {
+      "source": "写入",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 171,
+          "column": 7
+        }
+      ]
+    },
     "5dd782f75b00a176": {
       "source": "官方通道始终直连官方服务器",
       "kind": "text",
@@ -4856,7 +4669,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 871,
+          "line": 873,
           "column": 36
         }
       ]
@@ -4897,23 +4710,6 @@
         }
       ]
     },
-    "5f05fa8061d80fae": {
-      "source": "刷新连接",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/remote/RemoteControlPage.tsx",
-          "line": 186,
-          "column": 25
-        },
-        {
-          "file": "features/remote/RemoteControlPage.tsx",
-          "line": 186,
-          "column": 43
-        }
-      ]
-    },
     "5f28be6eb12f3138": {
       "source": "释放详细记录",
       "kind": "text",
@@ -4933,7 +4729,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 909,
+          "line": 911,
           "column": 37
         }
       ]
@@ -4976,6 +4772,18 @@
         }
       ]
     },
+    "5fa34377ddca82bf": {
+      "source": "峰值",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 339,
+          "column": 14
+        }
+      ]
+    },
     "6003d3246f0fca2b": {
       "source": "模型管理",
       "kind": "text",
@@ -5007,11 +4815,6 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 133,
-          "column": 38
-        },
         {
           "file": "features/calls/tokenParts.ts",
           "line": 20,
@@ -5151,12 +4954,12 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 145,
+          "line": 163,
           "column": 53
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 71,
+          "line": 79,
           "column": 50
         }
       ]
@@ -5168,7 +4971,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 160,
+          "line": 161,
           "column": 109
         },
         {
@@ -5197,21 +5000,6 @@
           "file": "features/models/CursorModelCards.tsx",
           "line": 301,
           "column": 70
-        },
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 218,
-          "column": 58
-        },
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 243,
-          "column": 57
-        },
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 276,
-          "column": 57
         },
         {
           "file": "features/plugins/PluginResourcePanels.tsx",
@@ -5246,7 +5034,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 960,
+          "line": 951,
           "column": 43
         }
       ]
@@ -5325,7 +5113,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1206,
+          "line": 1208,
           "column": 37
         }
       ]
@@ -5447,7 +5235,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 111,
+          "line": 124,
           "column": 47
         }
       ]
@@ -5461,6 +5249,18 @@
           "file": "features/calls/tokenParts.ts",
           "line": 19,
           "column": 26
+        }
+      ]
+    },
+    "6948efddc790f1a3": {
+      "source": "最忙",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 443,
+          "column": 14
         }
       ]
     },
@@ -5483,7 +5283,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 155,
+          "line": 156,
           "column": 21
         }
       ]
@@ -5527,18 +5327,6 @@
         }
       ]
     },
-    "6b88fb20a373eb6f": {
-      "source": "显示密钥",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 262,
-          "column": 59
-        }
-      ]
-    },
     "6c639d8b8205dca7": {
       "source": "配置 JSON (settings.json)",
       "kind": "text",
@@ -5546,7 +5334,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1413,
+          "line": 1415,
           "column": 30
         }
       ]
@@ -5580,12 +5368,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 217,
+          "line": 216,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 223,
+          "line": 222,
           "column": 20
         }
       ]
@@ -5650,7 +5438,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 141,
+          "line": 159,
           "column": 41
         }
       ]
@@ -5669,18 +5457,11 @@
           "file": "features/calls/CallList.tsx",
           "line": 47,
           "column": 16
-        }
-      ]
-    },
-    "71d30b1b560d162a": {
-      "source": "本地网关连接参数",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
+        },
         {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 204,
-          "column": 22
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 208,
+          "column": 35
         }
       ]
     },
@@ -5703,13 +5484,25 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 267,
+          "line": 248,
           "column": 23
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 274,
+          "line": 255,
           "column": 25
+        }
+      ]
+    },
+    "73794b547e65d3e8": {
+      "source": "Cursor · 子代理",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/tokenParts.ts",
+          "line": 127,
+          "column": 68
         }
       ]
     },
@@ -5720,20 +5513,8 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 193,
+          "line": 192,
           "column": 16
-        }
-      ]
-    },
-    "74606245ef73a1de": {
-      "source": "按当前筛选的调用计算",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 136,
-          "column": 44
         }
       ]
     },
@@ -5756,8 +5537,20 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 996,
+          "line": 998,
           "column": 74
+        }
+      ]
+    },
+    "75797fd6edec404b": {
+      "source": "主模型能识图时直接使用原图。纯文本模型默认由 Cursor 识图，也可指定视觉模型或 MCP。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/VisionSettingsCard.tsx",
+          "line": 64,
+          "column": 19
         }
       ]
     },
@@ -5809,6 +5602,18 @@
         }
       ]
     },
+    "76f5bae475db5c8e": {
+      "source": "请先开启 Cursor 接管以获取本地代理端口。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AgentWindowSettingsCard.tsx",
+          "line": 188,
+          "column": 23
+        }
+      ]
+    },
     "776beecffd52a339": {
       "source": "清理空间",
       "kind": "text",
@@ -5845,6 +5650,18 @@
         }
       ]
     },
+    "7843c0b54262af99": {
+      "source": "已切换为 Glass 兼容模式，重启 Cursor 后生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AgentWindowSettingsCard.tsx",
+          "line": 56,
+          "column": 13
+        }
+      ]
+    },
     "78649e73e8cf3f59": {
       "source": "CA 仅保存在本机，用于安全解析 Grok Build 的 HTTPS 请求。",
       "kind": "text",
@@ -5869,30 +5686,6 @@
         }
       ]
     },
-    "78ee1b4f9a3a3ea5": {
-      "source": "模型价格 · 每百万 token",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 130,
-          "column": 38
-        }
-      ]
-    },
-    "78ff877d9636b56b": {
-      "source": "Grok Build 原生识图",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/VisionSettingsCard.tsx",
-          "line": 30,
-          "column": 31
-        }
-      ]
-    },
     "7995087e5a3dfe66": {
       "source": "还原窗口",
       "kind": "text",
@@ -5905,6 +5698,18 @@
         }
       ]
     },
+    "79f326be4409d51f": {
+      "source": "项目",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 79,
+          "column": 28
+        }
+      ]
+    },
     "7a2229f6a6d330a5": {
       "source": "请在桌面应用中打开终端安装 CA",
       "kind": "text",
@@ -5912,7 +5717,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 955,
+          "line": 946,
           "column": 43
         }
       ]
@@ -5948,7 +5753,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 866,
+          "line": 868,
           "column": 36
         }
       ]
@@ -5986,18 +5791,6 @@
           "file": "features/plugins/WorkspaceSearchEntry.tsx",
           "line": 120,
           "column": 14
-        }
-      ]
-    },
-    "7bc4d94dd8ca4283": {
-      "source": "本页费用",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 136,
-          "column": 62
         }
       ]
     },
@@ -6090,12 +5883,12 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 132,
+          "line": 150,
           "column": 16
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 148,
+          "line": 156,
           "column": 16
         }
       ]
@@ -6119,7 +5912,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 172,
+          "line": 171,
           "column": 83
         }
       ]
@@ -6184,7 +5977,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 164,
+          "line": 166,
           "column": 35
         },
         {
@@ -6201,7 +5994,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 206,
+          "line": 205,
           "column": 16
         }
       ]
@@ -6215,6 +6008,16 @@
           "file": "features/remote/HostRequestPanel.tsx",
           "line": 77,
           "column": 87
+        },
+        {
+          "file": "features/remote/RemoteControlPage.tsx",
+          "line": 195,
+          "column": 25
+        },
+        {
+          "file": "features/remote/RemoteControlPage.tsx",
+          "line": 195,
+          "column": 43
         }
       ]
     },
@@ -6240,7 +6043,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1304,
+          "line": 1306,
           "column": 30
         }
       ]
@@ -6281,7 +6084,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 889,
+          "line": 880,
           "column": 21
         }
       ]
@@ -6324,6 +6127,18 @@
         }
       ]
     },
+    "829827347a7f5f18": {
+      "source": "活跃天数",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 405,
+          "column": 14
+        }
+      ]
+    },
     "82ba5a4669c49a0d": {
       "source": "待输入 {count}",
       "kind": "template",
@@ -6335,6 +6150,18 @@
           "file": "features/remote/CloudEnvironments.tsx",
           "line": 102,
           "column": 38
+        }
+      ]
+    },
+    "835393b2b33bb979": {
+      "source": "装好扩展就会自动连接，不用配对。Cursor 会自己打开网页，或把你已打开的网页放进蓝色「Cursor」标签组；拖出标签组就收回了。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/BrowserDevToolsCard.tsx",
+          "line": 47,
+          "column": 19
         }
       ]
     },
@@ -6404,7 +6231,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1265,
+          "line": 1267,
           "column": 45
         },
         {
@@ -6419,6 +6246,18 @@
         }
       ]
     },
+    "84ad2952a3089ce7": {
+      "source": "30 天",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 38,
+          "column": 31
+        }
+      ]
+    },
     "85217f7aff778414": {
       "source": "日",
       "kind": "text",
@@ -6426,7 +6265,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 955,
+          "line": 957,
           "column": 45
         }
       ]
@@ -6442,6 +6281,18 @@
           "file": "features/remote/AuthorizedClients.tsx",
           "line": 41,
           "column": 18
+        }
+      ]
+    },
+    "855754c132f37863": {
+      "source": "请求数",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 78,
+          "column": 28
         }
       ]
     },
@@ -6548,6 +6399,18 @@
         }
       ]
     },
+    "8716e1344b0daddb": {
+      "source": "Cursor 官方",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/tokenParts.ts",
+          "line": 73,
+          "column": 12
+        }
+      ]
+    },
     "878a8ab176429a86": {
       "source": "查看说明",
       "kind": "text",
@@ -6567,7 +6430,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 221,
+          "line": 231,
           "column": 20
         }
       ]
@@ -6581,7 +6444,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 826,
+          "line": 828,
           "column": 11
         }
       ]
@@ -6593,7 +6456,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1490,
+          "line": 1496,
           "column": 30
         }
       ]
@@ -6631,18 +6494,6 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 162,
           "column": 353
-        }
-      ]
-    },
-    "896b7ff1d169d97c": {
-      "source": "输入价（每百万）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 99,
-          "column": 74
         }
       ]
     },
@@ -6696,7 +6547,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 966,
+          "line": 968,
           "column": 36
         }
       ]
@@ -6737,18 +6588,6 @@
         }
       ]
     },
-    "8abe595b58fac829": {
-      "source": "在 Delta 按",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 177,
-          "column": 18
-        }
-      ]
-    },
     "8acf6c36c03686fa": {
       "source": "额度加载中…",
       "kind": "text",
@@ -6756,7 +6595,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1059,
+          "line": 1061,
           "column": 33
         }
       ]
@@ -6778,18 +6617,6 @@
         }
       ]
     },
-    "8be184e80f615141": {
-      "source": "Grok Build 使用的本地代理端口；填写 0 时启动时随机选择。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/SettingsPage.tsx",
-          "line": 242,
-          "column": 21
-        }
-      ]
-    },
     "8c1935935600e336": {
       "source": "模型测试",
       "kind": "text",
@@ -6797,7 +6624,7 @@
       "refs": [
         {
           "file": "features/calls/tokenParts.ts",
-          "line": 123,
+          "line": 125,
           "column": 36
         }
       ]
@@ -6821,7 +6648,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 102,
+          "line": 115,
           "column": 29
         }
       ]
@@ -6845,7 +6672,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 165,
+          "line": 173,
           "column": 87
         }
       ]
@@ -6883,22 +6710,8 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1143,
+          "line": 1145,
           "column": 41
-        }
-      ]
-    },
-    "8e72ac7893e31c2f": {
-      "source": "已复制 {label}",
-      "kind": "template",
-      "placeholders": [
-        "label"
-      ],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 107,
-          "column": 13
         }
       ]
     },
@@ -6925,21 +6738,6 @@
           "column": 19
         },
         {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 218,
-          "column": 47
-        },
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 243,
-          "column": 46
-        },
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 276,
-          "column": 46
-        },
-        {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 210,
           "column": 19
@@ -6948,6 +6746,18 @@
           "file": "features/remote/AccessLink.tsx",
           "line": 36,
           "column": 17
+        }
+      ]
+    },
+    "8f9b0d6cc477d334": {
+      "source": "控制 Cursor TAB 相关接口的连接方式。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/TabSettingsCard.tsx",
+          "line": 52,
+          "column": 21
         }
       ]
     },
@@ -6984,13 +6794,25 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 119,
+          "line": 137,
           "column": 41
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 161,
+          "line": 169,
           "column": 45
+        }
+      ]
+    },
+    "91101e59bd181bb9": {
+      "source": "Cursor · 主代理",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/tokenParts.ts",
+          "line": 129,
+          "column": 40
         }
       ]
     },
@@ -7013,7 +6835,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 100,
+          "line": 113,
           "column": 39
         }
       ]
@@ -7056,13 +6878,8 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 191,
+          "line": 207,
           "column": 62
-        },
-        {
-          "file": "shell/AppLayout.tsx",
-          "line": 197,
-          "column": 50
         }
       ]
     },
@@ -7087,12 +6904,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1243,
+          "line": 1245,
           "column": 39
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1245,
+          "line": 1247,
           "column": 36
         }
       ]
@@ -7118,18 +6935,6 @@
           "file": "shared/ui/Pagination.tsx",
           "line": 22,
           "column": 59
-        }
-      ]
-    },
-    "942a8228fb2784c2": {
-      "source": "请先开启 Grok Build 接管以获取本地代理端口。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/AgentWindowSettingsCard.tsx",
-          "line": 188,
-          "column": 23
         }
       ]
     },
@@ -7179,7 +6984,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 148,
+          "line": 149,
           "column": 7
         }
       ]
@@ -7266,15 +7071,27 @@
         }
       ]
     },
-    "9634e633a43d4db2": {
-      "source": "前往更新",
+    "96181a00e026571d": {
+      "source": "未归属",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "shell/AppLayout.tsx",
-          "line": 222,
-          "column": 39
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 382,
+          "column": 32
+        }
+      ]
+    },
+    "962baf8b0d5fda49": {
+      "source": "未检测到 Cursor 命令行，无法自动安装；可另存 VSIX 后在 Cursor 里手动安装。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 79,
+          "column": 7
         }
       ]
     },
@@ -7307,25 +7124,8 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 187,
+          "line": 189,
           "column": 34
-        }
-      ]
-    },
-    "9677f386bdcdd9c4": {
-      "source": "币种",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 106,
-          "column": 22
-        },
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 135,
-          "column": 38
         }
       ]
     },
@@ -7348,7 +7148,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1062,
+          "line": 1064,
           "column": 33
         }
       ]
@@ -7372,7 +7172,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 61,
+          "line": 69,
           "column": 15
         }
       ]
@@ -7427,18 +7227,6 @@
         }
       ]
     },
-    "99341ac94fb4c1ed": {
-      "source": "缓存写入价，留空与输入相同",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 101,
-          "column": 123
-        }
-      ]
-    },
     "997ec8201c2adeda": {
       "source": "打开终端安装 CA",
       "kind": "text",
@@ -7475,18 +7263,6 @@
         }
       ]
     },
-    "9aaf48d3e08d18ed": {
-      "source": "复制下方 3 项连接信息填入，协议模式选择",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 187,
-          "column": 18
-        }
-      ]
-    },
     "9b1b7ed518ee401d": {
       "source": "将在系统浏览器中打开使用教程，是否继续？",
       "kind": "text",
@@ -7494,7 +7270,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 215,
+          "line": 225,
           "column": 11
         }
       ]
@@ -7532,6 +7308,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 217,
           "column": 147
+        }
+      ]
+    },
+    "9bb8f8d13651f879": {
+      "source": "安装完成，重载 Cursor 窗口后生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 50,
+          "column": 15
         }
       ]
     },
@@ -7600,7 +7388,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 62,
+          "line": 70,
           "column": 15
         }
       ]
@@ -7641,7 +7429,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 155,
+          "line": 156,
           "column": 70
         }
       ]
@@ -7655,8 +7443,20 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 827,
+          "line": 829,
           "column": 11
+        }
+      ]
+    },
+    "9e9bead81498b898": {
+      "source": "活动",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 400,
+          "column": 17
         }
       ]
     },
@@ -7746,18 +7546,6 @@
         }
       ]
     },
-    "9fb48101d237ff96": {
-      "source": "近一周",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 37,
-          "column": 29
-        }
-      ]
-    },
     "9fe710f2f79e8af4": {
       "source": "失败 {count}",
       "kind": "template",
@@ -7791,7 +7579,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 73,
+          "line": 72,
           "column": 34
         }
       ]
@@ -7803,7 +7591,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 174,
+          "line": 176,
           "column": 17
         }
       ]
@@ -7858,7 +7646,7 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 156,
+          "line": 164,
           "column": 18
         }
       ]
@@ -7892,18 +7680,6 @@
         }
       ]
     },
-    "a1c3101493e07d1d": {
-      "source": "配对的手机可以通过 Grok Build、Claude Code、Codex 和 Antigravity 在本机运行命令。接管 Grok Build 期间，由 QueryOne-Byok 处理它自带的远程控制请求。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/remote/RemoteControlPage.tsx",
-          "line": 167,
-          "column": 8
-        }
-      ]
-    },
     "a2c6c0e29294f728": {
       "source": "配对链接已创建",
       "kind": "text",
@@ -7923,7 +7699,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1143,
+          "line": 1145,
           "column": 54
         },
         {
@@ -7968,7 +7744,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 233,
+          "line": 232,
           "column": 133
         },
         {
@@ -7997,7 +7773,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 574,
+          "line": 576,
           "column": 17
         }
       ]
@@ -8100,7 +7876,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 211,
+          "line": 221,
           "column": 21
         }
       ]
@@ -8177,6 +7953,18 @@
         }
       ]
     },
+    "a6ade3d7bfbdbe7f": {
+      "source": "当前连续天数",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 415,
+          "column": 14
+        }
+      ]
+    },
     "a6b4fcf58d88ca09": {
       "source": "隧道已连接",
       "kind": "text",
@@ -8223,7 +8011,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 228,
+          "line": 241,
           "column": 13
         }
       ]
@@ -8256,6 +8044,11 @@
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 130,
           "column": 15
+        },
+        {
+          "file": "shell/AppLayout.tsx",
+          "line": 148,
+          "column": 17
         }
       ]
     },
@@ -8290,12 +8083,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 902,
+          "line": 904,
           "column": 52
         },
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 135,
+          "line": 137,
           "column": 60
         }
       ]
@@ -8307,7 +8100,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 37,
+          "line": 38,
           "column": 27
         }
       ]
@@ -8319,7 +8112,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1302,
+          "line": 1304,
           "column": 30
         },
         {
@@ -8406,7 +8199,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 191,
+          "line": 200,
           "column": 54
         }
       ]
@@ -8509,6 +8302,11 @@
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 196,
           "column": 41
+        },
+        {
+          "file": "shell/AppLayout.tsx",
+          "line": 233,
+          "column": 64
         }
       ]
     },
@@ -8531,7 +8329,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 90,
+          "line": 98,
           "column": 42
         }
       ]
@@ -8545,6 +8343,30 @@
           "file": "features/calls/CallDetailsPage.tsx",
           "line": 35,
           "column": 69
+        }
+      ]
+    },
+    "adddeaf72c63ca41": {
+      "source": "来自缓存",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 189,
+          "column": 31
+        }
+      ]
+    },
+    "adf263eca12b9cc8": {
+      "source": "每小时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 259,
+          "column": 19
         }
       ]
     },
@@ -8603,12 +8425,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1071,
+          "line": 1073,
           "column": 42
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1075,
+          "line": 1077,
           "column": 35
         },
         {
@@ -8638,12 +8460,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 241,
+          "line": 254,
           "column": 64
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 241,
+          "line": 254,
           "column": 125
         }
       ]
@@ -8657,7 +8479,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 93,
+          "line": 95,
           "column": 13
         }
       ]
@@ -8719,7 +8541,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 844,
+          "line": 846,
           "column": 8
         },
         {
@@ -8746,13 +8568,27 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 773,
+          "line": 775,
           "column": 42
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
           "line": 220,
           "column": 40
+        }
+      ]
+    },
+    "b0ed12ce119626f8": {
+      "source": "SSH 主机 {host} 已完成 Molten 代理适配，在 Cursor 中重连该主机即可生效",
+      "kind": "template",
+      "placeholders": [
+        "host"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/AgentWindowSettingsCard.tsx",
+          "line": 104,
+          "column": 17
         }
       ]
     },
@@ -8793,6 +8629,18 @@
           "file": "features/remote/CloudEnvironments.tsx",
           "line": 104,
           "column": 28
+        }
+      ]
+    },
+    "b1bca3abc6483151": {
+      "source": "暂无进行中的任务",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 86,
+          "column": 20
         }
       ]
     },
@@ -8849,7 +8697,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1524,
+          "line": 1530,
           "column": 16
         }
       ]
@@ -8873,7 +8721,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 219,
+          "line": 218,
           "column": 16
         }
       ]
@@ -8889,6 +8737,18 @@
           "file": "features/remote/AuthorizedClients.tsx",
           "line": 69,
           "column": 43
+        }
+      ]
+    },
+    "b461b82b82fc9ef8": {
+      "source": "最长连续天数",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 416,
+          "column": 14
         }
       ]
     },
@@ -8939,6 +8799,30 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 83,
           "column": 5
+        }
+      ]
+    },
+    "b5bb9f55fab1bbeb": {
+      "source": "比昨天同一时间",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 241,
+          "column": 22
+        }
+      ]
+    },
+    "b5f6e1ee2f7efd96": {
+      "source": "已切换为 Molten 新版模式，重启 Cursor 后生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AgentWindowSettingsCard.tsx",
+          "line": 57,
+          "column": 13
         }
       ]
     },
@@ -9009,18 +8893,6 @@
         }
       ]
     },
-    "b769180d023c4d19": {
-      "source": "未定价",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 111,
-          "column": 72
-        }
-      ]
-    },
     "b85ff4947638e22f": {
       "source": "请输入 HTTPS 根地址，本机回环地址也可使用 HTTP",
       "kind": "text",
@@ -9057,7 +8929,7 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 47,
+          "line": 55,
           "column": 70
         },
         {
@@ -9096,18 +8968,6 @@
         }
       ]
     },
-    "b9428711f960a897": {
-      "source": "Grok Build · 子代理",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/tokenParts.ts",
-          "line": 125,
-          "column": 72
-        }
-      ]
-    },
     "b9670c85a4ab939e": {
       "source": "路由",
       "kind": "text",
@@ -9115,7 +8975,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 857,
+          "line": 859,
           "column": 8
         },
         {
@@ -9132,7 +8992,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1248,
+          "line": 1250,
           "column": 56
         }
       ]
@@ -9161,17 +9021,17 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 95,
+          "line": 113,
           "column": 16
         },
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 96,
+          "line": 114,
           "column": 21
         },
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 108,
+          "line": 126,
           "column": 14
         }
       ]
@@ -9253,6 +9113,18 @@
           "file": "features/models/MagpieProvider.tsx",
           "line": 143,
           "column": 84
+        }
+      ]
+    },
+    "bb2b7736433ae867": {
+      "source": "Cursor 追踪",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 109,
+          "column": 52
         }
       ]
     },
@@ -9352,7 +9224,7 @@
       "refs": [
         {
           "file": "features/home/metrics/CacheHitRateChart.tsx",
-          "line": 58,
+          "line": 49,
           "column": 62
         }
       ]
@@ -9364,7 +9236,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 147,
+          "line": 148,
           "column": 7
         }
       ]
@@ -9378,11 +9250,6 @@
           "file": "features/models/AcpProvider.tsx",
           "line": 112,
           "column": 20
-        },
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 197,
-          "column": 98
         },
         {
           "file": "features/models/MagpieProvider.tsx",
@@ -9408,15 +9275,15 @@
         }
       ]
     },
-    "c0e44fc65bf5b18b": {
-      "source": "Grok Build 追踪",
+    "c130ef07f12c5149": {
+      "source": "保存工作后点击下载并安装。更新完成后应用将自动重启。",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/calls/CallDetails.tsx",
-          "line": 109,
-          "column": 52
+          "file": "shell/AppLayout.tsx",
+          "line": 239,
+          "column": 13
         }
       ]
     },
@@ -9519,7 +9386,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 968,
+          "line": 970,
           "column": 20
         }
       ]
@@ -9555,7 +9422,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 176,
+          "line": 178,
           "column": 17
         }
       ]
@@ -9591,7 +9458,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 102,
+          "line": 120,
           "column": 61
         }
       ]
@@ -9605,20 +9472,6 @@
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 73,
           "column": 29
-        }
-      ]
-    },
-    "c7aaacf34027a637": {
-      "source": "SSH 主机 {host} 已完成 Molten 代理适配，在 Grok Build 中重连该主机即可生效",
-      "kind": "template",
-      "placeholders": [
-        "host"
-      ],
-      "refs": [
-        {
-          "file": "features/settings/AgentWindowSettingsCard.tsx",
-          "line": 104,
-          "column": 17
         }
       ]
     },
@@ -9641,12 +9494,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 204,
+          "line": 203,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 210,
+          "line": 209,
           "column": 20
         }
       ]
@@ -9658,12 +9511,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1257,
+          "line": 1259,
           "column": 28
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1262,
+          "line": 1264,
           "column": 34
         },
         {
@@ -9685,7 +9538,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 558,
+          "line": 560,
           "column": 15
         }
       ]
@@ -9709,7 +9562,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 773,
+          "line": 775,
           "column": 28
         },
         {
@@ -9738,7 +9591,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1328,
+          "line": 1330,
           "column": 38
         },
         {
@@ -9747,8 +9600,13 @@
           "column": 6
         },
         {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 79,
+          "column": 19
+        },
+        {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 157,
+          "line": 158,
           "column": 77
         }
       ]
@@ -9835,7 +9693,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1187,
+          "line": 1189,
           "column": 33
         }
       ]
@@ -9878,6 +9736,30 @@
         }
       ]
     },
+    "cc87b27b644a1e38": {
+      "source": "占比",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 372,
+          "column": 22
+        }
+      ]
+    },
+    "cdcc42ac3febd36c": {
+      "source": "Glass 兼容模式通过本地客户端中继 SSH 推理，无需配置远端主机；切换后需重启 Cursor。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AgentWindowSettingsCard.tsx",
+          "line": 159,
+          "column": 19
+        }
+      ]
+    },
     "ce4ea26520f99579": {
       "source": "已关闭代码检索优化，新的对话生效",
       "kind": "text",
@@ -9897,7 +9779,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 135,
+          "line": 153,
           "column": 59
         },
         {
@@ -9907,7 +9789,7 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 151,
+          "line": 159,
           "column": 62
         }
       ]
@@ -9919,7 +9801,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1438,
+          "line": 1440,
           "column": 30
         }
       ]
@@ -9931,12 +9813,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 191,
+          "line": 190,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 197,
+          "line": 196,
           "column": 20
         }
       ]
@@ -9948,7 +9830,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 255,
+          "line": 254,
           "column": 21
         }
       ]
@@ -9972,12 +9854,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1228,
+          "line": 1230,
           "column": 37
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1230,
+          "line": 1232,
           "column": 34
         }
       ]
@@ -10004,7 +9886,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1303,
+          "line": 1305,
           "column": 30
         }
       ]
@@ -10028,20 +9910,8 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 38,
-          "column": 30
-        }
-      ]
-    },
-    "d0e71511c384cc6a": {
-      "source": "Grok Build 扩展，安装后重载窗口生效",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/WorkspaceSearchEntry.tsx",
-          "line": 82,
-          "column": 9
+          "line": 148,
+          "column": 95
         }
       ]
     },
@@ -10052,7 +9922,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 111,
+          "line": 119,
           "column": 71
         }
       ]
@@ -10124,7 +9994,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 746,
+          "line": 748,
           "column": 17
         },
         {
@@ -10153,6 +10023,18 @@
           "file": "features/settings/ProxySettingsCard.tsx",
           "line": 72,
           "column": 48
+        }
+      ]
+    },
+    "d2e9e7fa36960737": {
+      "source": "配对的手机可以通过 Cursor、Claude Code、Codex、Antigravity 和 OpenCode 在本机运行命令。接管 Cursor 期间，由 QueryOne-Byok 处理它自带的远程控制请求。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/remote/RemoteControlPage.tsx",
+          "line": 175,
+          "column": 8
         }
       ]
     },
@@ -10236,18 +10118,6 @@
         }
       ]
     },
-    "d579af1094fd6455": {
-      "source": "未检测到 Grok Build 命令行，无法自动安装；可另存 VSIX 后在 Grok Build 里手动安装。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/WorkspaceSearchEntry.tsx",
-          "line": 79,
-          "column": 7
-        }
-      ]
-    },
     "d58c88688e1a949d": {
       "source": "常用预设",
       "kind": "text",
@@ -10272,15 +10142,27 @@
         }
       ]
     },
-    "d5f0877b8073bf44": {
-      "source": "Delta 原生 Agent 接入教程",
+    "d5ee66725b9c30b0": {
+      "source": "30 天平均",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 155,
-          "column": 33
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 343,
+          "column": 47
+        }
+      ]
+    },
+    "d5f5a7a010731feb": {
+      "source": "今天",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 36,
+          "column": 30
         }
       ]
     },
@@ -10313,7 +10195,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 165,
+          "line": 173,
           "column": 45
         }
       ]
@@ -10337,7 +10219,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 293,
+          "line": 292,
           "column": 26
         }
       ]
@@ -10438,7 +10320,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 145,
+          "line": 161,
           "column": 67
         }
       ]
@@ -10462,7 +10344,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 625,
+          "line": 627,
           "column": 13
         }
       ]
@@ -10587,7 +10469,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1196,
+          "line": 1198,
           "column": 33
         },
         {
@@ -10631,6 +10513,18 @@
         }
       ]
     },
+    "dba45f363944d627": {
+      "source": "日均",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 409,
+          "column": 14
+        }
+      ]
+    },
     "dbe29c0362ef8452": {
       "source": "让 Agent 按函数名和描述找代码、查引用",
       "kind": "text",
@@ -10667,20 +10561,15 @@
         }
       ]
     },
-    "dc71485f8ee9d471": {
-      "source": "点击",
+    "dc9591e56d502b43": {
+      "source": "进行中",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 177,
-          "column": 101
-        },
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 197,
-          "column": 18
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 72,
+          "column": 11
         }
       ]
     },
@@ -10749,18 +10638,6 @@
         {
           "file": "features/home/charts/DailyTokenUsageChart.tsx",
           "line": 111,
-          "column": 14
-        }
-      ]
-    },
-    "de32e20193ad1042": {
-      "source": "知道了",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 287,
           "column": 14
         }
       ]
@@ -10852,12 +10729,12 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 338,
+          "line": 336,
           "column": 30
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 108,
+          "line": 121,
           "column": 29
         }
       ]
@@ -10953,7 +10830,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1215,
+          "line": 1217,
           "column": 63
         }
       ]
@@ -10991,8 +10868,8 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 252,
-          "column": 50
+          "line": 261,
+          "column": 60
         }
       ]
     },
@@ -11056,7 +10933,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 297,
+          "line": 296,
           "column": 21
         }
       ]
@@ -11106,7 +10983,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 101,
+          "line": 114,
           "column": 44
         }
       ]
@@ -11118,7 +10995,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 953,
+          "line": 955,
           "column": 42
         }
       ]
@@ -11232,23 +11109,6 @@
         }
       ]
     },
-    "e5af8ccf14182220": {
-      "source": "同输入",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 100,
-          "column": 89
-        },
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 101,
-          "column": 89
-        }
-      ]
-    },
     "e5b9961a0d5242e3": {
       "source": "端口设置已保存，重启软件后生效",
       "kind": "text",
@@ -11256,7 +11116,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 88,
+          "line": 87,
           "column": 17
         }
       ]
@@ -11270,6 +11130,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 344,
           "column": 43
+        }
+      ]
+    },
+    "e63ee5cb3dca3217": {
+      "source": "活跃时段",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 344,
+          "column": 14
         }
       ]
     },
@@ -11333,7 +11205,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 995,
+          "line": 997,
           "column": 86
         },
         {
@@ -11345,18 +11217,6 @@
           "file": "features/calls/CallList.tsx",
           "line": 110,
           "column": 101
-        }
-      ]
-    },
-    "e7675a4365e241ec": {
-      "source": "安装完成，重载 Grok Build 窗口后生效",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/WorkspaceSearchEntry.tsx",
-          "line": 50,
-          "column": 15
         }
       ]
     },
@@ -11389,18 +11249,6 @@
         }
       ]
     },
-    "e85a6c11268f4539": {
-      "source": "关闭接管 Zed / Delta",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/ZedSettingsPage.tsx",
-          "line": 19,
-          "column": 40
-        }
-      ]
-    },
     "e865c36c876792ff": {
       "source": "请用手机浏览器扫码",
       "kind": "text",
@@ -11408,12 +11256,12 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 128,
+          "line": 146,
           "column": 30
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 144,
+          "line": 152,
           "column": 30
         }
       ]
@@ -11427,18 +11275,6 @@
           "file": "features/plugins/WorkspaceSearchEntry.tsx",
           "line": 124,
           "column": 91
-        }
-      ]
-    },
-    "e9408869bee864e4": {
-      "source": "拉取并保存",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 194,
-          "column": 26
         }
       ]
     },
@@ -11461,7 +11297,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 188,
+          "line": 187,
           "column": 26
         }
       ]
@@ -11490,6 +11326,18 @@
         }
       ]
     },
+    "ec2b55f14d4712aa": {
+      "source": "请先在 Cursor 页面初始化并信任本地 CA、开启接管后再配置 SSH 主机。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AgentWindowSettingsCard.tsx",
+          "line": 214,
+          "column": 18
+        }
+      ]
+    },
     "ecba0af0d0f61d83": {
       "source": "Antigravity 本地配置",
       "kind": "text",
@@ -11509,7 +11357,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 89,
+          "line": 97,
           "column": 18
         }
       ]
@@ -11569,7 +11417,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 274,
+          "line": 273,
           "column": 16
         }
       ]
@@ -11583,6 +11431,23 @@
           "file": "features/models/AcpProvider.tsx",
           "line": 124,
           "column": 25
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 86,
+          "column": 36
+        }
+      ]
+    },
+    "eea1694c235b5ddf": {
+      "source": "每天",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 261,
+          "column": 21
         }
       ]
     },
@@ -11687,7 +11552,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 445,
+          "line": 447,
           "column": 15
         }
       ]
@@ -11728,7 +11593,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1120,
+          "line": 1122,
           "column": 24
         },
         {
@@ -11750,7 +11615,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 258,
+          "line": 267,
           "column": 23
         }
       ]
@@ -11762,7 +11627,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 156,
+          "line": 157,
           "column": 21
         }
       ]
@@ -11774,7 +11639,7 @@
       "refs": [
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 71,
+          "line": 79,
           "column": 29
         }
       ]
@@ -11793,18 +11658,6 @@
           "file": "shared/ui/JsonEditor.tsx",
           "line": 232,
           "column": 79
-        }
-      ]
-    },
-    "f6aa9dcd710afe84": {
-      "source": "填入下方参数",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 184,
-          "column": 26
         }
       ]
     },
@@ -11837,6 +11690,18 @@
         }
       ]
     },
+    "f729bb3d3f7ef33c": {
+      "source": "近 30 天",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 422,
+          "column": 21
+        }
+      ]
+    },
     "f78265089144369a": {
       "source": "插件配置",
       "kind": "text",
@@ -11849,7 +11714,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 110,
+          "line": 123,
           "column": 46
         }
       ]
@@ -11863,7 +11728,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 316,
+          "line": 315,
           "column": 21
         }
       ]
@@ -11887,7 +11752,7 @@
       "refs": [
         {
           "file": "features/calls/tokenParts.ts",
-          "line": 122,
+          "line": 124,
           "column": 38
         }
       ]
@@ -11901,18 +11766,6 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 136,
           "column": 19
-        }
-      ]
-    },
-    "f88182fcd575be3a": {
-      "source": "进入",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 177,
-          "column": 64
         }
       ]
     },
@@ -11978,13 +11831,25 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1111,
+          "line": 1113,
           "column": 24
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
           "line": 346,
           "column": 24
+        }
+      ]
+    },
+    "fa5b4b8a751c7d1b": {
+      "source": "Cursor 使用的本地代理端口；填写 0 时启动时随机选择。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 241,
+          "column": 21
         }
       ]
     },
@@ -12035,14 +11900,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 134,
-          "column": 38
-        },
-        {
           "file": "features/calls/tokenParts.ts",
           "line": 21,
           "column": 27
+        },
+        {
+          "file": "features/home/overview/Dashboard.tsx",
+          "line": 157,
+          "column": 7
         }
       ]
     },
@@ -12053,7 +11918,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 164,
+          "line": 166,
           "column": 23
         },
         {
@@ -12077,7 +11942,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 220,
+          "line": 230,
           "column": 14
         }
       ]
@@ -12150,7 +12015,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 771,
+          "line": 773,
           "column": 17
         }
       ]
@@ -12174,17 +12039,17 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 830,
+          "line": 832,
           "column": 9
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 878,
+          "line": 880,
           "column": 32
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 882,
+          "line": 884,
           "column": 25
         }
       ]
@@ -12220,7 +12085,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 125,
+          "line": 143,
           "column": 20
         },
         {
@@ -12230,7 +12095,7 @@
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
-          "line": 141,
+          "line": 149,
           "column": 20
         }
       ]
@@ -12252,18 +12117,6 @@
         }
       ]
     },
-    "fd020ee58d2668f8": {
-      "source": "添加模型配置或在插件配置中登录账号后，即可在 Zed 与 Delta 原生 Agent 中直接使用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/ZedSettingsPage.tsx",
-          "line": 60,
-          "column": 25
-        }
-      ]
-    },
     "fd1ed41e2f26a86b": {
       "source": "同步到 Claude Desktop (3P)",
       "kind": "text",
@@ -12271,25 +12124,13 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 914,
+          "line": 916,
           "column": 36
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 918,
+          "line": 920,
           "column": 24
-        }
-      ]
-    },
-    "fd33d3fcc3400b50": {
-      "source": "仅需绑定一次本地网关，无需 ACP 直连共用下方全部直连与订阅模型",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/DeltaGuideModal.tsx",
-          "line": 156,
-          "column": 35
         }
       ]
     },
@@ -12314,7 +12155,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1025,
+          "line": 1027,
           "column": 29
         }
       ]
@@ -12348,23 +12189,6 @@
         }
       ]
     },
-    "fe136230152c57dc": {
-      "source": "清除价格",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 114,
-          "column": 77
-        },
-        {
-          "file": "features/calls/ModelPricesCard.tsx",
-          "line": 114,
-          "column": 95
-        }
-      ]
-    },
     "fe810b3c74747061": {
       "source": "正在读取 Magpie 状态…",
       "kind": "text",
@@ -12384,7 +12208,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 190,
+          "line": 144,
           "column": 25
         }
       ]
@@ -12396,7 +12220,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 112,
+          "line": 125,
           "column": 48
         }
       ]
@@ -12442,7 +12266,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 233,
+          "line": 232,
           "column": 121
         },
         {
@@ -12471,17 +12295,17 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 83,
+          "line": 82,
           "column": 46
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 254,
+          "line": 253,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 269,
+          "line": 268,
           "column": 58
         }
       ]

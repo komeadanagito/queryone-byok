@@ -318,7 +318,22 @@ mod overview {
     }
 
     #[derive(Clone, Debug, Default, PartialEq, Serialize)]
+    pub struct OverviewGroup {
+        pub bucket: i64,
+        pub model: String,
+        pub agent: String,
+        #[serde(skip)]
+        pub conversation: String,
+        pub project: String,
+        pub tokens: i64,
+        pub calls: i64,
+        pub currency: Option<String>,
+        pub cost: f64,
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Serialize)]
     pub struct Overview {
+        pub breakdown: Vec<OverviewGroup>,
         pub metrics: OverviewMetrics,
         pub granularity: OverviewGranularity,
         pub series: Vec<OverviewBucket>,

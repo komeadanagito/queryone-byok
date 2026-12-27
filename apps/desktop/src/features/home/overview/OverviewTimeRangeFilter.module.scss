@@ -63,7 +63,18 @@
   box-shadow: 0 2px 8px rgb(0 0 0 / 32%), inset 0 1px 0 rgb(255 255 255 / 12%);
 }
 
+@supports (transition-timing-function: linear(0, 1)) {
+  .presetsThumb {
+    transition-timing-function: linear(0, .17 8%, .54 18%, .84 29%, .986 40%, 1.021 51%, 1.009 64%, .997 80%, 1), var(--q-ease-spring), ease;
+  }
+  .presets button {
+    transition: color 160ms ease, transform 380ms linear(0, .4 12%, .89 26%, 1.12 42%, 1.04 58%, .979 74%, 1);
+    &:active { transform: scale(.98, .93); transition-duration: 70ms; }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .presets button, .presets button:active { transform: none; transition: none; }
   .presetsThumb {
     transition: none;
   }

@@ -27,6 +27,7 @@ export interface NativePushInfo {
 }
 
 interface QueryOneNativeBridge {
+  searchWorkspace?(request: SearchRequest): Promise<{ index: number }>;
   secureGet(options: { key: string }): Promise<{ value: string | null }>;
   secureSet(options: { key: string; value: string }): Promise<void>;
   secureRemove(options: { key: string }): Promise<void>;
@@ -282,4 +283,16 @@ export function subscribeNativeEvents(handlers: {
       void handle.then((sub) => sub.remove()).catch(() => {});
     }
   };
+}
+
+type SearchRequest = { placeholder: string; rows: string[] };
+
+export function nativeSearch(request: SearchRequest): Promise<number> | undefined {
+  const plugin = bridge();
+  if (plugin?.searchWorkspace) return plugin.searchWorkspace(request).then(result => result.index);
+  const host = window.frameElement;
+  if (!host?.hasAttribute("data-native-search")) return;
+  return new Promise((resolve, reject) => {
+    host.dispatchEvent(new CustomEvent("search-workspace", { detail: { request, resolve, reject } }));
+  });
 }

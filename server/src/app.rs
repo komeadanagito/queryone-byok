@@ -30,7 +30,6 @@ pub struct App {
     acp_pool: std::sync::Arc<crate::provider::acp::AcpPool>,
     acp_mcp: crate::provider::acp::AcpMcpServer,
     remote: crate::remote::RemoteControl,
-    plugins: PluginRegistry,
     store: Store,
 }
 
@@ -112,7 +111,7 @@ impl App {
             store.clone(),
             provider,
             plugin_runtime,
-            plugins.clone(),
+            plugins,
             clients.clone(),
             remote.clone(),
             config.app_version.clone(),
@@ -141,7 +140,6 @@ impl App {
             acp_pool,
             acp_mcp,
             remote,
-            plugins,
             store,
             config,
         })
@@ -227,7 +225,6 @@ impl App {
         let api_addr = control::InferenceAddress(inference_address);
         let gateway_url = api_addr.local_client_url();
         control::agents::refresh_gateway_configs(&self.store, &gateway_url).await;
-        control::zed::refresh_on_startup(&self.store, &self.plugins, &gateway_url).await;
         let local = axum::serve(
             listeners.local,
             self.router.layer(axum::Extension(api_addr)),

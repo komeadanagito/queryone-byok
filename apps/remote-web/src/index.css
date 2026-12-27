@@ -617,12 +617,8 @@
   :root { --rebound: cubic-bezier(.24, 1.62, .42, 1); }
   @layer base {
     button:enabled {
-      transition: scale 360ms var(--rebound), background-color 150ms ease-out, color 150ms ease-out;
+      transition: background-color 150ms ease-out, color 150ms ease-out;
     }
-  }
-  button:enabled:active {
-    scale: .978 .951;
-    transition-duration: 75ms;
   }
   .review-card, .review-row, .cm-content button, [role="tab"][aria-selected="true"] {
     animation: settle 360ms ease-out;
@@ -668,7 +664,7 @@
 
 .group-indicator { width: calc((100% - 0.25rem) / 3); }
 .composer-glass { transform-origin: center bottom; }
-.composer-glass textarea { field-sizing: content; }
+.composer-glass textarea { field-sizing: fixed; width: 100%; min-width: 0; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: no-preference) {
   .session-rail { transition: translate 340ms cubic-bezier(.2,.85,.28,1); }
   .session-rail:not([inert]) { transition-timing-function: cubic-bezier(.2,.84,.32,1.045); }
@@ -689,7 +685,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .agent-pill { animation: agent-settle 420ms ease-out; }
+  .agent-pill { animation: agent-settle 440ms ease-out; }
+  @supports (transition-timing-function: linear(0, 1)) {
+    .group-indicator {
+      transition: translate 420ms linear(0, .17 8%, .54 18%, .84 29%, .986 40%, 1.021 51%, 1.009 64%, .997 80%, 1);
+    }
+    :root { --rebound: linear(0, .4 12%, .89 26%, 1.12 42%, 1.04 58%, .979 74%, 1); }
+  }
 }
 @keyframes agent-settle {
   0%, 100% { transform: none; }
@@ -732,4 +734,63 @@
 .composer-settings .q-capsule:is(:hover, [aria-expanded=true]) {
   background: var(--secondary);
   color: var(--foreground);
+}
+
+/* The IDE chat has no overlapping title bar. */
+[data-project-ide] + main .topbar-scroll-fade {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+[data-project-ide] {
+  --chat-width: clamp(280px, var(--chat-preferred, var(--chat-size, clamp(310px, 30vw, 560px))), calc(100vw - var(--list-width, 0px) - 240px - var(--tree-min, 0px)));
+  width: calc(100% - var(--chat-width));
+}
+[data-project-ide]:has([data-files]) { --tree-min: 128px; }
+[data-files] { width: clamp(128px, var(--files-size, min(23vw, 320px)), 100% - 240px); }
+/* Let pointer capture span the native browser surface during a drag. */
+[data-project-ide][data-resizing] [data-browser-viewport] { display: none; }
+[data-project-ide][data-chat="false"] { width: 100%; }
+[data-project-ide][data-chat="false"] + main { display: none; }
+[data-project-ide] + main { margin-top: 2.25rem; }
+[data-chat-tabs] { width: var(--chat-width); }
+[data-ide-toolbar] button, [data-chat-tabs] > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+}
+[data-ide-toolbar] button:not(.rounded-full), [data-chat-tabs] > button { border-radius: 5px; }
+[data-project-ide] aside:not(.contents) button { padding-block: 3px; border-radius: 0; }
+
+[data-project-ide][data-list="true"],
+[data-project-ide][data-list="true"] + main {
+  --list-default: clamp(200px, 20vw, 300px);
+  --list-width: clamp(160px, var(--list-size, var(--list-default)), min(40vw, 100vw - 520px));
+}
+[data-project-ide][data-list="true"] {
+  --chat-preferred: calc(var(--combined-size, var(--chat-size, clamp(310px, 30vw, 560px)) + var(--list-default)) - var(--list-width));
+  width: calc(100% - var(--chat-width) - var(--list-width));
+}
+#ide-project-conversations { width: var(--list-width); }
+[data-project-ide][data-list="true"] [data-chat-tabs] { right: var(--list-width); }
+[data-project-ide][data-list="true"] + main { margin-right: var(--list-width); }
+
+[data-project-ide][data-list="false"] [data-chat-tabs] { padding-right: 36px; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-files], #ide-project-conversations, [data-ide-terminal], [data-project-ide][data-chat="true"] + main {
+    animation: pane-arrive 420ms var(--rebound);
+  }
+  [data-files] { --pane-x: -20px; }
+  #ide-project-conversations, [data-project-ide] + main { --pane-x: 20px; }
+  [data-ide-terminal] { --pane-y: 16px; }
+}
+@keyframes pane-arrive {
+  from { translate: var(--pane-x, 0px) var(--pane-y, 0px); }
+  to { translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ide-toolbar] button.rounded-full { animation: settle 360ms ease-out; }
 }

@@ -42,6 +42,15 @@ export function connectWorkspaceTools(host: HTMLIFrameElement, message: (value: 
   const receive = (event: Event) => {
     if (event.target !== host || !("detail" in event)) return;
     const { id, action, value, bounds } = (event as CustomEvent).detail;
+    if (action === "save") {
+      const { root, path, original, text, resolve } = value;
+      if (typeof resolve !== "function") return;
+      void invoke("workspace_save", { root, path, original, text }).then(
+        () => resolve(true),
+        () => resolve(false),
+      );
+      return;
+    }
     if (action === "preview") {
       if (typeof value.path !== "string" || typeof value.resolve !== "function") return;
       void invoke("workspace_preview", {path: value.path}).then(value.resolve, () => value.resolve(null));

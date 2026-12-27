@@ -11,7 +11,6 @@ mod settings;
 pub mod ssh_molten;
 pub mod transcript_sync;
 pub mod workspace_extension;
-pub mod zed;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 

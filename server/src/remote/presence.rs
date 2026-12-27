@@ -1,4 +1,4 @@
-//! Answers Grok Build's remote control service in place of its own cloud relay.
+//! Answers Cursor's remote control service in place of its own cloud relay.
 use axum::{
     body::Body,
     extract::State,
@@ -222,7 +222,7 @@ mod tests {
         let relay = Relay::default();
         let (tx, rx) =
             mpsc::unbounded_channel::<std::result::Result<axum::body::Bytes, axum::Error>>();
-        // Grok Build sends a heartbeat immediately as soon as ConnectTarget starts.
+        // Cursor sends a heartbeat immediately as soon as ConnectTarget starts.
         tx.send(Ok(connect_frame(&DecodedFrame {
             id: "hb-1".into(),
             method: "/cursor.remote-agent-host/Heartbeat".into(),

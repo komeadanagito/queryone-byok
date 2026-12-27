@@ -1,3 +1,4 @@
+import { openCodeIcon } from "../../shared/ui/icons";
 //! Compact T3 Code-style CLI installation, version check, and one-click update strip for agent pages.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { IconifyIcon } from "@iconify/react/offline";
@@ -19,6 +20,7 @@ function toolIconFor(toolId: CliToolId): { icon?: IconifyIcon; src?: string } {
   switch (toolId) {
     case "claude_code":
       return { icon: claudeIcon };
+    case "opencode": return { icon: openCodeIcon };
     case "codex":
       return { icon: openAiIcon };
     case "zed":

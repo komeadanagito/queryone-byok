@@ -1,8 +1,16 @@
 //! Generates per-command permissions for the QueryOne desktop window.
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/search.m");
+        cc::Build::new()
+            .file("src/search.m")
+            .flag("-fobjc-arc")
+            .compile("workspace_search");
+    }
     let manifest = tauri_build::AppManifest::new().commands(&[
         "open_terminal_with_command",
         "choose_agent_folder",
+        "search_workspace",
         "workspace_terminal",
         "workspace_browser",
         "workspace_preview",

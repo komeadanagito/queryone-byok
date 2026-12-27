@@ -1,5 +1,5 @@
 //! Main workspace shell combining mobile directory/auth navigation and T3 Code workspace views.
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { ChatView } from "~/components/chat/ChatView";
 import { DiffPanel } from "~/components/diff/DiffPanel";
@@ -19,12 +19,16 @@ import {
 import { GateScreen, ToastHost } from "~/components/overlays/GateAndToasts";
 import { Spinner } from "~/components/ui/primitives";
 import { applyThemeToDom } from "~/lib/theme";
-import { sideWorkspace } from "~/transport/link";
 import { useMobileStore } from "~/transport/mobileStore";
 import { useRemoteStore } from "~/transport/store";
 
+const ProjectIde = lazy(() => import("~/components/layout/ProjectIde").then(m => ({ default: m.ProjectIde })));
+
 export function App() {
-  const side = sideWorkspace();
+  const root = useRemoteStore((s) => s.place?.workspace);
+  const [ideRoot, setIdeRoot] = useState<string>();
+  const ide = Boolean(root && root === ideRoot);
+  useEffect(() => { setIdeRoot(undefined); }, [root]);
   const gate = useRemoteStore((s) => s.gate);
   const theme = useRemoteStore((s) => s.theme);
   const locale = useRemoteStore((s) => s.locale);
@@ -126,13 +130,14 @@ export function App() {
         <GateScreen />
       ) : (
         <>
-          {!side && <AppSidebar />}
+          {!ide && <AppSidebar />}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            {!side && <WorkspaceHeader />}
-            <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+            {!ide && <WorkspaceHeader onOpenIde={() => setIdeRoot(root || undefined)} />}
+            <div className={ide ? "relative flex min-h-0 min-w-0 flex-1 overflow-hidden pt-9" : "flex min-h-0 min-w-0 flex-1 overflow-hidden"}>
+              {ide && root && <Suspense fallback={null}><ProjectIde key={root} root={root} zh={locale === "zh"} exit={() => setIdeRoot(undefined)} /></Suspense>}
               <ChatView />
-              <DiffPanel />
-              {!side && <WorkspaceTools />}
+              {!ide && <DiffPanel />}
+              {!ide && <WorkspaceTools />}
             </div>
           </div>
 

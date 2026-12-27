@@ -1,8 +1,7 @@
-//! Incrementally syncs local official-agent transcripts (Antigravity, Claude Code, Codex, Zed) into llm_calls.
+//! Incrementally syncs local official-agent transcripts (Antigravity, Claude Code, Codex) into llm_calls.
 pub mod antigravity;
 pub mod claude;
 pub mod codex;
-pub mod zed;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -65,16 +64,8 @@ pub fn spawn(store: Store, shutdown: CancellationToken) {
             antigravity::AntigravitySync::new(antigravity::AntigravitySync::default_brain_dirs());
         let mut claude = claude::ClaudeSync::default_projects_dir().map(claude::ClaudeSync::new);
         let mut codex = codex::CodexSync::default_sessions_dir().map(codex::CodexSync::new);
-        let mut zed = zed::ZedSync::new(zed::ZedSync::default_db_paths());
 
-        run_tick(
-            &store,
-            &mut antigravity,
-            claude.as_mut(),
-            codex.as_mut(),
-            &mut zed,
-        )
-        .await;
+        run_tick(&store, &mut antigravity, claude.as_mut(), codex.as_mut()).await;
 
         let mut ticker = tokio::time::interval(POLL_INTERVAL);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -88,7 +79,6 @@ pub fn spawn(store: Store, shutdown: CancellationToken) {
                         &mut antigravity,
                         claude.as_mut(),
                         codex.as_mut(),
-                        &mut zed,
                     )
                     .await;
                 }
@@ -102,7 +92,6 @@ async fn run_tick(
     antigravity: &mut antigravity::AntigravitySync,
     claude: Option<&mut claude::ClaudeSync>,
     codex: Option<&mut codex::CodexSync>,
-    zed: &mut zed::ZedSync,
 ) {
     if let Err(error) = antigravity.sync_once(store).await {
         tracing::debug!(%error, "Antigravity transcript sync failed");
@@ -116,8 +105,5 @@ async fn run_tick(
         if let Err(error) = sync.sync_once(store).await {
             tracing::debug!(%error, "Codex transcript sync failed");
         }
-    }
-    if let Err(error) = zed.sync_once(store).await {
-        tracing::debug!(%error, "Zed threads sync failed");
     }
 }

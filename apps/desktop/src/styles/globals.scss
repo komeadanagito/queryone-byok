@@ -150,13 +150,9 @@ html.theme-switching *::after {
   :root { --q-rebound: cubic-bezier(.24, 1.62, .42, 1); }
 
   :where(button:enabled, a[aria-current]) {
-    transition: scale 360ms var(--q-rebound), background-color 150ms ease-out, color 150ms ease-out;
+    transition: background-color 150ms ease-out, color 150ms ease-out;
   }
 
-  button:enabled:active {
-    scale: .978 .951;
-    transition-duration: 75ms;
-  }
 
   :where(button:enabled, a[aria-current]) > svg:only-child {
     transition: scale 360ms var(--q-rebound);

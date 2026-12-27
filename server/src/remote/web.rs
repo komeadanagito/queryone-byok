@@ -111,6 +111,7 @@ impl Workspace {
 
 #[derive(Clone)]
 pub(super) struct Phones {
+    lan: bool,
     workspace: Workspace,
     access: Arc<Access>,
     tunnel_secret: String,
@@ -121,6 +122,7 @@ impl Phones {
         Self {
             workspace,
             access,
+            lan: false,
             tunnel_secret: uuid::Uuid::new_v4().simple().to_string(),
         }
     }
@@ -165,6 +167,22 @@ impl Grant {
     }
 }
 
+const NATIVE_ORIGINS: [&str; 2] = ["https://app.queryone.local", "capacitor://localhost"];
+
+pub(super) fn lan_router(mut phones: Phones) -> Router {
+    use axum::http::{HeaderValue, Method};
+    use tower_http::cors::CorsLayer;
+
+    phones.lan = true;
+    router(phones).layer(
+        CorsLayer::new()
+            .allow_origin(NATIVE_ORIGINS.map(HeaderValue::from_static))
+            .allow_methods([Method::GET, Method::POST])
+            .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
+            .allow_private_network(true),
+    )
+}
+
 /// Kept apart from the management router: a tunnel reaches everything here.
 pub(super) fn router(phones: Phones) -> Router {
     queryone_remote_client::assets(false)
@@ -199,7 +217,7 @@ async fn pair(
     headers: HeaderMap,
     Json(action): Json<PairAction>,
 ) -> Response {
-    if !same_origin(&headers) {
+    if !allowed_origin(&headers, phones.lan) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let trusted = headers
@@ -255,7 +273,7 @@ async fn file(
     headers: HeaderMap,
     axum::extract::Query(query): axum::extract::Query<FileQuery>,
 ) -> Response {
-    if !same_origin(&headers) {
+    if !allowed_origin(&headers, phones.lan) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Some(token) = headers
@@ -353,7 +371,7 @@ async fn connect(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if !same_origin(&headers) {
+    if !allowed_origin(&headers, phones.lan) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if phones.access.is_closed() {
@@ -369,14 +387,17 @@ async fn connect(
 /// one is not a rejection — Sec-Fetch-Site says what the browser knows, and
 /// anything but its own site loses. A non-browser client sends neither, and
 /// poses no cross-site risk of its own.
-fn same_origin(headers: &HeaderMap) -> bool {
+fn allowed_origin(headers: &HeaderMap, lan: bool) -> bool {
     let text = |name: header::HeaderName| headers.get(name).and_then(|value| value.to_str().ok());
     if let Some(origin) = text(header::ORIGIN) {
+        if lan && NATIVE_ORIGINS.contains(&origin) {
+            return true;
+        }
         let authority = origin
             .parse::<Uri>()
             .ok()
             .and_then(|origin| origin.authority().map(ToString::to_string));
-        return authority.as_deref() == text(header::HOST);
+        return authority.is_some() && authority.as_deref() == text(header::HOST);
     }
     !matches!(
         text(header::HeaderName::from_static("sec-fetch-site")),
@@ -482,6 +503,10 @@ fn draft_agent<'de, D: serde::Deserializer<'de>>(
 }
 
 enum Request {
+    Find {
+        session: String,
+        query: String,
+    },
     Overview,
     Ping {
         ts: Option<i64>,
@@ -590,6 +615,10 @@ impl<'de> Deserialize<'de> for Request {
         #[derive(Deserialize)]
         #[serde(rename_all = "snake_case")]
         enum TaggedRequest {
+            Find {
+                session: String,
+                query: String,
+            },
             Overview,
             Ping {
                 #[serde(default)]
@@ -616,6 +645,7 @@ impl<'de> Deserialize<'de> for Request {
         let parsed: TaggedRequest =
             serde_json::from_value(value).map_err(serde::de::Error::custom)?;
         Ok(match parsed {
+            TaggedRequest::Find { session, query } => Self::Find { session, query },
             TaggedRequest::Overview => Self::Overview,
             TaggedRequest::Ping { ts } => Self::Ping { ts },
             TaggedRequest::Attach(id) => Self::Attach(id),
@@ -641,6 +671,10 @@ impl<'de> Deserialize<'de> for Request {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    SlashCommands,
+    TerminalScreen {
+        session: String,
+    },
     ListDirectories {
         path: Option<String>,
         after: Option<String>,
@@ -664,6 +698,10 @@ enum Command {
         id: String,
     },
     Send {
+        #[serde(default, rename = "terminalOnly")]
+        terminal_only: bool,
+        #[serde(default, rename = "terminalDraft")]
+        terminal_draft: Option<String>,
         session: Option<String>,
         #[serde(default)]
         images: Vec<String>,
@@ -774,6 +812,7 @@ fn agent_display_name(agent: AgentKind) -> &'static str {
         AgentKind::ClaudeCode => "Claude Code",
         AgentKind::Codex => "Codex",
         AgentKind::Antigravity => "Antigravity",
+        AgentKind::Opencode => "OpenCode",
     }
 }
 
@@ -1551,9 +1590,105 @@ impl<'a> Session<'a> {
                     });
                 }
             },
+            Command::TerminalScreen { session: requested } => {
+                let agent = self.chat.as_ref().and_then(|c| c.agent);
+                let enabled = self.grant.desktop
+                    && !read_only
+                    && !self.grant.is_cancelled()
+                    && session.as_deref() == Some(&requested)
+                    && self
+                        .chat
+                        .as_ref()
+                        .and_then(|c| c.agent_session.as_ref())
+                        .is_some_and(|state| !state.lock().rewound());
+                tokio::spawn(async move {
+                    let screen = match AgentKind::parse_session_id(&requested) {
+                        Some((kind, id)) if enabled && Some(kind) == agent => tokio::time::timeout(
+                            std::time::Duration::from_secs(3),
+                            super::agents::terminal::screen(kind, id),
+                        )
+                        .await
+                        .ok()
+                        .flatten(),
+                        _ => None,
+                    };
+                    let _ = tx.send(CommandReply {
+                        result: Ok(match screen {
+                            Some((frame, images)) => {
+                                json!({"type":"done","screen":frame,"draftImages":images})
+                            }
+                            None => json!({"type":"done","screen":null}),
+                        }),
+                        session,
+                    });
+                });
+                (true, None)
+            }
+            Command::SlashCommands => {
+                let agent = self.chat.as_ref().and_then(|c| c.agent);
+                let enabled = self.grant.desktop
+                    && !read_only
+                    && self
+                        .chat
+                        .as_ref()
+                        .and_then(|c| c.agent_session.as_ref())
+                        .is_some_and(|state| !state.lock().rewound());
+                tokio::spawn(async move {
+                    let mut items = Vec::new();
+                    if let Some((kind, id)) = session
+                        .as_deref()
+                        .and_then(AgentKind::parse_session_id)
+                        .filter(|(k, _)| enabled && Some(*k) == agent)
+                    {
+                        if matches!(
+                            tokio::time::timeout(
+                                std::time::Duration::from_secs(2),
+                                super::agents::terminal::resolve(kind, id)
+                            )
+                            .await,
+                            Ok(Ok(Some(_)))
+                        ) {
+                            items = tokio::task::spawn_blocking(move || {
+                                super::agents::terminal::commands(
+                                    kind,
+                                    workspace.as_deref().map(std::path::Path::new),
+                                    dirs::home_dir().as_deref(),
+                                )
+                                .into_iter()
+                                .map(|id| json!({"id":id}))
+                                .collect()
+                            })
+                            .await
+                            .unwrap_or_default();
+                        }
+                    }
+                    let _ = tx.send(CommandReply {
+                        result: Ok(json!({"type":"menu","items":items})),
+                        session,
+                    });
+                });
+                (true, None)
+            }
             Command::Menu { kind } => {
                 let agent = self.chat.as_ref().and_then(|c| c.agent);
                 let selected = self.chat.as_ref().and_then(Chat::selected_model);
+                let draft_workspace = if matches!(kind, Menu::Model) {
+                    match self.opencode_draft_root() {
+                        Ok(root) => root,
+                        Err(err) => {
+                            return Ok(PendingReply {
+                                slot: ReplySlot::Ready(CommandReply {
+                                    result: Err(err),
+                                    session,
+                                }),
+                                unchanged: true,
+                                verify_project_root: None,
+                            })
+                        }
+                    }
+                } else {
+                    None
+                };
                 let agents = self.runtime.agents.clone();
                 let models = self.runtime.models.clone();
                 tokio::spawn(async move {
@@ -1570,7 +1705,12 @@ impl<'a> Session<'a> {
                                     .await
                             })),
                             Menu::Model => agents
-                                .model_choices(&models, agent, session.as_deref())
+                                .model_choices(
+                                    &models,
+                                    agent,
+                                    session.as_deref(),
+                                    draft_workspace.as_deref(),
+                                )
                                 .await
                                 .map(|items| json!({"type": "menu", "items": items}))
                                 .map_err(Refusal::from),
@@ -1607,6 +1747,20 @@ impl<'a> Session<'a> {
             return Ok(());
         }
         match serde_json::from_str(text)? {
+            Request::Find { session, query } => {
+                let keys = self
+                    .chat
+                    .as_ref()
+                    .filter(|chat| chat.session() == Some(session.as_str()))
+                    .map(|chat| match &chat.agent_session {
+                        Some(shared) => shared.lock().transcript.find(&query),
+                        None => chat.transcript.find(&query),
+                    })
+                    .unwrap_or_default();
+                self.wire
+                    .send(json!({"type":"found","session":session,"query":query,"keys":keys}))
+                    .await
+            }
             Request::Overview => self.list().await,
             Request::Ping { ts } => self.wire.send(json!({"type": "pong", "ts": ts})).await,
             Request::Attach(id) => {
@@ -1797,6 +1951,18 @@ impl<'a> Session<'a> {
         json!({"type":"done","workspace":path})
     }
 
+    fn opencode_draft_root(&self) -> Result<Option<String>, Refusal> {
+        // OpenCode reads project configuration even for a model listing.
+        if self
+            .chat
+            .as_ref()
+            .is_some_and(|chat| chat.agent == Some(AgentKind::Opencode) && chat.session().is_none())
+        {
+            return self.project_root().map(Some);
+        }
+        Ok(None)
+    }
+
     fn project_root(&self) -> Result<String, Refusal> {
         if self.is_read_only() {
             return Err(Refusal::ReadOnly);
@@ -1887,6 +2053,8 @@ impl<'a> Session<'a> {
             | Command::WorktreeRemove { .. }
             | Command::SideChat { .. }
             | Command::TerminalReplay { .. }
+            | Command::TerminalScreen { .. }
+            | Command::SlashCommands
             | Command::Comments { .. }
             | Command::CheckpointList
             | Command::CheckpointDiff { .. }
@@ -2068,6 +2236,8 @@ impl<'a> Session<'a> {
             | Command::Fork { .. }
             | Command::SideChat { .. }
             | Command::TerminalReplay { .. }
+            | Command::TerminalScreen { .. }
+            | Command::SlashCommands
             | Command::Comments { .. }
             | Command::CheckpointList
             | Command::CheckpointDiff { .. }
@@ -2096,6 +2266,14 @@ impl<'a> Session<'a> {
         command: Command,
     ) -> Result<Value, Refusal> {
         let desktop = self.grant.desktop && !self.grant.is_cancelled() && !self.is_read_only();
+        let draft_workspace = match &command {
+            Command::Menu { kind: Menu::Model }
+            | Command::Pick {
+                kind: Menu::Model, ..
+            }
+            | Command::Send { .. } => self.opencode_draft_root()?,
+            _ => None,
+        };
         let chat = self.chat.as_mut().ok_or(Refusal::Offline)?;
         match command {
             Command::Menu { kind } => {
@@ -2109,7 +2287,12 @@ impl<'a> Session<'a> {
                     }
                     Menu::Model => {
                         let items = agents
-                            .model_choices(&self.runtime.models, agent, chat.session())
+                            .model_choices(
+                                &self.runtime.models,
+                                agent,
+                                chat.session(),
+                                draft_workspace.as_deref(),
+                            )
                             .await?;
                         return Ok(json!({"type":"menu", "items":items}));
                     }
@@ -2118,6 +2301,8 @@ impl<'a> Session<'a> {
                 return Ok(json!({ "type": "menu", "items": items }));
             }
             Command::Send {
+                terminal_only,
+                terminal_draft,
                 text,
                 images,
                 session,
@@ -2137,13 +2322,25 @@ impl<'a> Session<'a> {
                 {
                     if let Some((kind, id)) = chat.session().and_then(AgentKind::parse_session_id) {
                         if kind == agent
-                            && super::agents::terminal::send(kind, id, &text, &images).await?
+                            && super::agents::terminal::send(
+                                kind,
+                                id,
+                                &text,
+                                &images,
+                                terminal_draft.as_deref(),
+                            )
+                            .await?
                         {
                             return Ok(
                                 json!({"type":"done","session":chat.session(),"terminal":true}),
                             );
                         }
                     }
+                }
+                if terminal_only || terminal_draft.is_some() {
+                    return Err(
+                        Error::Provider("cmux no unique terminal for command".into()).into(),
+                    );
                 }
                 // A second tab can change the model while configuration is read from disk.
                 let (selected, mode, effort) = if let Some(shared) = &chat.agent_session {
@@ -2319,7 +2516,12 @@ impl<'a> Session<'a> {
                 let item = self
                     .runtime
                     .agents
-                    .model_choices(&self.runtime.models, agent, chat.session())
+                    .model_choices(
+                        &self.runtime.models,
+                        agent,
+                        chat.session(),
+                        draft_workspace.as_deref(),
+                    )
                     .await?
                     .into_iter()
                     .find(|model| model.id == id)
@@ -2380,6 +2582,8 @@ impl<'a> Session<'a> {
             | Command::Fork { .. }
             | Command::SideChat { .. }
             | Command::TerminalReplay { .. }
+            | Command::TerminalScreen { .. }
+            | Command::SlashCommands
             | Command::Comments { .. }
             | Command::CheckpointList
             | Command::CheckpointDiff { .. }
@@ -2415,15 +2619,12 @@ impl<'a> Session<'a> {
         let (source_label, rows) = match self.chat.as_ref() {
             Some(chat) => {
                 if let Some(shared) = &chat.agent_session {
-                    let guard = shared.lock();
-                    (
-                        agent_display_name(guard.agent),
-                        guard.visible_rows().to_vec(),
-                    )
+                    let mut guard = shared.lock();
+                    (agent_display_name(guard.agent), guard.snapshot().rows)
                 } else if let Some(agent) = chat.agent {
                     (agent_display_name(agent), Vec::new())
                 } else {
-                    ("Grok Build", chat.transcript.rows().to_vec())
+                    ("Cursor", chat.transcript.rows().to_vec())
                 }
             }
             None => return Err(Refusal::Gone),
@@ -2436,7 +2637,7 @@ impl<'a> Session<'a> {
         if target_agent == "cursor" {
             if !self.overview.borrow().has_workspace(&workspace) {
                 return Err(Refusal::Failed(Error::Config(
-                    "Grok Build does not have this workspace open".into(),
+                    "Cursor does not have this workspace open".into(),
                 )));
             }
             self.chat = Some(Chat::new(Place::Draft(workspace.clone())));

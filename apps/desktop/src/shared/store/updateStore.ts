@@ -101,12 +101,14 @@ export const updateStore = {
 
   async install(): Promise<void> {
     const current = availableUpdate;
-    if (!current || !current.canInstallInApp) return;
+    if (snapshot.installing || !current || !current.canInstallInApp) return;
     update({ installing: true });
     try {
+      // A successful handoff starts shutdown. Keep the installer locked until the process exits.
       await installUpdate(current);
-    } finally {
+    } catch (cause) {
       update({ installing: false });
+      throw cause;
     }
   },
 };

@@ -389,6 +389,27 @@ impl Transcript {
         true
     }
 
+    /// Search the original text once, without rebuilding Markdown or copying tool output to clients.
+    pub(super) fn find(&self, query: &str) -> Vec<String> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return Vec::new();
+        }
+        let matches = |s: &str| s.contains(&needle) || s.to_lowercase().contains(&needle);
+        self.rows
+            .iter()
+            .filter(|row| {
+                matches(&row.text)
+                    || row.tool.as_ref().is_some_and(|tool| {
+                        [&tool.title, &tool.detail, &tool.command, &tool.output]
+                            .into_iter()
+                            .any(|field| matches(field))
+                    })
+            })
+            .map(|row| row.key.clone())
+            .collect()
+    }
+
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }
@@ -1651,5 +1672,20 @@ mod tests {
             transcript.rows()[0].blocks,
             markdown::blocks(&"hello **world** ".repeat(100))
         );
+    }
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::*;
+    #[test]
+    fn finds_unicode_message_keys_once_without_matching_empty_queries() {
+        let mut transcript = Transcript::default();
+        transcript.said("QueryOne 中文 queryone");
+        transcript.wrote("unrelated");
+        let first = &transcript.rows()[0].key;
+        assert_eq!(transcript.find(" QUERYONE "), vec![first.as_str()]);
+        assert_eq!(transcript.find("中文"), vec![first.as_str()]);
+        assert!(transcript.find("  ").is_empty());
     }
 }

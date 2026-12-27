@@ -13,9 +13,11 @@
         margin: 0;
         background-color: var(--vscode-editor-background, var(--startup-background, #f7f8fa));
       }
+      html[data-tray], html[data-tray] body, html[data-tray] #root { background: transparent; }
     </style>
     <script>
       (() => {
+        if (location.hash === "#/tray") document.documentElement.dataset.tray = "";
         try {
           const saved = localStorage.getItem("queryone-byok.theme") ?? localStorage.getItem("cursor-byok.theme");
           const theme = saved === "default-dark"

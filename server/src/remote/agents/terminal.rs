@@ -1,5 +1,15 @@
 //! Resolves live cmux terminals, buffers bounded terminal replay output, and redacts secrets before remote transmission.
+mod draft_images;
+pub(super) mod sent_images;
+mod tmux;
 use super::AgentKind;
+
+#[derive(PartialEq)]
+pub(in crate::remote) struct Target {
+    pid: u32,
+    pane: String,
+    tmux: Option<std::path::PathBuf>,
+}
 
 use crate::{Error, Result};
 use regex::Regex;
@@ -220,11 +230,12 @@ impl TerminalReplayStore {
 
 // Saved hook records can outlive the terminal. Require the same live PID
 // beneath both the exact session tag and a unique terminal surface.
-fn surface(kind: AgentKind, id: &str, tree: &str) -> Option<String> {
+fn surface(kind: AgentKind, id: &str, tree: &str) -> Option<(u32, String)> {
     let agent = match kind {
         AgentKind::Codex => "codex",
         AgentKind::ClaudeCode => "claude",
         AgentKind::Antigravity => "antigravity",
+        AgentKind::Opencode => "opencode",
     };
     let tag = format!(":tag:{agent}.{id}");
     let rows = tree.lines().filter_map(|line| {
@@ -241,7 +252,7 @@ fn surface(kind: AgentKind, id: &str, tree: &str) -> Option<String> {
     }
     let mut targets = rows.filter(|(p, parent)| *p == pid && uuid::Uuid::parse_str(parent).is_ok());
     let (_, target) = targets.next()?;
-    targets.next().is_none().then(|| target.to_owned())
+    targets.next().is_none().then(|| (pid, target.to_owned()))
 }
 
 fn attachment(
@@ -256,35 +267,325 @@ fn attachment(
     Ok(path)
 }
 
+fn foreground(kind: AgentKind, line: &str) -> bool {
+    let mut fields = line.split_whitespace();
+    let Some(group) = fields
+        .next()
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|v| *v > 0)
+    else {
+        return false;
+    };
+    if fields.next().and_then(|v| v.parse().ok()) != Some(group) {
+        return false;
+    }
+    let name = line.trim().rsplit(['/', ' ']).next().unwrap_or_default();
+    match kind {
+        AgentKind::ClaudeCode => matches!(name, "claude" | "claude.exe"),
+        AgentKind::Codex => name == "codex",
+        AgentKind::Antigravity => matches!(name, "antigravity" | "agy"),
+        AgentKind::Opencode => name == "opencode",
+    }
+}
+
+pub(in crate::remote) async fn resolve(kind: AgentKind, id: &str) -> Result<Option<Target>> {
+    if let Some((pid, pane)) = cmux_target(kind, id).await? {
+        return Ok(Some(Target {
+            pid,
+            pane,
+            tmux: None,
+        }));
+    }
+    if kind == AgentKind::Codex {
+        return Ok(tmux::resolve(id).await.map(|(pid, pane, exe)| Target {
+            pid,
+            pane,
+            tmux: Some(exe),
+        }));
+    }
+    Ok(None)
+}
+
+async fn cmux_target(kind: AgentKind, id: &str) -> Result<Option<(u32, String)>> {
+    let Ok(top) = Command::new(CMUX)
+        .args([
+            "--id-format",
+            "uuids",
+            "top",
+            "--all",
+            "--processes",
+            "--format",
+            "tsv",
+        ])
+        .kill_on_drop(true)
+        .output()
+        .await
+    else {
+        return Ok(None);
+    };
+
+    let tree = String::from_utf8_lossy(&top.stdout);
+    let Some((pid, target)) = surface(kind, id, &tree) else {
+        let tag = format!(":tag:{}.{}", kind.prefix().trim_end_matches(':'), id);
+        if tree
+            .lines()
+            .any(|line| line.split('\t').nth(5).is_some_and(|p| p.ends_with(&tag)))
+        {
+            return Err(Error::Provider(
+                "cmux no unique terminal for session".into(),
+            ));
+        }
+        return Ok(None);
+    };
+    let ps = Command::new("/bin/ps")
+        .args(["-p", &pid.to_string(), "-o", "pgid=,tpgid=,comm="])
+        .kill_on_drop(true)
+        .output()
+        .await;
+    if !top.status.success()
+        || !ps.is_ok_and(|out| {
+            out.status.success() && foreground(kind, &String::from_utf8_lossy(&out.stdout))
+        })
+    {
+        return Err(Error::Provider("cmux agent is not in foreground".into()));
+    }
+    Ok(Some((pid, target)))
+}
+
+pub(in crate::remote) fn commands(
+    kind: AgentKind,
+    root: Option<&std::path::Path>,
+    home: Option<&std::path::Path>,
+) -> std::collections::BTreeSet<String> {
+    use AgentKind::*;
+    let builtins=match kind {
+        Codex=>"status model presets ide permissions keymap vim experimental compact review diff mcp skills plan resume new fork init",
+        ClaudeCode=>"help status model compact context cost review permissions mcp skills plan resume clear init",
+        Antigravity=>"help model",
+        Opencode=>"help models compact sessions new init undo redo",
+    };
+    let mut result = builtins
+        .split_whitespace()
+        .map(String::from)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut scan = |dir: std::path::PathBuf, skills: bool, prefix: &str| {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.take(512).flatten() {
+            let path = entry.path();
+            let name = if skills {
+                if !path.join("SKILL.md").is_file() {
+                    continue;
+                }
+                path.file_name()
+            } else {
+                if !path.is_file() || path.extension().is_none_or(|e| e != "md") {
+                    continue;
+                }
+                path.file_stem()
+            };
+            if let Some(n) = name.and_then(|s| s.to_str()).filter(|s| {
+                !s.is_empty()
+                    && s.len() <= 100
+                    && s.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c))
+            }) {
+                result.insert(format!("{prefix}{n}"));
+            }
+        }
+    };
+    for base in home.into_iter().chain(root) {
+        match kind {
+            ClaudeCode => {
+                scan(base.join(".claude/commands"), false, "");
+                scan(base.join(".claude/skills"), true, "");
+            }
+            Codex => scan(base.join(".agents/skills"), true, "$"),
+            Antigravity => scan(base.join(".agents/workflows"), false, ""),
+            Opencode => scan(base.join(".opencode/commands"), false, ""),
+        }
+    }
+    if let Some(home) = home {
+        match kind {
+            Codex => scan(
+                std::env::var_os("CODEX_HOME")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| home.join(".codex"))
+                    .join("prompts"),
+                false,
+                "prompts:",
+            ),
+            Opencode => scan(home.join(".config/opencode/commands"), false, ""),
+            _ => {}
+        }
+    }
+    result
+}
+
+fn screen_text(raw: &str) -> String {
+    let lines = raw
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n");
+    redact_secrets(lines.trim_end())
+}
+
+pub(in crate::remote) async fn screen(
+    kind: AgentKind,
+    id: &str,
+) -> Option<(String, Option<Vec<String>>)> {
+    let (frame, target) = read_frame(kind, id).await?;
+    let images = if kind == AgentKind::Codex {
+        draft_images::previews(&frame, target.pid, id).await
+    } else {
+        None
+    };
+    Some((frame, images))
+}
+
+async fn read_frame(kind: AgentKind, id: &str) -> Option<(String, Target)> {
+    let target = resolve(kind, id).await.ok()??;
+    let mut cmd = Command::new(
+        target
+            .tmux
+            .as_deref()
+            .unwrap_or_else(|| std::path::Path::new(CMUX)),
+    );
+    if target.tmux.is_some() {
+        cmd.args(["capture-pane", "-p", "-J", "-t", &target.pane]);
+    } else {
+        cmd.args(["read-screen", "--surface", &target.pane]);
+    }
+    let output = cmd.kill_on_drop(true).output().await.ok()?;
+    // Discard the frame if the terminal was reused while reading.
+    if !output.status.success()
+        || output.stdout.len() > DEFAULT_BUFFER_CAPACITY * 4
+        || resolve(kind, id).await.ok()?? != target
+    {
+        return None;
+    }
+    Some((
+        screen_text(&String::from_utf8_lossy(&output.stdout)),
+        target,
+    ))
+}
+
+fn draft_suffix<'a>(frame: &str, original: &str, edited: &'a str) -> Option<&'a str> {
+    let visible = visible_prompt(frame)?;
+    if original.is_empty() || edited.contains("[REDACTED]") {
+        return None;
+    }
+    let suffix = edited.strip_prefix(original)?;
+    let current = visible.trim();
+    if current == original {
+        return Some(suffix);
+    }
+    // A previous paste may have finished after verification timed out.
+    (current == edited
+        || (original.ends_with(']')
+            && original.contains("[Image #")
+            && current.strip_prefix(original)?.strip_prefix(' ') == Some(suffix)))
+    .then_some("")
+}
+
+fn visible_prompt(frame: &str) -> Option<String> {
+    let start = frame
+        .rmatch_indices("› ")
+        .find(|(index, _)| {
+            frame[..*index]
+                .rsplit('\n')
+                .next()
+                .is_some_and(|line| line.trim().is_empty())
+        })?
+        .0;
+    let prompt = frame[start..].strip_prefix("› ")?;
+    let mut lines = prompt.lines();
+    let mut visible = lines.next()?.to_owned();
+    for line in lines {
+        if line.starts_with("  ") && line.contains('·') {
+            let model = line.trim_start().to_ascii_lowercase();
+            if model.starts_with("gpt-")
+                || model.starts_with("codex")
+                || model.starts_with("o1")
+                || model.starts_with("o3")
+                || model.starts_with("o4")
+            {
+                return Some(visible);
+            }
+        }
+        visible.push('\n');
+        if !line.is_empty() {
+            visible.push_str(line.strip_prefix("  ")?);
+        }
+    }
+    None
+}
+
+fn confirmed_draft(frame: &str, base: &str, suffix: &str) -> bool {
+    // Codex inserts a separator after an attachment, invisible in a trimmed screen.
+    let matches = |expected: &str| draft_suffix(frame, expected, expected) == Some("");
+    matches(&format!("{base}{suffix}"))
+        || (base.ends_with(']')
+            && base.contains("[Image #")
+            && matches(&format!("{base} {suffix}")))
+}
+
+async fn terminal_key(target: &Target, key: &str) -> Result<bool> {
+    let mut cmd = Command::new(
+        target
+            .tmux
+            .as_deref()
+            .unwrap_or_else(|| std::path::Path::new(CMUX)),
+    );
+    if target.tmux.is_some() {
+        cmd.args([
+            "send-keys",
+            "-t",
+            &target.pane,
+            if key == "end" { "End" } else { "Enter" },
+        ]);
+    } else {
+        cmd.args(["send-key", "--surface", &target.pane, key]);
+    }
+    let status = cmd.kill_on_drop(true).output().await;
+    if status.is_ok_and(|out| out.status.success()) {
+        Ok(true)
+    } else {
+        Err(Error::Provider("cmux did not confirm terminal key".into()))
+    }
+}
+
 pub(in crate::remote) async fn send(
     kind: AgentKind,
     id: &str,
     text: &str,
     images: &[std::sync::Arc<crate::remote::images::Image>],
+    original: Option<&str>,
 ) -> Result<bool> {
     tokio::time::timeout(Duration::from_secs(5), async {
-        let Ok(top) = Command::new(CMUX)
-            .args([
-                "--id-format",
-                "uuids",
-                "top",
-                "--all",
-                "--processes",
-                "--format",
-                "tsv",
-            ])
-            .kill_on_drop(true)
-            .output()
-            .await
-        else {
+        let Some(target) = resolve(kind, id).await? else {
             return Ok(false);
         };
-        let Some(target) = surface(kind, id, &String::from_utf8_lossy(&top.stdout))
-            .filter(|_| top.status.success())
-        else {
-            return Ok(false);
+        let mut prompt = if let Some(original) = original {
+            let changed =
+                || Error::Provider("cmux terminal draft changed or no longer matches".into());
+            if kind != AgentKind::Codex {
+                return Err(changed());
+            }
+            let (frame, owner) = read_frame(kind, id).await.ok_or_else(changed)?;
+            let suffix = draft_suffix(&frame, original, text).ok_or_else(changed)?;
+            if owner != target {
+                return Err(changed());
+            }
+            if suffix.is_empty() && images.is_empty() {
+                return terminal_key(&target, "enter").await;
+            }
+            terminal_key(&target, "end").await?;
+            suffix.to_owned()
+        } else {
+            text.to_owned()
         };
-        let mut prompt = text.to_owned();
         let lease = if images.is_empty() {
             None
         } else {
@@ -293,15 +594,52 @@ pub(in crate::remote) async fn send(
             for (index, image) in images.iter().enumerate() {
                 let path = attachment(dir.path(), index + 1, image.mime(), image.bytes())
                     .map_err(|_| Error::Provider("cmux image write failed".into()))?;
+                if kind == AgentKind::Codex {
+                    sent_images::remember(id, &path, image.bytes());
+                }
                 prompt.push_str(&format!("\n[Image #{}] {}", index + 1, path.display()));
             }
             Some(dir)
         };
-        // Hook delivery never types into a shell or overwrites an unfinished prompt.
-        let mut child = Command::new(CMUX)
-            .args([
-                "agent", "message", &target, "--from", "QueryOne", "--json", "-",
-            ])
+        // Keep cmux draft and approval guards enabled. Never retry a partial submission.
+        let mut cmd = Command::new(
+            target
+                .tmux
+                .as_deref()
+                .unwrap_or_else(|| std::path::Path::new(CMUX)),
+        );
+        if target.tmux.is_some() {
+            let unsafe_input = || Error::Provider("tmux prompt unavailable or occupied".into());
+            if prompt.chars().any(|c| c.is_control() && c != '\n') {
+                return Err(unsafe_input());
+            }
+            if original.is_none() {
+                let (frame, owner) = read_frame(kind, id).await.ok_or_else(unsafe_input)?;
+                if owner != target || !tmux::empty_prompt(&frame) {
+                    return Err(unsafe_input());
+                }
+            }
+            let buffer = format!("queryone-{}", uuid::Uuid::new_v4());
+            cmd.args([
+                "load-buffer",
+                "-b",
+                &buffer,
+                "-",
+                ";",
+                "paste-buffer",
+                "-p",
+                "-d",
+                "-b",
+                &buffer,
+                "-t",
+                &target.pane,
+            ]);
+        } else {
+            cmd.args(["paste", "--surface", &target.pane])
+                .args(original.is_none().then_some("--submit"))
+                .arg("-");
+        }
+        let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -322,8 +660,34 @@ pub(in crate::remote) async fn send(
                 "cmux did not confirm message delivery".into(),
             ));
         }
+        if original.is_some() || target.tmux.is_some() {
+            let base = original.unwrap_or_default();
+            // A cursor move, paste guard or concurrent edit must not submit the wrong draft.
+
+            // Poll only the screen. Never repeat a paste or Enter on a slow redraw.
+            let mut confirmed = false;
+            for delay in [80, 120, 200, 300] {
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+                let Some((frame, owner)) = read_frame(kind, id).await else {
+                    continue;
+                };
+                if owner != target {
+                    break;
+                }
+                if confirmed_draft(&frame, base, &prompt) {
+                    confirmed = true;
+                    break;
+                }
+            }
+            if !confirmed || resolve(kind, id).await?.as_ref() != Some(&target) {
+                return Err(Error::Provider(
+                    "cmux edited draft could not be verified".into(),
+                ));
+            }
+            terminal_key(&target, "enter").await?;
+        }
         if let Some(dir) = lease {
-            // The hook reads the paths asynchronously after cmux accepts the message.
+            // The agent reads the paths asynchronously after cmux accepts the message.
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(3600)).await;
                 drop(dir);
@@ -348,7 +712,9 @@ mod tests {
             "0\t1\t1\tprocess\t42\tw:tag:codex.abc\tcodex\n0\t1\t1\tprocess\t42\t{target}\tcodex"
         );
         assert_eq!(
-            surface(AgentKind::Codex, "abc", &tree).as_deref(),
+            surface(AgentKind::Codex, "abc", &tree)
+                .map(|(_, target)| target)
+                .as_deref(),
             Some(target)
         );
         assert_eq!(surface(AgentKind::ClaudeCode, "abc", &tree), None);
@@ -442,4 +808,116 @@ fn terminal_attachment_is_readable_until_the_delivery_lease_ends() {
     assert_eq!(std::fs::read(&path).unwrap(), b"picture");
     drop(dir);
     assert!(!path.exists());
+}
+
+#[cfg(test)]
+mod slash_tests {
+    use super::*;
+    #[test]
+    fn slash_catalog_tracks_project_and_agent_without_leaking_across_sessions() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join(".claude/commands");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("review-x.md"), "private prompt").unwrap();
+        let catalog = |kind| commands(kind, Some(root.path()), None);
+        assert!(catalog(AgentKind::ClaudeCode).contains("review-x"));
+        assert!(!catalog(AgentKind::Codex).contains("review-x"));
+        assert!(catalog(AgentKind::Codex).contains("status"));
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(!catalog(AgentKind::ClaudeCode).contains("review-x"));
+    }
+    #[test]
+    fn only_a_foreground_agent_can_receive_submitted_input() {
+        assert!(foreground(AgentKind::Codex, "42 42 /bin/codex"));
+        assert!(foreground(AgentKind::ClaudeCode, "42 42 /bin/claude.exe"));
+        assert!(!foreground(AgentKind::Codex, "42 43 /bin/codex"));
+        assert!(!foreground(AgentKind::Codex, "42 42 /bin/zsh"));
+        assert!(!foreground(AgentKind::Codex, "-1 -1 /bin/codex"));
+    }
+}
+
+#[test]
+fn terminal_view_preserves_panel_layout_without_secrets_or_scrollback_padding() {
+    let output = screen_text("  Session status    \n    API_TOKEN=private-value    \n\n");
+    assert_eq!(output, "  Session status\n    API_TOKEN=[REDACTED]");
+}
+
+#[test]
+fn continued_prompt_keeps_terminal_images_and_rejects_changed_drafts() {
+    let frame = "› [Image #1] hello\n\n  GPT-6 · ~/repo";
+    let original = "[Image #1] hello";
+    assert_eq!(
+        draft_suffix(frame, original, "[Image #1] hello world"),
+        Some(" world")
+    );
+    assert_eq!(draft_suffix(frame, original, original), Some(""));
+    assert_eq!(draft_suffix(frame, "hello", "hello world"), None);
+    assert_eq!(draft_suffix(frame, original, "different"), None);
+    assert_eq!(
+        draft_suffix("› hello\n• done\n  GPT-6 · x", "hello", "hello world"),
+        None
+    );
+}
+
+#[test]
+fn codex_keeps_a_space_after_an_image_only_draft() {
+    assert!(confirmed_draft(
+        "› [Image #1] 继续写\n  gpt-5.4 · ~/repo",
+        "[Image #1]",
+        "继续写"
+    ));
+    assert!(!confirmed_draft(
+        "› [Image #2] 继续写\n  gpt-5.4 · ~/repo",
+        "[Image #1]",
+        "继续写"
+    ));
+}
+
+#[test]
+fn tmux_requires_one_foreground_owner_and_the_exact_rollout() {
+    let id = "01a2a2fb-e5f0-77f3-a711-1b45b5761430";
+    let files =
+        format!("p42\nfn1\nn/home/test/.codex/sessions/2026/12/23/rollout-date-{id}_other.jsonl");
+    let panes = "%1 /dev/ttys001\n%2 /dev/ttys002";
+    let processes = "42 ttys001 42 42 /bin/codex";
+    assert_eq!(
+        tmux::owner(id, &files, panes, processes),
+        Some((42, "%1".into()))
+    );
+    assert_eq!(tmux::owner("other", &files, panes, processes), None);
+    assert_eq!(
+        tmux::owner(id, &files, panes, "42 ttys001 42 50 /bin/codex"),
+        None
+    );
+    assert_eq!(
+        tmux::owner(id, &format!("{files}\n{files}"), panes, processes),
+        None
+    );
+}
+
+#[test]
+fn preview_counts_only_attachments_in_the_current_prompt() {
+    assert_eq!(draft_images::count("› [Image #1] [Image #2] hello\n  GPT-6.3-Astra low fast · ~/repo · [Image #1] title [Image #2]"),2);
+    assert_eq!(
+        draft_images::count("› [Image #1] old\n• reply\n› hello\n  gpt-5 · repo"),
+        0
+    );
+    assert_eq!(
+        draft_images::count("› [Image #1] [Image #2] hello\n  gpt-5 · repo"),
+        2
+    );
+}
+
+#[test]
+fn verified_image_draft_can_be_submitted_again_without_appending_twice() {
+    let frame = "› [Image #1] 帮我把这个放到前面\n  gpt-5 · repo";
+    assert_eq!(
+        draft_suffix(frame, "[Image #1]", "[Image #1] 帮我把这个放到前面"),
+        Some("")
+    );
+    assert_eq!(draft_suffix(frame, "[Image #1]", "[Image #1] 另一条"), None);
+    assert_eq!(
+        draft_suffix(frame, "[Image #2]", "[Image #1] 帮我把这个放到前面"),
+        None
+    );
 }

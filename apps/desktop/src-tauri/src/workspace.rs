@@ -40,6 +40,50 @@ pub async fn workspace_preview(path: String) -> Option<serde_json::Value> {
         .flatten()
 }
 
+fn save_text(root: &Path, path: &str, original: &str, text: &str) -> std::io::Result<()> {
+    use std::io::{Error, Write};
+    if !root.is_absolute()
+        || !Path::new(path)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(Error::other("editor requires a project-relative file"));
+    }
+    let root = root.canonicalize()?;
+    let file = root.join(path);
+    let meta = file.symlink_metadata()?;
+    if !meta.is_file() || meta.permissions().readonly() || !file.canonicalize()?.starts_with(&root)
+    {
+        return Err(Error::other(
+            "editor target must be a writable project file",
+        ));
+    }
+    let mut pending = tempfile::NamedTempFile::new_in(file.parent().unwrap())?;
+    pending.write_all(text.as_bytes())?;
+    pending.as_file().set_permissions(meta.permissions())?;
+    pending.as_file().sync_all()?;
+    if std::fs::read_to_string(&file)? != original {
+        return Err(Error::other("editor file changed on disk"));
+    }
+    pending.persist(file)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn workspace_save(
+    root: String,
+    path: String,
+    original: String,
+    text: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        save_text(Path::new(&root), &path, &original, &text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
 fn web_url(value: &str) -> Result<Url, String> {
     Url::parse(value)
         .ok()
@@ -246,4 +290,18 @@ mod tests {
         assert!(directory("ssh://box/repo").is_err());
         assert!(directory(env!("CARGO_MANIFEST_DIR")).is_ok());
     }
+}
+
+#[test]
+fn editor_saves_only_unchanged_files_inside_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    std::fs::create_dir(&root).unwrap();
+    let file = root.join("code");
+    std::fs::write(&file, "old").unwrap();
+    assert!(save_text(&root, "code", "old", "new").is_ok());
+    assert!(save_text(&root, "code", "old", "stale").is_err());
+    assert!(save_text(&root, "../repo/code", "new", "escaped").is_err());
+    assert!(save_text(&root, "missing", "", "created").is_err());
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "new");
 }

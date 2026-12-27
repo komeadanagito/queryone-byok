@@ -1,4 +1,5 @@
 //! T3 Code main chat canvas assembling MessagesTimeline (or DraftHero) with the floating Composer.
+import { AssistantBlocks } from "./AssistantBlocks";
 import { Composer } from "~/components/chat/Composer";
 import { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { DraftHero, NoProjectsHero } from "~/components/chat/NoProjectsHero";
@@ -24,7 +25,15 @@ export function ChatView() {
       {showDraftHero && place.kind==="draft" && place.conversation ? <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
         <h2 className="mb-1 font-medium">{zh?"对话分支":"Conversation branch"} · {place.conversation.title}</h2>
         <p className="mb-4 text-xs text-muted-foreground">{zh?"首条消息将附带以下最近问答。原聊天和 Git 分支保持不变。":"Your first message includes this recent conversation. The original chat and Git branch stay unchanged."}</p>
-        <div className="text-sm leading-relaxed whitespace-pre-wrap break-words select-text">{place.conversation.text}</div>
+        <div className="space-y-5 break-words select-text">
+          {place.conversation.rows.map(row => row.kind === "human" ? (
+            <div key={row.key} className="ml-auto w-fit max-w-[85%] rounded-2xl bg-secondary px-4 py-2 text-sm whitespace-pre-wrap">{row.text}</div>
+          ) : row.blocks?.length ? (
+            <AssistantBlocks key={row.key} blocks={row.blocks} />
+          ) : (
+            <div key={row.key} className="text-sm leading-relaxed whitespace-pre-wrap">{row.text}</div>
+          ))}
+        </div>
       </div>:showDraftHero ? <DraftHero /> : <MessagesTimeline />}
       <Composer key={placeKey(place)} />
     </main>

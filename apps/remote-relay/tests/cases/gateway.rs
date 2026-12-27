@@ -36,17 +36,35 @@ async fn one_untrusted_host_cannot_replace_the_browser_app_or_serve_scripts_on_t
     let bound = relay.login("a", "1").await;
     let root = bound["url"].as_str().unwrap();
     let mut host = relay.host(&bound).await;
-    for (path, mime) in [
+    let root_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let app = root_dir.join("crates/remote-client/app");
+    let html = std::fs::read_to_string(app.join("index.html")).unwrap();
+    assert!(html.contains(r#"rel="manifest" href="./manifest.webmanifest""#));
+    assert!(html.contains(r#"rel="apple-touch-icon" href="./icon-256.png""#));
+    let mut resources = vec![
         ("", "text/html"),
-        ("app.js", "text/javascript"),
-        ("style.css", "text/css"),
-        ("activity-worker.js", "text/javascript"),
         ("manifest.webmanifest", "application/manifest+json"),
         ("icon-256.png", "image/png"),
         ("icon-512.png", "image/png"),
         ("cursor.svg", "image/svg+xml"),
         ("antigravity.svg", "image/svg+xml"),
-    ] {
+    ];
+    // Check the exact executable assets referenced by the production entry point.
+    for (suffix, mime) in [(".js", "text/javascript"), (".css", "text/css")] {
+        let mut found = false;
+        for path in html
+            .split('"')
+            .filter_map(|v| v.strip_prefix("./"))
+            .filter(|v| v.starts_with("assets/"))
+        {
+            if path.ends_with(suffix) {
+                resources.push((path, mime));
+                found = true;
+            }
+        }
+        assert!(found, "missing bundled {suffix} entry");
+    }
+    for (path, mime) in resources {
         let response = relay
             .http
             .get(format!("{root}/{path}"))
@@ -65,21 +83,19 @@ async fn one_untrusted_host_cannot_replace_the_browser_app_or_serve_scripts_on_t
             .unwrap();
         assert!(csp.contains("frame-ancestors 'none'") && csp.contains("script-src 'self'"));
         assert!(csp.contains("manifest-src 'self'") && csp.contains("worker-src 'self'"));
-        let root_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let expected = match path {
-            "" => root_dir.join("crates/remote-client/web/index.html"),
+            "" => app.join("index.html"),
             "icon-256.png" => root_dir.join("apps/desktop/src-tauri/icons/linux-256x256.png"),
             "icon-512.png" => root_dir.join("apps/desktop/src-tauri/icons/linux-512x512.png"),
-            "cursor.svg" | "antigravity.svg" => root_dir
-                .join("apps/desktop/src/shared/assets/icons")
-                .join(path),
-            _ => root_dir.join("crates/remote-client/web").join(path),
+            _ => app.join(path),
         };
         let bytes = response.bytes().await.unwrap();
         assert_eq!(bytes.as_ref(), std::fs::read(expected).unwrap());
         if path == "manifest.webmanifest" {
             let manifest: Value = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(manifest["display"], "standalone");
+            assert_eq!(manifest["icons"][0]["src"], "icon-256.png");
+            assert_eq!(manifest["icons"][1]["src"], "icon-512.png");
             // A shared origin can host many computers. The canonical launch URL
             // must keep the computer path and drop the one-time QR fragment.
             let entry = reqwest::Url::parse(&format!("{root}/manifest.webmanifest")).unwrap();
@@ -95,6 +111,9 @@ async fn one_untrusted_host_cannot_replace_the_browser_app_or_serve_scripts_on_t
         "api/providers",
         "api/file?token=private&path=foo",
         "not-real.js",
+        "app.js",
+        "style.css",
+        "activity-worker.js",
         "api%2Fpair",
         "api/file?path=foo&token=private",
     ] {

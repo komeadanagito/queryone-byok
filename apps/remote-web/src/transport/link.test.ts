@@ -160,7 +160,7 @@ describe("relay URL resolution", () => {
       "https://relay.example.com/mobile/m/0123456789abcdef0123456789abcdef/ws",
     );
     expect(browserId(fakeLoc, target)).toBe(
-      "relay.example.com/m/0123456789abcdef0123456789abcdef",
+      "https://relay.example.com/m/0123456789abcdef0123456789abcdef",
     );
   });
 
@@ -241,4 +241,25 @@ describe("mobile relay URL, QR link, and deep link parsing", () => {
     });
     expect(parseDeepLink("https://other.example/")).toBeNull();
   });
+});
+
+it("keeps local HTTP pairing credentials separate from HTTPS for the same machine", () => {
+  const loc = { host: "app.queryone.local", pathname: "/" };
+  const target = { mode: "mobile" as const, machineId: "one", relayUrl: "https://127.0.0.1" };
+  expect(browserId(loc, target)).not.toBe(browserId(loc, {...target, relayUrl: "http://127.0.0.1"}));
+});
+
+it("uses the desktop LAN listener directly for pairing, files and chat", () => {
+  for (const host of ["192.168.1.5", "100.64.0.1", "100.127.255.254"]) {
+    const base = `http://${host}:51000`;
+    const parsed = parsePairingQrLink(base + "/#ABC123DEF456");
+    expect(parsed?.code).toBe("ABC123DEF456");
+    const target = { mode: "mobile", ...parsed! } as const;
+    for (const path of ["api/pair", "api/file", "ws"]) {
+      expect(resolveUrl(path, { href: "capacitor://localhost/" }, target)).toBe(base + "/" + path);
+    }
+  }
+  for (const url of ["http://192.168.1.2:5000/", "https://example.org/#ABC123DEF456",
+    "http://100.128.0.1:5000/#ABC123DEF456", "http://user@192.168.1.2:5000/#ABC123DEF456",
+    "http://192.168.1.2:5000/#%ZZ"]) expect(parsePairingQrLink(url)).toBeNull();
 });

@@ -1,28 +1,14 @@
 //! Lists configured built-in and plugin models exposed on the external API.
 use std::collections::HashSet;
 
-use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::{
-    model::{ModelConfig, ModelType},
+    model::ModelConfig,
     plugin::{PluginModelDescriptor, PluginRegistry},
     store::Store,
     Result,
 };
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct PublicGatewayModel {
-    pub public_id: String,
-    pub internal_id: String,
-    pub display_name: String,
-    pub group_name: String,
-    pub is_plugin: bool,
-    pub plugin_id: Option<String>,
-    pub supports_images: bool,
-    pub context_window_tokens: Option<u64>,
-    pub max_output_tokens: Option<u64>,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ListedModel {
@@ -31,67 +17,6 @@ pub(super) struct ListedModel {
     pub display_name: String,
     pub plugin_id: Option<String>,
     pub upstream_model_id: String,
-}
-
-pub(crate) async fn public_models(
-    store: &Store,
-    plugins: &PluginRegistry,
-) -> Result<Vec<PublicGatewayModel>> {
-    let configured = store.configured_models().await?;
-    let plugin_models = plugins.configured_models().await;
-    Ok(collect_public(configured, plugin_models))
-}
-
-pub(crate) fn collect_public(
-    mut configured: Vec<ModelConfig>,
-    plugin_models: Vec<PluginModelDescriptor>,
-) -> Vec<PublicGatewayModel> {
-    let mut models = Vec::new();
-    let mut ids = HashSet::new();
-    configured.sort_by(|left, right| {
-        left.sort_order
-            .cmp(&right.sort_order)
-            .then_with(|| left.display_name.cmp(&right.display_name))
-            .then_with(|| left.model_hash.cmp(&right.model_hash))
-    });
-    for model in configured {
-        let group = model_group_label(&model);
-        let public_id = format!("{group}/{}", model.model_id);
-        if ids.insert(public_id.clone()) {
-            let max_output_tokens = match model.model_type {
-                ModelType::Anthropic => model.anthropic_max_tokens,
-                ModelType::OpenAi => model.max_completion_tokens,
-            };
-            models.push(PublicGatewayModel {
-                public_id,
-                internal_id: model.model_hash,
-                display_name: model.display_name,
-                group_name: group,
-                is_plugin: false,
-                plugin_id: None,
-                supports_images: model.supports_images,
-                context_window_tokens: model.context_window_tokens,
-                max_output_tokens,
-            });
-        }
-    }
-    for model in plugin_models {
-        let public_id = plugin_public_id(&model, &ids);
-        if ids.insert(public_id.clone()) {
-            models.push(PublicGatewayModel {
-                public_id,
-                internal_id: model.id,
-                display_name: model.display_name,
-                group_name: model.plugin_name,
-                is_plugin: true,
-                plugin_id: Some(model.plugin_id),
-                supports_images: model.images,
-                context_window_tokens: None,
-                max_output_tokens: model.max_output_tokens,
-            });
-        }
-    }
-    models
 }
 
 fn plugin_public_id(model: &PluginModelDescriptor, used_ids: &HashSet<String>) -> String {

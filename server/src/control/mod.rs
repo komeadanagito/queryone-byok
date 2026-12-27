@@ -13,7 +13,6 @@ mod plugins;
 mod remote;
 mod service;
 mod settings;
-pub(crate) mod zed;
 
 use axum::{
     body::{to_bytes, Body},
@@ -277,6 +276,7 @@ pub fn api_router(service: ControlService) -> Router {
             "/__byok-api__/api/remote",
             get(remote::status).put(remote::set_enabled),
         )
+        .route("/__byok-api__/api/remote/grok-build/events",get(remote::grok_events))
         .route(
             "/__byok-api__/api/remote/web-tunnel",
             axum::routing::delete(remote::web_tunnel_logout),
@@ -317,14 +317,6 @@ pub fn api_router(service: ControlService) -> Router {
         .route(
             "/__byok-api__/api/harness/cursor/enabled",
             put(harness::set_enabled),
-        )
-        .route(
-            "/__byok-api__/api/harness/zed/status",
-            get(zed::status),
-        )
-        .route(
-            "/__byok-api__/api/harness/zed",
-            put(zed::update),
         )
         .route(
             "/__byok-api__/api/harness/cursor/workspace-extension/status",

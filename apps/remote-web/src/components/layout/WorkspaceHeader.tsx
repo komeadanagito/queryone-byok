@@ -1,14 +1,13 @@
 //! T3 Code 52px Liquid Glass WorkspacePageHeader with WorkspaceBreadcrumb and action controls.
+import { WorkspaceSwitch } from "./WorkspaceSwitch";
 import { useEffect, useState } from "react";
 import { CommentIndex, locateComment, useComments } from "../chat/ConversationComments";
 import {
   MessagesSquare,
-  MessageSquareQuoteIcon,
   ArrowRightLeftIcon,
   FolderGit2Icon,
   GitBranchIcon,
   GitCompareArrowsIcon,
-  GitForkIcon,
   HistoryIcon,
   PanelLeftIcon,
   PlusIcon,
@@ -32,7 +31,7 @@ import { cn, workspaceTitle } from "~/lib/utils";
 import { isDesktopEmbed } from "~/transport/link";
 import { useRemoteStore } from "~/transport/store";
 
-function WorktreeQuickPopover({
+export function WorktreeQuickPopover({
   branchLabel,
   disabled,
 }: {
@@ -232,7 +231,7 @@ function WorktreeQuickPopover({
   );
 }
 
-export function WorkspaceHeader() {
+export function WorkspaceHeader({ onOpenIde }: { onOpenIde?: () => void }) {
   const overview = useRemoteStore((s) => s.overview);
   const place = useRemoteStore((s) => s.place);
   const chat = useRemoteStore((s) => s.chat);
@@ -240,7 +239,6 @@ export function WorkspaceHeader() {
   const gitStatus = useRemoteStore((s) => s.gitStatus);
   const sidebarOpen = useRemoteStore((s) => s.sidebarOpen);
   const diffPanelOpen = useRemoteStore((s) => s.diffPanelOpen);
-  const sideChatOpen = useRemoteStore((s) => s.sideChatOpen);
   const online = useRemoteStore((s) => s.online);
   const locale = useRemoteStore((s) => s.locale);
 
@@ -249,12 +247,9 @@ export function WorkspaceHeader() {
   const setDiffPanelOpen = useRemoteStore((s) => s.setDiffPanelOpen);
   const setDiffTab = useRemoteStore((s) => s.setDiffTab);
   const setHandoffOpen = useRemoteStore((s) => s.setHandoffOpen);
-  const setSideChatOpen = useRemoteStore((s) => s.setSideChatOpen);
-  const forkSession = useRemoteStore((s) => s.forkSession);
   const setCommandPaletteOpen = useRemoteStore((s) => s.setCommandPaletteOpen);
   const setThreadFindOpen = useRemoteStore((s) => s.setThreadFindOpen);
 
-  const [forking, setForking] = useState(false);
 
   const { notes } = useComments();
   const [review,setReview]=useState(false);
@@ -303,24 +298,9 @@ export function WorkspaceHeader() {
     gitStatus?.branch ||
     sessionSummary?.branch ||
     (place?.kind === "draft" && place.worktree ? place.branch || "worktree" : null);
+  const actionsHost = desktopEmbed && window.frameElement?.ownerDocument.querySelector("[data-agent-actions]");
+  const switchHost = desktopEmbed ? window.frameElement?.ownerDocument.querySelector("[data-agent-switch]") : null;
   const isLocalWorkspace = Boolean(place?.workspace && !place.workspace.startsWith("ssh://"));
-  const canFork = place?.kind === "session" && online;
-
-  const handleOpenSideChat = () => {
-    const picked = typeof window !== "undefined" ? window.getSelection?.()?.toString().trim() : "";
-    setSideChatOpen(true, picked || undefined);
-  };
-
-  const handleFork = async () => {
-    if (!canFork || forking) return;
-    setForking(true);
-    try {
-      await forkSession();
-    } finally {
-      setForking(false);
-    }
-  };
-
   return (
     <>
     <header
@@ -334,18 +314,18 @@ export function WorkspaceHeader() {
         <Button
           variant="ghost"
           size="icon-sm-pill"
-          className="q-capsule md:hidden"
+          className="q-capsule pointer-coarse:size-11 md:hidden"
           aria-label={copy.toggleSidebar}
           onClick={() => setMobileSidebarOpen(true)}
         >
           <PanelLeftIcon className="size-4" />
         </Button>
 
-        {!sidebarOpen ? (
+        {!sidebarOpen && !actionsHost ? (
           <Button
             variant="ghost"
             size="icon-sm-pill"
-            className="q-capsule hidden md:inline-flex"
+            className="q-capsule pointer-coarse:size-11 hidden md:inline-flex"
             aria-label={copy.toggleSidebar}
             onClick={() => setSidebarOpen(true)}
           >
@@ -379,12 +359,20 @@ export function WorkspaceHeader() {
         </nav>
       </div>
 
-      {/* Right: Workbench quick triggers (Worktree, Fork, Side Q&A) + Liquid Glass Capsule Group */}
+      {isLocalWorkspace && (
+        <div className="hidden md:block">
+          <WorkspaceSwitch label={copy.zh ? "打开 IDE" : "Open IDE"} onClick={onOpenIde} host={switchHost} />
+        </div>
+      )}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         {place ? (
-          <div className="q-capsule-group flex items-center gap-0.5 p-0.5">
+          <div className={cn("q-capsule-group flex items-center gap-0.5 p-0.5", isLocalWorkspace && "md:contents")}>
             {isLocalWorkspace ? (
-              <WorktreeQuickPopover branchLabel={branchLabel} disabled={!online} />
+              <>
+                <div className="md:invisible md:absolute md:right-4">
+                  <WorktreeQuickPopover branchLabel={branchLabel} disabled={!online} />
+                </div>
+              </>
             ) : branchLabel ? (
               <Badge variant="outline" className="hidden max-w-[140px] border-0 px-2 font-mono sm:inline-flex">
                 <GitBranchIcon className="size-3 shrink-0 opacity-75" />
@@ -392,34 +380,6 @@ export function WorkspaceHeader() {
               </Badge>
             ) : null}
 
-            {place.kind === "session" ? (
-              <Button
-                variant="ghost-muted"
-                size="sm-pill"
-                disabled={!canFork || forking}
-                title={copy.workbench.forkTitle}
-                aria-label={copy.workbench.forkTitle}
-                onClick={() => void handleFork()}
-                className="h-6.5 px-2"
-              >
-                {forking ? <Spinner className="size-3" /> : <GitForkIcon className="size-3.5" />}
-                <span className="hidden lg:inline">{copy.workbench.fork}</span>
-              </Button>
-            ) : null}
-
-            {place.kind === "session" ? (
-              <Button
-                variant={sideChatOpen ? "default" : "ghost-muted"}
-                size="sm-pill"
-                title={copy.sideChat.title}
-                aria-label={copy.sideChat.title}
-                onClick={handleOpenSideChat}
-                className="h-6.5 px-2"
-              >
-                <MessageSquareQuoteIcon className="size-3.5" />
-                <span className="hidden lg:inline">{copy.sideChat.title}</span>
-              </Button>
-            ) : null}
           </div>
         ) : null}
 
@@ -510,7 +470,7 @@ export function WorkspaceHeader() {
           title={copy.searchShort}
           aria-label={copy.searchShort}
           onClick={() => setCommandPaletteOpen(true)}
-          className="q-capsule sm:hidden"
+          className="q-capsule pointer-coarse:size-11 sm:hidden"
         >
           <SearchIcon className="size-4" />
         </Button>

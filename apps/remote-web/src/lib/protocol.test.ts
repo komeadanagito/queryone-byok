@@ -120,3 +120,21 @@ describe("protocol helpers", () => {
     expect(projectAgents(overview, "/repo/b")).toEqual(["claude_code", "antigravity"]);
   });
 });
+
+it("keeps the visible rows stable during status-only frames and honors truncation",()=>{
+ const rows:TranscriptRow[]=[{key:"a",kind:"human"}];
+ expect(spliceRows(rows,1,[])).toBe(rows);
+ expect(spliceRows(rows,undefined,undefined)).toBe(rows);
+ expect(spliceRows(rows,0,[])).toEqual([]);
+});
+
+it("merges a stream burst without dropping earlier edits or crossing sessions",async()=>{
+ const {enqueueTail}=await import("./protocol");
+ const batch:import("./protocol").ChatPayload[]=[];
+ const row=(key:string):TranscriptRow=>({kind:"human",key});
+ enqueueTail(batch,{type:"chat",session:"a",from:2,rows:[row("1"),row("2")]});
+ enqueueTail(batch,{type:"chat",session:"a",from:3,rows:[row("3")]});
+ enqueueTail(batch,{type:"chat",session:"b",from:0,rows:[]});
+ expect(batch).toHaveLength(2);
+ expect(batch[0].rows).toEqual([row("1"),row("3")]);
+});

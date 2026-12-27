@@ -25,7 +25,7 @@ use crate::{
     store::{
         ClearStorageResult, CommitSettings, DesktopSettings, ExternalApiSettings, PortSettings,
         ProxySettings, ProxySettingsInput, StatisticsStorage, StatisticsStorageScope, Store,
-        TabSettings, ZedHarnessSettings,
+        TabSettings,
     },
     Error, Result,
 };
@@ -186,7 +186,6 @@ impl ControlService {
         session_id: &str,
     ) -> Result<crate::plugin::OAuthPollResponse> {
         let result = self.plugins.oauth_poll(session_id).await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         Ok(result)
     }
 
@@ -200,7 +199,6 @@ impl ControlService {
             .plugins
             .import_resources(plugin_id, resource_type, files)
             .await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         Ok(result)
     }
 
@@ -346,13 +344,11 @@ impl ControlService {
         self.plugins
             .delete_resource(plugin_id, resource_type, resource_id)
             .await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         Ok(())
     }
 
     pub async fn plugin_sync_models(&self, plugin_id: &str, provider_id: &str) -> Result<usize> {
         let count = self.plugins.sync_models(plugin_id, provider_id).await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         Ok(count)
     }
 
@@ -366,13 +362,11 @@ impl ControlService {
         self.plugins
             .set_model_enabled(plugin_id, provider_id, model_id, enabled)
             .await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         Ok(())
     }
 
     pub async fn remove_plugin_configuration(&self, plugin_id: &str) -> Result<()> {
         self.plugins.remove(plugin_id).await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         Ok(())
     }
 
@@ -399,14 +393,16 @@ impl ControlService {
         model_hashes: Option<&str>,
         bucket_ms: Option<i64>,
     ) -> Result<Overview> {
-        self.store
+        let mut result = self
+            .store
             .overview(start_ms, end_ms, model_hashes, bucket_ms)
-            .await
+            .await?;
+        self.remote.attribute_projects(&mut result.breakdown);
+        Ok(result)
     }
 
     pub async fn create_models(&self, models: &[ModelConfigInput]) -> Result<Vec<ModelConfig>> {
         let created = self.store.create_models(models).await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         self.unhide_cursor_models_if_taken_over(
             &created
                 .iter()
@@ -440,13 +436,11 @@ impl ControlService {
 
     pub async fn reorder_models(&self, model_hashes: &[String]) -> Result<Vec<ModelConfig>> {
         self.store.reorder_models(model_hashes).await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         self.models().await
     }
 
     pub async fn delete_model(&self, model_hash: &str) -> Result<()> {
         self.store.delete_model(model_hash).await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         Ok(())
     }
 
@@ -456,7 +450,6 @@ impl ControlService {
         input: &ModelConfigInput,
     ) -> Result<ModelConfig> {
         let updated = self.store.update_model(model_hash, input).await?;
-        super::zed::refresh_if_enabled(&self.store, &self.plugins).await;
         self.unhide_cursor_models_if_taken_over(std::slice::from_ref(&updated.model_hash))
             .await;
         Ok(updated)
@@ -471,21 +464,6 @@ impl ControlService {
         {
             tracing::warn!(%error, "failed to clear auto-disabled manual BYOK models in Cursor state");
         }
-    }
-
-    pub async fn zed_harness_settings(&self) -> Result<ZedHarnessSettings> {
-        self.store.zed_harness_settings().await
-    }
-
-    pub async fn set_zed_harness_settings(
-        &self,
-        settings: &ZedHarnessSettings,
-    ) -> Result<ZedHarnessSettings> {
-        self.store.set_zed_harness_settings(settings).await
-    }
-
-    pub async fn public_gateway_models(&self) -> Result<Vec<crate::api::byok::PublicGatewayModel>> {
-        crate::api::byok::public_models(&self.store, &self.plugins).await
     }
 
     pub async fn test_model(

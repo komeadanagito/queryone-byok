@@ -1,4 +1,5 @@
 //! Hosts the Rust remote client below the native window controls, with one-click phone QR pairing.
+import { desktopPlatform } from "../../shared/native/platform";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -40,9 +41,24 @@ export function AgentPage() {
         message(String(error));
       }
     };
+    const search = (event: Event) => {
+      if (event.target !== host) return;
+      const requester = host.contentDocument;
+      if (!requester) return;
+      const { request, resolve, reject } = (event as CustomEvent).detail;
+      invoke<number>("search_workspace", { request }).then(index => {
+        if (host.isConnected && host.contentDocument === requester) resolve(index);
+      }, reject);
+    };
+    if ("__TAURI_INTERNALS__" in window && desktopPlatform() === "macos") {
+      host.setAttribute("data-native-search", "");
+      host.addEventListener("search-workspace", search);
+    }
     host.addEventListener("choose-project", receive);
     const disconnect = "__TAURI_INTERNALS__" in window ? connectWorkspaceTools(host, message) : null;
     return () => {
+      host.removeAttribute("data-native-search");
+      host.removeEventListener("search-workspace", search);
       host.removeEventListener("choose-project", receive);
       disconnect?.();
     };
@@ -85,6 +101,8 @@ export function AgentPage() {
   const needsSetup = Boolean(qrStatus && !qrReady && !canPair(qrStatus));
 
   return <>
+    <div data-agent-actions="" className={styles.workspaceActions} />
+    <div data-agent-switch="" className={styles.workspaceSwitch} />
     <div className={styles.controls}>
       <Link to="/remote" replace className={styles.back} title={t("手机遥控")}>
         <Icon icon={chevronLeftIcon} size="1.3em" />{t("返回")}

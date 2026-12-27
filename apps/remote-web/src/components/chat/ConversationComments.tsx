@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useRemoteStore } from "~/transport/store";
+import { useRemoteStore, useWorkspaceApi } from "~/transport/store";
 
 import { useSyncedComments } from "~/transport/comments";
 import {
@@ -71,11 +71,12 @@ export function useComments() {
 type Discussion = ReturnType<typeof useComments>;
 
 function ReplyLink({ note, zh }: { note: Note; zh: boolean }) {
+  const api = useWorkspaceApi();
   const linked = useRemoteStore((s) => hasCommentReply(note, s.rows));
   return (
     <>
       {linked && (
-        <button className={button} onClick={() => showCommentReply(note)}>
+        <button className={button} onClick={() => showCommentReply(note, api)}>
           {zh ? "查看回答" : "View answer"}
         </button>
       )}
@@ -83,7 +84,7 @@ function ReplyLink({ note, zh }: { note: Note; zh: boolean }) {
         <button
           className={button}
           onClick={() => {
-            const state = useRemoteStore.getState();
+            const state = api.getState();
             state.selectSession(note.forkSession!, state.place ?? undefined);
           }}
         >
@@ -134,6 +135,7 @@ export function CommentedMessage({
   discussion: Discussion;
   zh: boolean;
 }) {
+  const api = useWorkspaceApi();
   const [deleting, setDeleting] = useState<string>();
   const [editor, setEditor] = useState<{
     quote: string;
@@ -211,7 +213,7 @@ export function CommentedMessage({
         const message = text.trim();
         if (!message) return;
         if (!editor.reply) {
-          insertQuote(editor.quote,message);
+          insertQuote(editor.quote,message,api);
           close();
           return;
         }
@@ -409,14 +411,14 @@ export function CommentedMessage({
                     </button>
                     <button
                       className={button}
-                      onClick={() => submitComments([n], false)}
+                      onClick={() => submitComments([n], false, api)}
                     >
                       <MessageSquareQuote size={13} />
                       {zh ? "插入对话" : "Insert into chat"}
                     </button>
                     <button
                       className={button}
-                      onClick={() => submitComments([n], true)}
+                      onClick={() => submitComments([n], true, api)}
                     >
                       <GitFork size={13} />
                       {zh ? "独立分支" : "Fork discussion"}

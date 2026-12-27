@@ -199,27 +199,6 @@ export interface PublicGatewayModel {
   max_output_tokens: number | null;
 }
 
-export interface ZedHarnessStatus {
-  enabled: boolean;
-  settings_applied: boolean;
-  default_model: string;
-  effort: string;
-  gateway_url: string | null;
-  api_key: string;
-  zed_installed: boolean;
-  zed_binary_path: string | null;
-  zed_settings_path: string;
-  delta_installed: boolean;
-  delta_binary_path: string | null;
-  models: PublicGatewayModel[];
-}
-
-export interface UpdateZedHarnessInput {
-  enabled: boolean;
-  default_model?: string;
-  effort?: string;
-}
-
 export interface StatisticsStorage {
   data_dir: string | null;
   call_count: number;
@@ -325,7 +304,7 @@ export interface RemoteHostRequestResponse {
   request: RemoteHostRequest | null;
 }
 
-export type RemoteAgentId = "claude_code" | "codex" | "antigravity";
+export type RemoteAgentId = AgentId;
 
 export interface RemoteAgentAvailability {
   id: RemoteAgentId;
@@ -366,7 +345,7 @@ export interface RemoteActivity {
   failed: number;
 }
 
-export type AgentId = "claude_code" | "codex" | "antigravity";
+export type AgentId = "claude_code" | "codex" | "antigravity" | "opencode";
 export type AgentMode = "direct" | "gateway";
 
 export interface ClaudeModelSlot {
@@ -443,7 +422,7 @@ export interface AgentStatus {
   live_base_url: string | null;
 }
 
-export type CliToolId = "cursor" | "zed" | "delta" | "claude_code" | "codex" | "antigravity";
+export type CliToolId = "cursor" | "zed" | "delta" | "claude_code" | "codex" | "antigravity" | "opencode";
 
 export interface CliToolStatus {
   id: CliToolId;
@@ -738,7 +717,19 @@ export interface OverviewBucket {
   costs: CurrencyCost[];
 }
 
+export interface UsageGroup {
+  bucket:number;
+  model:string;
+  project:string;
+  agent:string;
+  tokens:number;
+  calls:number;
+  cost:number;
+  currency:string|null;
+}
+
 export interface Overview {
+  breakdown: UsageGroup[];
   metrics: OverviewMetrics;
   granularity: OverviewGranularity;
   series: OverviewBucket[];
@@ -962,13 +953,11 @@ export const api = {
     await writeText(text);
   },
   setCursorEnabled: (enabled: boolean) => request<CursorHarnessStatus>("/harness/cursor/enabled", { method: "PUT", body: JSON.stringify({ enabled }) }),
-  zedHarness: () => request<ZedHarnessStatus>("/harness/zed/status"),
-  updateZedHarness: (input: UpdateZedHarnessInput) => request<ZedHarnessStatus>("/harness/zed", { method: "PUT", body: JSON.stringify(input) }),
   workspaceExtensionStatus: () => request<WorkspaceExtensionStatus>("/harness/cursor/workspace-extension/status"),
   installWorkspaceExtension: () => request<WorkspaceExtensionStatus>("/harness/cursor/workspace-extension/install", { method: "POST" }),
   saveWorkspaceExtensionVsix: () => request<{ saved_to: string }>("/harness/cursor/workspace-extension/vsix", { method: "POST" }),
   agentTool: (id: AgentId) => request<AgentToolSnapshot>(`/agents/${encodeURIComponent(id)}`),
-  agentQuotas: (id: AgentId, providerId?: string) =>
+  agentQuotas: (id: AgentId | "grok-build", providerId?: string) =>
     request<ProviderQuota[]>(
       `/agents/${encodeURIComponent(id)}/quotas${providerId ? `?provider_id=${encodeURIComponent(providerId)}` : ""}`,
     ),
@@ -1001,6 +990,7 @@ export const api = {
   },
   callDiagnosticUrl: (id: string) => `${API_ROOT}/llm-calls/${encodeURIComponent(id)}/diagnostic`,
   remote: () => request<RemoteStatus>("/remote"),
+  grokEvents: () => new EventSource(API_ROOT + "/remote/grok-build/events"),
   setRemote: (enabled: boolean) => request<RemoteStatus>("/remote", { method: "PUT", body: JSON.stringify({ enabled }) }),
   loginRemoteWebTunnel: (input: { server_url: string; email: string; password: string }) =>
     request<WebTunnelLoginResponse>("/remote/web-tunnel/login", { method: "POST", body: JSON.stringify(input) }),

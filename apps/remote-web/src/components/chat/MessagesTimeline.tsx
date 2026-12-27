@@ -1,5 +1,9 @@
 //! T3 Code centered MessagesTimeline with tail-first windowing, memoized rows, and rAF auto-follow.
-import { atTimelineEnd } from "./timelineScroll";
+import { useWorkspaceApi } from "~/transport/store";
+import { visibleTimer } from "~/lib/visibleTimer";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { timelineCache } from "~/lib/timelineCache";
+import { atTimelineEnd, keepFollowing } from "./timelineScroll";
 import {contextDivider} from "~/lib/conversation";
 import {CommentedMessage,highlightSource,locateComment,useComments} from "./ConversationComments";
 import { UserText } from "./ElementTag";
@@ -22,7 +26,6 @@ import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/primitives";
 import { getCopy } from "~/lib/i18n";
 import {
-  groupTimelineRows,
   matchCheckpointsToGroups,
   type CheckpointItem,
   type GroupedTimelineItem,
@@ -30,17 +33,33 @@ import {
 } from "~/lib/protocol";
 import { cn } from "~/lib/utils";
 import { isDesktopEmbed } from "~/transport/link";
-import { imagePreviewBlob } from "~/transport/images";
+
 import { placeKey, useRemoteStore } from "~/transport/store";
 
-const INITIAL_VISIBLE_GROUPS = 40;
-const LOAD_MORE_STEP = 40;
 
 function ImagePreview({ id, label }: { id: string; label: string }) {
-  const send = useRemoteStore((s) => s.sendCommand);
+  const read = useRemoteStore((s) => s.preview);
   const [preview, setPreview] = useState<Blob | null>(null);
   const [src, setSrc] = useState("");
-  const [loading, setLoading] = useState(() => typeof window !== "undefined" && isDesktopEmbed());
+  const [loading, setLoading] = useState(() =>
+    typeof window !== "undefined" && isDesktopEmbed() && typeof IntersectionObserver === "undefined"
+  );
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const node = button.current;
+    if (!node || !isDesktopEmbed()) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setLoading(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      setLoading(true);
+    }, {rootMargin: "160px"});
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [id, read]);
 
   useEffect(() => {
     if (!preview) {
@@ -55,22 +74,23 @@ function ImagePreview({ id, label }: { id: string; label: string }) {
   useEffect(() => {
     if (!loading) return;
     let active = true;
-    void send({ type: "image_preview", id }).then((reply) => {
-      if (active && reply.type === "image_preview") setPreview(imagePreviewBlob(reply.bodyBase64));
-    }).finally(() => { if (active) setLoading(false); });
+    void read(id).then(blob => {
+      if (active) setPreview(blob);
+    }, () => { if (active) setPreview(null); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [loading, send, id]);
+  }, [loading, read, id]);
 
   return (
     <button
       type="button"
+      ref={button}
       aria-busy={loading}
       disabled={loading}
       className="min-h-10 cursor-pointer text-xs underline underline-offset-2"
       onClick={() => src ? setPreview(null) : setLoading(true)}
     >
       {src ? (
-        <img src={src} alt={label} className="max-h-[65vh] max-w-full rounded-xl object-contain" />
+        <img loading="lazy" decoding="async" src={src} alt={label} className="max-h-[65vh] max-w-full rounded-xl object-contain" />
       ) : loading ? <Spinner /> : label}
     </button>
   );
@@ -296,11 +316,7 @@ function WorkingTimerRow({ running }: { running: boolean }) {
       setElapsed(0);
       return;
     }
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => {
-      setElapsed(Math.max(1, Math.floor((Date.now() - startedAt) / 1000)));
-    }, 1000);
-    return () => window.clearInterval(timer);
+    return visibleTimer(document, setElapsed);
   }, [running]);
 
   if (!running) return null;
@@ -315,9 +331,11 @@ function WorkingTimerRow({ running }: { running: boolean }) {
 }
 
 export function MessagesTimeline() {
+  const workspaceApi = useWorkspaceApi();
   const place = useRemoteStore((s) => s.place);
   const rows = useRemoteStore((s) => s.rows);
-  const chat = useRemoteStore((s) => s.chat);
+  const running = useRemoteStore((s) => Boolean(s.chat?.running));
+  const checkpointThrough = useRemoteStore((s) => s.chat?.checkpointThrough);
   const loadingThread = useRemoteStore((s) => s.loadingThread);
   const checkpoints = useRemoteStore((s) => s.checkpoints);
   const locale = useRemoteStore((s) => s.locale);
@@ -330,21 +348,47 @@ export function MessagesTimeline() {
   const copy = getCopy(locale);
   const threadKey = placeKey(place);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const previousTop = useRef(0);
+  const previousHeight = useRef(0);
   const followRef = useRef(true);
   const followRafRef = useRef<number | null>(null);
-  const preserveScrollRef = useRef<{ height: number; top: number } | null>(null);
   const [showJump, setShowJump] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_GROUPS);
-
-  // Reset window size and follow-bottom state whenever switching threads.
-  useEffect(() => {
-    setVisibleCount(INITIAL_VISIBLE_GROUPS);
+  const groupRows = useMemo(timelineCache, [threadKey]);
+  const groups = useMemo(() => groupRows(rows), [groupRows, rows]);
+  const virtual = groups.length > 48;
+  const viewport = useVirtualizer({
+    count: virtual ? groups.length : 0,
+    getScrollElement: () => scrollerRef.current,
+    getItemKey: useCallback((index: number) => groups[index].key, [groups]),
+    estimateSize: () => 120,
+    overscan: 6,
+    useAnimationFrameWithResizeObserver: true,
+    gap: 4,
+  });
+  viewport.shouldAdjustScrollPositionOnItemSizeChange = (item, _, instance) =>
+    !followRef.current && item.end < (instance.scrollOffset ?? 0);
+  const items = viewport.getVirtualItems();
+  const start = items[0]?.index ?? 0;
+  const last = items.at(-1);
+  const visibleGroups = virtual ? groups.slice(start, last ? last.index + 1 : 0) : groups;
+  useLayoutEffect(() => {
+    previousTop.current = 0;
     followRef.current = true;
     setShowJump(false);
-    preserveScrollRef.current = null;
+    const el = scrollerRef.current;
+    if (!el?.firstElementChild) return;
+    const observer = new ResizeObserver(() => {
+      if (!followRef.current || followRafRef.current !== null) return;
+      followRafRef.current = requestAnimationFrame(() => {
+        followRafRef.current = null;
+        if (followRef.current && !atTimelineEnd(el)) el.scrollTop = el.scrollHeight;
+      });
+    });
+    observer.observe(el);
+    observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
   }, [threadKey]);
 
-  const groups = useMemo(() => groupTimelineRows(rows), [rows]);
   const discussion = useComments();
   const byGroup = useMemo(() => {
     const index = new Map<string, typeof discussion.notes>();
@@ -361,11 +405,11 @@ export function MessagesTimeline() {
       const {id,group} = (event as CustomEvent).detail;
       const index = groups.findIndex(g => g.key === group);
       if (index < 0) {
-        useRemoteStore.getState().toast(copy.zh ? "未找到原消息" : "Original message unavailable", "error");
+        workspaceApi.getState().toast(copy.zh ? "未找到原消息" : "Original message unavailable", "error");
         return;
       }
       followRef.current = false;
-      setVisibleCount(count => Math.max(count, groups.length - index));
+      if (virtual) viewport.scrollToIndex(index, { align: "center" });
       requestAnimationFrame(() => {
         const card = scrollerRef.current?.querySelector<HTMLElement>(`[data-comment="${CSS.escape(id)}"]`);
         const source=card?.parentElement?.querySelector<HTMLElement>("[data-group-key]");
@@ -379,7 +423,7 @@ export function MessagesTimeline() {
       const index = groups.findIndex(g => g.key === group);
       if (index < 0) return;
       followRef.current = false;
-      setVisibleCount(count => Math.max(count, groups.length - index));
+      if (virtual) viewport.scrollToIndex(index, { align: "center" });
       requestAnimationFrame(() => {
         const row = scrollerRef.current?.querySelector<HTMLElement>(`[data-group-key="${CSS.escape(group)}"]`);
         row?.scrollIntoView({block:"center"});
@@ -395,72 +439,49 @@ export function MessagesTimeline() {
   }, [groups, copy.zh]);
   const cpMap = useMemo(
     () => matchCheckpointsToGroups(
-      groups, checkpoints.filter((cp) => cp.seq <= (chat?.checkpointThrough ?? Infinity)),
+      groups, checkpoints.filter((cp) => cp.seq <= (checkpointThrough ?? Infinity)),
     ),
-    [groups, checkpoints, chat?.checkpointThrough],
+    [groups, checkpoints, checkpointThrough],
   );
 
+  const requestFind = useRemoteStore(s => s.requestFind);
+  const result = useRemoteStore(s => s.findResult);
+  const session = place?.kind === "session" ? place.session : null;
+  const query = threadFindQuery.trim();
+  const online = useRemoteStore(s => s.online);
+  useEffect(() => {
+    if (!session || !query || !online) return;
+    const timer = window.setTimeout(() => requestFind(session, query), 110);
+    return () => window.clearTimeout(timer);
+  }, [session, query, online, requestFind]);
+  const lastSearch = useRef(0);
+  useEffect(() => {
+    if (!query || !session || !online || !result || result.session !== session || result.query !== query) return;
+    const timer = window.setTimeout(() => {
+      lastSearch.current = Date.now();
+      requestFind(session, query);
+    }, Math.max(300, 1000 - (Date.now() - lastSearch.current)));
+    return () => window.clearTimeout(timer);
+  }, [rows, session, query, online, requestFind]);
   const matchedKeys = useMemo(() => {
-    const q = threadFindQuery.trim().toLowerCase();
-    if (!q) return [];
-    const out: string[] = [];
-    for (const g of groups) {
-      const hay = g.rows
-        .map((r) => [
-          r.text ?? "",
-          r.tool?.title ?? "",
-          r.tool?.detail ?? "",
-          r.tool?.command ?? "",
-          r.tool?.output ?? "",
-          ...(r.blocks?.flatMap((b) => [b.text ?? "", ...(b.runs?.map((run) => run.text) ?? [])]) ?? []),
-        ].join(" "))
-        .join(" ")
-        .toLowerCase();
-      if (hay.includes(q)) out.push(g.key);
-    }
-    return out;
-  }, [groups, threadFindQuery]);
+    if (!query || !result || result.query !== query || result.session !== session) return [];
+    const hits = new Set(result.keys);
+    return groups.filter(g => g.rows.some(r => hits.has(r.key))).map(g => g.key);
+  }, [groups, query, result, session]);
 
   const matchedSet = useMemo(() => new Set(matchedKeys), [matchedKeys]);
   const activeMatchKey =
     matchedKeys.length > 0 ? matchedKeys[Math.min(threadFindIndex, matchedKeys.length - 1)] : null;
 
-  // If find query matches an earlier hidden group, expand window to reveal it.
-  const effectiveVisible = threadFindQuery.trim() ? groups.length : visibleCount;
-  const hiddenCount = Math.max(0, groups.length - effectiveVisible);
-  const visibleGroups = useMemo(
-    () => (hiddenCount > 0 ? groups.slice(hiddenCount) : groups),
-    [groups, hiddenCount],
-  );
-
-  const loadEarlier = useCallback(() => {
-    if (hiddenCount <= 0) return;
-    const el = scrollerRef.current;
-    if (el) {
-      preserveScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
-    }
-    setVisibleCount((prev) => prev + LOAD_MORE_STEP);
-  }, [hiddenCount]);
-
-  // Preserve visual scroll position when prepending earlier history.
   useLayoutEffect(() => {
-    const snap = preserveScrollRef.current;
-    const el = scrollerRef.current;
-    if (!snap || !el) return;
-    preserveScrollRef.current = null;
-    const delta = el.scrollHeight - snap.height;
-    if (delta > 0) {
-      el.scrollTop = snap.top + delta;
-    }
-  }, [visibleGroups.length]);
-
-  useEffect(() => {
-    if (!activeMatchKey || !scrollerRef.current) return;
-    const node = scrollerRef.current.querySelector<HTMLElement>(
+    if (!activeMatchKey) return;
+    followRef.current = false;
+    const index = groups.findIndex(group => group.key === activeMatchKey);
+    if (virtual && index >= 0) viewport.scrollToIndex(index, { align: "center" });
+    else scrollerRef.current?.querySelector<HTMLElement>(
       `[data-group-key="${CSS.escape(activeMatchKey)}"]`,
-    );
-    node?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [activeMatchKey, threadFindIndex]);
+    )?.scrollIntoView({ block: "center" });
+  }, [activeMatchKey, threadFindIndex, virtual, viewport]);
 
   // Coalesce follow-bottom scrolling to one animation frame per tick.
   useEffect(() => {
@@ -473,7 +494,7 @@ export function MessagesTimeline() {
         el.scrollTop = el.scrollHeight;
       }
     });
-  }, [visibleGroups, chat?.running]);
+  }, [groups, running, viewport.getTotalSize()]);
 
   useEffect(() => {
     return () => {
@@ -508,12 +529,13 @@ export function MessagesTimeline() {
   const handleScroll = () => {
     const el = scrollerRef.current;
     if (!el) return;
-    const nearBottom = atTimelineEnd(el);
+    const layoutChanged = previousHeight.current !== el.scrollHeight;
+    previousHeight.current = el.scrollHeight;
+    const nearBottom = keepFollowing(followRef.current, layoutChanged ? 0 : previousTop.current, el);
+    previousTop.current = el.scrollTop;
     followRef.current = nearBottom;
     setShowJump(!nearBottom && rows.length > 0);
-    if (hiddenCount > 0 && el.scrollTop < 120 && !preserveScrollRef.current) {
-      loadEarlier();
-    }
+
   };
 
   const jumpToBottom = () => {
@@ -521,7 +543,7 @@ export function MessagesTimeline() {
     if (!el) return;
     followRef.current = true;
     setShowJump(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    el.scrollTop = el.scrollHeight;
   };
 
   return (
@@ -530,6 +552,7 @@ export function MessagesTimeline() {
       <div
         ref={scrollerRef}
         onScroll={handleScroll}
+        onTouchMove={() => { followRef.current = false; }}
         onWheel={(event) => {
           // WebKit may deliver the next animation frame before the scroll event.
           if (event.deltaY < 0) followRef.current = false;
@@ -545,26 +568,19 @@ export function MessagesTimeline() {
             }
           }}
         >
-          {hiddenCount > 0 ? (
-            <div className="flex justify-center pb-3">
-              <Button variant="glass" size="sm-pill" onClick={loadEarlier}>
-                <span>{copy.timeline.loadEarlier(hiddenCount)}</span>
-              </Button>
-            </div>
-          ) : null}
-
           {loadingThread && groups.length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
               <Spinner className="size-3.5" />
               <span>{copy.timeline.loadingThread}</span>
             </div>
-          ) : groups.length === 0 && !chat?.running ? (
+          ) : groups.length === 0 && !running ? (
             <div className="py-16 text-center text-sm text-muted-foreground">
               {copy.timeline.emptyConversation}
             </div>
           ) : null}
 
-          {visibleGroups.map((group) => {
+          {virtual && start > 0 && <div style={{height: items[0].start - 4}} />}
+          {visibleGroups.map((group, offset) => {
             const row = (
             <TimelineGroupRow
               key={group.key}
@@ -577,14 +593,17 @@ export function MessagesTimeline() {
               onPreviewFile={handlePreviewFile}
             />
             );
-            return place?.kind === "session" && (group.kind === "human" || group.kind === "assistant") && group.rows[0]?.status !== "sending" ? (
+            const content = place?.kind === "session" && (group.kind === "human" || group.kind === "assistant") && group.rows[0]?.status !== "sending" ? (
               <CommentedMessage message key={threadKey+":"+group.key} group={group.key} discussion={{save: discussion.save, notes: byGroup.get(group.key) ?? []}} zh={copy.zh}>
                 {row}
               </CommentedMessage>
             ) : row;
+            return virtual ? <div key={group.key} ref={viewport.measureElement} data-index={start + offset}>{content}</div> : content;
           })}
+          {virtual && last && last.index < groups.length - 1 &&
+            <div style={{height: Math.max(0, viewport.getTotalSize() - last.end - 4)}} />}
 
-          <WorkingTimerRow running={Boolean(chat?.running)} />
+          <WorkingTimerRow running={running} />
         </div>
       </div>
 

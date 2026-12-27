@@ -9,7 +9,7 @@ import { TooltipTrigger } from "../../../shared/ui/TooltipTrigger";
 import { refreshIcon } from "../../../shared/ui/icons";
 import styles from "./OverviewTimeRangeFilter.module.scss";
 
-export type OverviewRangePreset = "ten-minutes" | "hour" | "today" | "week" | "month" | "custom";
+export type OverviewRangePreset = "ten-minutes" | "hour" | "today" | "week" | "thirty" | "month" | "custom";
 export type QuickPreset = "four-hours" | "twenty-four-hours";
 
 export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart, customEnd, modelOptions, selectedModels, busy, onSelect, onQuickSelect, onCustomOpenChange, onCustomStartChange, onCustomEndChange, onSelectedModelsChange, onCustomApply, onRefresh }: {
@@ -33,9 +33,9 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   const presets: Array<{ value: Exclude<OverviewRangePreset, "custom">; label: string }> = [
     { value: "ten-minutes", label: t("近10分钟") },
     { value: "hour", label: t("近1小时") },
-    { value: "today", label: t("近1自然日") },
-    { value: "week", label: t("近一周") },
-    { value: "month", label: t("近一个月") },
+    { value: "today", label: t("今天") },
+    { value: "week", label: t("7 天") },
+    { value: "thirty", label: t("30 天") },
   ];
   const quickPresets: Array<{ value: QuickPreset; label: string }> = [
     { value: "four-hours", label: t("近4小时") },
@@ -145,6 +145,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
       }}
     >
       <div className={styles.quickPresets} aria-label={t("快捷时间范围")}>
+        <button type="button" aria-pressed={value==="month"} onClick={()=>onSelect("month")}>{t("近一个月")}</button>
         {quickPresets.map((preset) => <button
           key={preset.value}
           type="button"

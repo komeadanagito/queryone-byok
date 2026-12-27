@@ -1,5 +1,6 @@
 //! The local Antigravity CLI (`agy acp`) as a provider channel and its model catalog.
 mod binary;
+pub(crate) use binary::locate as locate_cli;
 mod connection;
 mod mcp_server;
 mod pool;

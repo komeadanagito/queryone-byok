@@ -1,5 +1,7 @@
 //! T3 Code collapsible left sidebar with project shelf headers, thread rows, and QueryOne footer.
+import { createPortal } from "react-dom";
 import {
+  PanelLeft,
   ArrowLeftIcon,
   ChevronRightIcon,
   FolderGit2Icon,
@@ -7,7 +9,6 @@ import {
   FolderPlusIcon,
   GitBranchIcon,
   MoonIcon,
-  PanelLeftCloseIcon,
   PinIcon,
   PlusIcon,
   SearchIcon,
@@ -48,7 +49,7 @@ function hiddenDotColor(chats: ChatSummary[]): string | null {
   return null;
 }
 
-function SidebarThreadRow({
+export function SidebarThreadRow({
   chat,
   workspace,
   active,
@@ -83,7 +84,7 @@ function SidebarThreadRow({
       <button
         type="button"
         onClick={onSelect}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left outline-none"
+        className="flex min-w-0 flex-1 pointer-coarse:min-h-11 cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left outline-none"
       >
         <div className="relative flex size-4 shrink-0 items-center justify-center">
           <AgentIcon agent={chat.agent ?? "cursor"} className="size-4" />
@@ -133,7 +134,7 @@ function SidebarThreadRow({
           onTogglePin();
         }}
         className={cn(
-          "absolute right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/thread:opacity-100 focus-visible:opacity-100",
+          "absolute right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/thread:opacity-100 focus-visible:opacity-100 pointer-coarse:static pointer-coarse:size-11 pointer-coarse:shrink-0 pointer-coarse:opacity-100",
           pinned && "opacity-75 text-foreground",
         )}
       >
@@ -143,7 +144,12 @@ function SidebarThreadRow({
   );
 }
 
-function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
+export function draftWorkspace(current: string | undefined, first: string | undefined) {
+  return current || first;
+}
+
+function SidebarContent({ onCollapse, desktop = false }: { onCollapse?: () => void; desktop?: boolean }) {
+  const sidebarOpen = useRemoteStore((s) => s.sidebarOpen);
   const overview = useRemoteStore((s) => s.overview);
   const online = useRemoteStore((s) => s.online);
   const slow = useRemoteStore((s) => s.slow);
@@ -252,10 +258,43 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
   };
 
   const ThemeIcon = theme === "light" ? SunIcon : theme === "dark" ? MoonIcon : SunMoonIcon;
-  const defaultWorkspaceId = workspaces[0]?.id;
+  const defaultWorkspaceId = draftWorkspace(place?.workspace, workspaces[0]?.id);
+  const host = desktop && desktopEmbed
+    ? window.frameElement?.ownerDocument.querySelector("[data-agent-actions]")
+    : null;
+
+  const actions = (
+    <div className="flex items-center gap-1">
+      {onCollapse ? (
+        <Button
+          variant="ghost-muted"
+          size="icon-sm"
+          className="pointer-coarse:size-11"
+          title={copy.toggleSidebar}
+          aria-label={copy.toggleSidebar}
+          aria-expanded={sidebarOpen}
+          onClick={onCollapse}
+        >
+          <PanelLeft size={15} />
+        </Button>
+      ) : null}
+      {defaultWorkspaceId ? (
+        <Button
+          variant="ghost-muted"
+          size="icon-sm"
+          className="pointer-coarse:size-11"
+          title={copy.newThread}
+          aria-label={copy.newThread}
+          onClick={() => startDraft(defaultWorkspaceId)}
+        >
+          <SquarePenIcon className="size-4" />
+        </Button>
+      ) : null}
+    </div>
+  );
 
   return (
-    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground select-none">
+    <div className="flex h-full flex-col bg-sidebar pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] text-sidebar-foreground select-none">
       {/* T3 Code 52px Sidebar Chrome Header */}
       <div
         className={cn(
@@ -266,30 +305,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
         <div className="flex min-w-0 items-center gap-2">
           {!desktopEmbed ? <QueryOneWordmark suffix="remote" /> : null}
         </div>
-        <div className="flex items-center gap-1">
-          {defaultWorkspaceId ? (
-            <Button
-              variant="ghost-muted"
-              size="icon-sm"
-              title={copy.newThread}
-              aria-label={copy.newThread}
-              onClick={() => startDraft(defaultWorkspaceId)}
-            >
-              <SquarePenIcon className="size-4" />
-            </Button>
-          ) : null}
-          {onCollapse ? (
-            <Button
-              variant="ghost-muted"
-              size="icon-sm"
-              title={copy.toggleSidebar}
-              aria-label={copy.toggleSidebar}
-              onClick={onCollapse}
-            >
-              <PanelLeftCloseIcon className="size-4" />
-            </Button>
-          ) : null}
-        </div>
+        {host ? createPortal(actions, host) : actions}
       </div>
 
       {/* T3 Code Search Trigger + View Controls (QueryOne Capsules) */}
@@ -297,11 +313,11 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}
-          className="q-capsule flex h-8 w-full cursor-pointer items-center gap-2 px-3 text-xs text-sidebar-muted-foreground hover:text-foreground"
+          className="q-capsule flex h-8 pointer-coarse:min-h-11 w-full cursor-pointer items-center gap-2 px-3 text-xs text-sidebar-muted-foreground hover:text-foreground"
         >
           <SearchIcon className="size-3.5 shrink-0 opacity-75" />
           <span className="flex-1 truncate text-left">{copy.searchShort}…</span>
-          <Kbd className="h-4.5 rounded-full border-border/80 bg-background/80 px-1.5 text-[10px]">
+          <Kbd className="pointer-coarse:hidden h-4.5 rounded-full border-border/80 bg-background/80 px-1.5 text-[10px]">
             {isMac ? "⌘K" : "Ctrl K"}
           </Kbd>
         </button>
@@ -318,7 +334,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
                 type="button"
                 onClick={() => setGroupBy(mode)}
                 className={cn(
-                  "cursor-pointer rounded-full px-1 py-1 text-[11px] font-medium transition-colors",
+                  "cursor-pointer rounded-full px-1 py-1 text-[11px] pointer-coarse:min-h-11 pointer-coarse:text-xs font-medium transition-colors",
                   groupBy === mode
                     ? "text-foreground"
                     : "text-sidebar-muted-foreground hover:text-foreground",
@@ -334,7 +350,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
             title={copy.addProject}
             aria-label={copy.addProject}
             onClick={triggerAddProject}
-            className="q-capsule size-7 text-sidebar-muted-foreground hover:text-foreground"
+            className="q-capsule size-7 pointer-coarse:size-11 text-sidebar-muted-foreground hover:text-foreground"
           >
             <FolderPlusIcon className="size-3.5" />
           </Button>
@@ -383,7 +399,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
                       type="button"
                       aria-expanded={!collapsed}
                       onClick={() => toggleFolder(ws.id)}
-                      className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-[10px] px-2 text-left transition-colors hover:bg-sidebar-row-hover outline-none"
+                      className="flex h-8 w-full pointer-coarse:h-11 pointer-coarse:min-w-0 pointer-coarse:flex-1 cursor-pointer items-center gap-2 rounded-[10px] px-2 text-left transition-colors hover:bg-sidebar-row-hover outline-none"
                     >
                       <ChevronRightIcon
                         className={cn(
@@ -401,7 +417,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
                       </span>
                       {dot ? <span className={cn("size-1.5 shrink-0 rounded-full", dot)} /> : null}
                       {collapsed && ws.chats.length > 0 ? (
-                        <Badge size="sm" variant="secondary" className="mr-5">
+                        <Badge size="sm" variant="secondary" className="mr-5 pointer-coarse:mr-0">
                           {ws.chats.length}
                         </Badge>
                       ) : null}
@@ -415,9 +431,9 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
                         e.stopPropagation();
                         startDraft(ws.id);
                       }}
-                      className="absolute right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/project-folder:opacity-100 focus-visible:opacity-100"
+                      className="absolute right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/project-folder:opacity-100 focus-visible:opacity-100 pointer-coarse:static pointer-coarse:size-11 pointer-coarse:shrink-0 pointer-coarse:opacity-100"
                     >
-                      <PlusIcon className="size-3.5" />
+                      <PlusIcon className="size-3.5 pointer-coarse:size-4" />
                     </button>
                   </div>
 
@@ -433,7 +449,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
                         <button
                           type="button"
                           onClick={() => startDraft(ws.id)}
-                          className="flex w-full cursor-pointer items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs text-sidebar-muted-foreground/75 transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
+                          className="flex w-full pointer-coarse:min-h-11 cursor-pointer items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs text-sidebar-muted-foreground/75 transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
                         >
                           <PlusIcon className="size-3" />
                           <span>{copy.noThreadsInProject}</span>
@@ -515,7 +531,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
           <button
             type="button"
             onClick={() => leaveWorkspace(disconnect)}
-            className="mb-1.5 flex w-full cursor-pointer items-center gap-1.5 rounded-[10px] px-2 py-1 text-left text-xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
+            className="mb-1.5 flex w-full pointer-coarse:min-h-11 cursor-pointer items-center gap-1.5 rounded-[10px] px-2 py-1 text-left text-xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
           >
             <ArrowLeftIcon className="size-3.5" />
             <span>{copy.allMachines}</span>
@@ -558,7 +574,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
               title={copy.settingsDialog.appearance}
               aria-label={copy.settingsDialog.appearance}
               onClick={cycleTheme}
-              className="size-6.5"
+              className="size-6.5 pointer-coarse:size-11"
             >
               <ThemeIcon className="size-3.5" />
             </Button>
@@ -568,7 +584,7 @@ function SidebarContent({ onCollapse }: { onCollapse?: () => void }) {
               title={copy.settings}
               aria-label={copy.settings}
               onClick={() => setSettingsOpen(true)}
-              className="size-6.5"
+              className="size-6.5 pointer-coarse:size-11"
             >
               <SettingsIcon className="size-3.5" />
             </Button>
@@ -597,7 +613,7 @@ export function AppSidebar() {
         )}
       >
         <div className="h-full w-[264px]">
-          <SidebarContent onCollapse={() => setSidebarOpen(false)} />
+          <SidebarContent desktop onCollapse={() => setSidebarOpen(!sidebarOpen)} />
         </div>
       </aside>
 

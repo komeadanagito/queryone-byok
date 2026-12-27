@@ -247,7 +247,41 @@ impl Store {
             })
             .collect();
 
+        // Only bounded dashboard requests need per-session attribution.
+        let mut breakdown = Vec::new();
+        if start_ms.is_some() && end_ms.is_some() {
+            let sql=format!("SELECT (c.created_at_ms / {bucket_ms}) * {bucket_ms} AS bucket,
+              c.model_id, c.conversation_id, p.currency,
+              CASE WHEN c.call_id LIKE 'external-api:%' THEN substr(c.call_id,14,instr(substr(c.call_id,14),':')-1)
+                   WHEN c.call_id LIKE 'codex:%' THEN 'codex'
+                   WHEN c.call_id LIKE 'antigravity:%' THEN 'antigravity'
+                   WHEN c.call_id LIKE 'claude:%' THEN 'claude_code'
+                   WHEN c.call_id LIKE 'opencode:%' THEN 'opencode'
+                   ELSE 'cursor' END AS agent,
+              SUM(c.status!='running') AS calls,
+              SUM(({FRESH_INPUT_SQL})+COALESCE(c.cache_read_tokens,0)+COALESCE(c.cache_write_tokens,0)+COALESCE(c.output_tokens,0)) AS tokens,
+              COALESCE(SUM({}),0.0) AS cost
+              FROM llm_calls c LEFT JOIN model_prices p ON p.provider_url=c.provider_url AND p.model_id=c.model_id
+              WHERE {FILTER_SQL} GROUP BY bucket,c.model_id,c.conversation_id,p.currency,agent ORDER BY bucket",cost_sql());
+            for row in bind_filter(sqlx::query(&sql), series_from_ms, end_ms, model_hashes)
+                .fetch_all(&self.pool)
+                .await?
+            {
+                breakdown.push(crate::model::OverviewGroup {
+                    bucket: row.try_get("bucket")?,
+                    model: row.try_get("model_id")?,
+                    agent: row.try_get("agent")?,
+                    conversation: row.try_get("conversation_id")?,
+                    project: String::new(),
+                    currency: row.try_get("currency")?,
+                    calls: row.try_get("calls")?,
+                    tokens: row.try_get("tokens")?,
+                    cost: row.try_get("cost")?,
+                });
+            }
+        }
         Ok(Overview {
+            breakdown,
             metrics,
             granularity,
             series,
@@ -532,6 +566,12 @@ mod tests {
             .await
             .unwrap();
 
+        assert_eq!(overview.breakdown.iter().map(|b| b.calls).sum::<i64>(), 4);
+        assert_eq!(
+            overview.breakdown.iter().map(|b| b.tokens).sum::<i64>(),
+            overview.metrics.token_usage
+        );
+        assert!((overview.breakdown.iter().map(|b| b.cost).sum::<f64>() - 2.01).abs() < 1e-9);
         let [first, second] = overview.series.as_slice() else {
             panic!("expected two buckets, got {:?}", overview.series);
         };

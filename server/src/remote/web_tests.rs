@@ -1391,6 +1391,7 @@ async fn revert_rewinds_the_selected_turn_across_reconnects_and_all_viewers() {
         .command(json!({"type":"handoff", "target_agent":"codex", "execute":false}))
         .await;
     let context = handoff["prompt"].as_str().unwrap();
+    assert!(context.contains("[Handoff from Claude Code]"));
     assert!(context.contains("kept"));
     assert!(!context.contains("removed"));
 }
@@ -1734,7 +1735,26 @@ async fn agent_drafts_offer_active_models_and_reject_stale_selections() {
 }
 
 #[tokio::test]
-async fn grok_draft_cannot_select_a_removed_model_or_send_it_after_removal() {
+async fn cursor_handoff_names_the_source_agent() {
+    let computer = Computer::start().await;
+    let _agents = Agents::open(&computer.relay, Vec::new());
+    let mut phone = computer.phone().await;
+    phone.hear(|it| it["reachable"] == true).await;
+    phone
+        .say(json!({"draft":{"workspace":workspace_path(),"agent":"cursor"}}))
+        .await;
+    phone.hear_type("chat").await;
+    let prepared = phone
+        .command(json!({"type":"handoff","target_agent":"codex","execute":false}))
+        .await;
+    assert!(prepared["prompt"]
+        .as_str()
+        .unwrap()
+        .contains("[Handoff from Cursor]"));
+}
+
+#[tokio::test]
+async fn cursor_draft_cannot_select_a_removed_model_or_send_it_after_removal() {
     let computer = Computer::start().await;
     let _agents = Agents::open(&computer.relay, Vec::new());
     let mut phone = computer.phone().await;
@@ -2843,7 +2863,7 @@ fn an_unknown_draft_agent_never_silently_routes_a_message_to_cursor() {
     let open = |agent: &str| {
         serde_json::from_value::<Request>(json!({"draft":{"workspace":"/project","agent":agent}}))
     };
-    for driver in ["cursor", "claude_code", "codex", "antigravity"] {
+    for driver in ["cursor", "claude_code", "codex", "opencode", "antigravity"] {
         assert!(
             open(driver).is_ok(),
             "supported agent {driver} must open its own draft"
@@ -3430,4 +3450,63 @@ async fn terminal_replay_returns_buffered_shell_output_with_secrets_redacted_acr
     assert!(output.contains("OPENAI_API_KEY=[REDACTED]"));
     assert!(output.contains("ready"));
     assert!(!output.contains("sk-proj-1234567890abcdef"));
+}
+
+#[tokio::test]
+async fn opencode_model_discovery_requires_a_registered_draft_workspace() {
+    let computer = Computer::start().await;
+    let mut phone = computer.phone().await;
+    let project = tempfile::tempdir().unwrap();
+    phone
+        .say(json!({"draft":{"workspace":project.path(),"agent":"opencode"}}))
+        .await;
+    for request in [
+        json!({"type":"menu","kind":"model"}),
+        json!({"type":"pick","kind":"model","id":"local/test"}),
+    ] {
+        assert_eq!(phone.command(request).await["code"], "invalid_project");
+    }
+}
+
+#[tokio::test]
+async fn opencode_phone_uses_only_the_bound_provider_and_rejects_an_old_pick() {
+    use crate::local_app::agents::AgentId;
+    let computer = Computer::start().await;
+    let mut phone = computer.phone().await;
+    let workspace = tempfile::tempdir().unwrap();
+    assert_eq!(
+        phone
+            .command(json!({"type":"add_project","path":workspace.path()}))
+            .await["type"],
+        "done"
+    );
+    let agent = AgentId::Opencode;
+    let mut config = computer.store.agent_config(agent).await.unwrap();
+    config.providers[0].is_official = false;
+    config.providers[0].name = "Private provider".into();
+    config.providers[0].model_id = "org/code".into();
+    config.providers[0].api_key = "private-key".into();
+    computer
+        .store
+        .set_agent_config(agent, &config)
+        .await
+        .unwrap();
+    phone
+        .say(json!({"draft":{"workspace":workspace.path(),"agent":"opencode"}}))
+        .await;
+    let draft = phone.hear_type("chat").await;
+    assert_eq!(draft["modelId"], "queryone/org/code");
+    let menu = phone.command(json!({"type":"menu","kind":"model"})).await;
+    assert_eq!(menu["items"].as_array().unwrap().len(), 1);
+    assert_eq!(menu["items"][0]["provider"], "Private provider");
+    assert!(!menu.to_string().contains("private-key"));
+    let pick = json!({"type":"pick","kind":"model","id":"queryone/org/code"});
+    assert_eq!(phone.command(pick.clone()).await["type"], "done");
+    config.providers[0].model_id = "new".into();
+    computer
+        .store
+        .set_agent_config(agent, &config)
+        .await
+        .unwrap();
+    assert_eq!(phone.command(pick).await["code"], "no_model");
 }

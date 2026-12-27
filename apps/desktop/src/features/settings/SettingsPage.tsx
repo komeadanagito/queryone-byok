@@ -17,7 +17,6 @@ import { ProxySettingsCard } from "./ProxySettingsCard";
 import { StorageSettingsCard } from "./StorageSettingsCard";
 import { TabSettingsCard } from "./TabSettingsCard";
 import { AgentWindowSettingsCard } from "./AgentWindowSettingsCard";
-import { ModelPricesCard } from "../calls/ModelPricesCard";
 import { Button } from "../../shared/ui/Button";
 import { FormField, TextInput } from "../../shared/ui/FormControls";
 import { Select } from "../../shared/ui/Select";
@@ -30,7 +29,7 @@ import { themeOptions } from "../../shared/theme/theme";
 import styles from "./SettingsPage.module.scss";
 
 export function SettingsPage() {
-  const { calls, detailed, ports, theme } = useAppStore();
+  const { detailed, ports, theme } = useAppStore();
   const { preference, locale } = useI18n();
   const message = useMessage();
   const [proxyPort, setProxyPort] = useState(String(ports.proxy_port));
@@ -239,7 +238,7 @@ export function SettingsPage() {
           <div className={styles.portFields}>
             {editingPorts ? <><FormField
               label={t("代理端口")}
-              hint={t("Grok Build 使用的本地代理端口；填写 0 时启动时随机选择。")}
+              hint={t("Cursor 使用的本地代理端口；填写 0 时启动时随机选择。")}
             >
               <TextInput
                 type="number"
@@ -331,7 +330,6 @@ export function SettingsPage() {
         </div>
       </TitledCard>
 
-      <ModelPricesCard calls={calls} />
       <StorageSettingsCard />
     </div>
   );

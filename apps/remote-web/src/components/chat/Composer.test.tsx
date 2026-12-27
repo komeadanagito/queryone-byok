@@ -67,3 +67,30 @@ it("shows the most recent command before expanding the tool calls", () => {
  const html=renderToStaticMarkup(<WorkLogGroup rows={[{key:"a",kind:"tool",tool:{title:"Run", command:"git status"}}] as any} onPreviewFile={()=>{}}/>);
  expect(html).toContain("git status");
 });
+
+it("shows the agent default without requiring a model choice", () => {
+  const state = useRemoteStore.getInitialState();
+  const before = {...state};
+  try {
+    state.locale="en";
+    state.place={kind:"draft",workspace:"/repo",agent:"codex"};
+    expect(renderToStaticMarkup(<Composer />)).toContain("Agent default");
+  } finally { Object.assign(state,before); }
+});
+
+import { ChatView } from "./ChatView";
+it("renders a branch with structured messages and keeps prompt labels out of the view", () => {
+  const state=useRemoteStore.getInitialState();
+  const before={...state};
+  try {
+    state.rows=[];
+    state.place={kind:"draft",workspace:"/repo",agent:"codex",conversation:{
+      source:"source",title:"Demo",text:"User: hello\n\nAssistant: **reply**",
+      rows:[{kind:"human",key:"a",text:"hello"},{kind:"assistant",key:"b",blocks:[{kind:"code",text:"reply"}]}]
+    }};
+    const html=renderToStaticMarkup(<ChatView/>);
+    expect(html).not.toContain("Assistant:");
+    expect(html).toContain("hello");
+    expect(html).toMatch(/<code[^>]*>reply/);
+  } finally {Object.assign(state,before);}
+});

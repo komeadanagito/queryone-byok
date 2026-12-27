@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dashboard",
+  "description": "Resize the menu bar task list as Agents start and stop.",
+  "platforms": ["macOS"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "webviews": ["dashboard"],
+  "permissions": ["core:window:allow-set-size"]
+}

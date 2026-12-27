@@ -140,6 +140,44 @@ pub async fn get_quotas(
     Path(id): Path<String>,
     Query(query): Query<QuotaQuery>,
 ) -> Result<Json<Vec<ProviderQuota>>> {
+    if id == "grok-build" {
+        let models = service.models().await?;
+        let mut seen = std::collections::HashSet::new();
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(6))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|e| Error::Config(e.to_string()))?;
+        let mut result = Vec::new();
+        for plugin in service
+            .plugins()
+            .await
+            .into_iter()
+            .filter(|plugin| plugin.id == "dev.cursorbyok.examples.grok-auth")
+        {
+            let quota = agent_quota::plugin_provider_quota(&plugin.name, Some(&plugin));
+            if !quota.windows.is_empty() || quota.balance.is_some() {
+                result.push(quota);
+            }
+        }
+        let keys = models.iter().filter(|m| {
+            !m.api_key.trim().is_empty()
+                && !m.use_full_url
+                && seen.insert((&m.base_url, &m.api_key))
+        });
+        result.extend(
+            join_all(keys.map(|m| {
+                agent_quota::fetch_relay_quota(
+                    &client,
+                    m.group_name.as_ref().unwrap_or(&m.display_name),
+                    &m.base_url,
+                    &m.api_key,
+                )
+            }))
+            .await,
+        );
+        return Ok(Json(result));
+    }
     let agent_id = AgentId::parse(&id)?;
     let config = service.agent_config(agent_id).await?;
     let mut plugins = agent_plugins(&service, agent_id).await;
@@ -607,6 +645,7 @@ fn build_live_target(
         };
         let wire_protocol = match agent_id {
             AgentId::Codex => "responses".into(),
+            AgentId::Opencode => provider.wire_protocol.clone(),
             _ => "anthropic".into(),
         };
         let auth_field = if provider.is_plugin() {
@@ -651,7 +690,12 @@ async fn ensure_external_api_key(service: &ControlService) -> Result<String> {
 }
 
 pub(crate) async fn refresh_gateway_configs(store: &crate::store::Store, gateway_url: &str) {
-    for agent_id in [AgentId::ClaudeCode, AgentId::Codex, AgentId::Antigravity] {
+    for agent_id in [
+        AgentId::ClaudeCode,
+        AgentId::Codex,
+        AgentId::Opencode,
+        AgentId::Antigravity,
+    ] {
         let Ok(mut config) = store.agent_config(agent_id).await else {
             continue;
         };
@@ -964,6 +1008,43 @@ mod tests {
         assert!(!merged[1].is_configured_for(AgentId::ClaudeCode));
         assert!(merged[2].is_configured_for(AgentId::ClaudeCode));
         assert_eq!(merged[2].notes, "saved note");
+    }
+
+    #[test]
+    fn opencode_gateway_uses_the_sdk_for_the_configured_upstream_protocol() {
+        let home = tempfile::tempdir().unwrap();
+        let id = AgentId::Opencode;
+        let mut config = StoredAgentConfig::default_for(id);
+        config.mode = AgentMode::Gateway;
+        let mut provider = config.providers[0].clone();
+        provider.id = "custom".into();
+        provider.is_official = false;
+        provider.model_id = "nested/model".into();
+        provider.base_url = "http://localhost:8000/v1".into();
+        provider.api_key = "upstream".into();
+        config.active_id = provider.id.clone();
+        config.providers.push(provider);
+        for (protocol, sdk) in [
+            ("responses", "@ai-sdk/openai"),
+            ("chat", "@ai-sdk/openai-compatible"),
+        ] {
+            config.providers.last_mut().unwrap().wire_protocol = protocol.into();
+            project_live_with_key_in(
+                home.path(),
+                id,
+                &config,
+                Some("http://127.0.0.1:43123/byok/v1"),
+                Some("local"),
+            )
+            .unwrap();
+            let path = home.path().join(".config/opencode/opencode.json");
+            let root: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            let saved = &root["provider"]["queryone"];
+            assert_eq!(saved["npm"], sdk);
+            assert_eq!(saved["options"]["apiKey"], "local");
+            assert_eq!(root["model"], "queryone/nested/model");
+        }
     }
 
     #[test]

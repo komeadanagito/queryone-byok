@@ -173,6 +173,29 @@ impl Qr {
 }
 
 impl RemoteControl {
+    pub(crate) fn attribute_projects(&self, rows: &mut [crate::model::OverviewGroup]) {
+        if rows.is_empty() {
+            return;
+        }
+        let projects = self
+            .inner
+            .agents
+            .summaries()
+            .into_iter()
+            .map(|s| (s.id, s.workspace))
+            .collect::<std::collections::HashMap<_, _>>();
+        for row in rows {
+            let prefix = if row.agent == "claude_code" {
+                "claude"
+            } else {
+                &row.agent
+            };
+            if let Some(path) = projects.get(&format!("{prefix}:{}", row.conversation)) {
+                row.project.clone_from(path);
+            }
+        }
+    }
+
     pub fn new(
         store: Store,
         plugins: PluginRegistry,
@@ -211,10 +234,17 @@ impl RemoteControl {
         presence::router(self.inner.relay.clone())
     }
 
+    pub(crate) fn grok_status_stream(
+        &self,
+    ) -> impl futures_util::Stream<Item = bool> + Send + 'static {
+        use futures_util::StreamExt;
+        tokio_stream::wrappers::WatchStream::new(self.inner.relay.connected())
+            .map(|connection| connection.is_some())
+    }
+
     pub async fn status(&self) -> Result<RemoteStatus> {
         let state = self.inner.state.lock().await;
         let web_cfg = self.inner.store.web_tunnel_settings().await?;
-        let cursor = self.inner.relay.connected().borrow().is_some();
         let agents = self.inner.agents.availability().await;
         let tunnel = state
             .active
@@ -236,6 +266,7 @@ impl RemoteControl {
                 ..Default::default()
             },
         };
+        let cursor = self.inner.relay.connected().borrow().is_some();
         Ok(RemoteStatus {
             lan_url: state.active.as_ref().and_then(|a| a.lan_url.clone()),
             enabled: state.active.is_some(),
@@ -479,7 +510,7 @@ impl RemoteControl {
         if active.lan_url.is_none() {
             let listener = tokio::net::TcpListener::bind((ip, 0)).await?;
             let addr = listener.local_addr()?;
-            let app = web::router(active.phones.clone());
+            let app = web::lan_router(active.phones.clone());
             let stop = active.stop.clone();
             tokio::spawn(async move {
                 if let Err(error) = axum::serve(listener, app)
@@ -737,6 +768,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn lan_pairing_only_allows_native_apps_and_requires_a_fresh_code() {
+        let remote = remote().await;
+        remote.enable().await.unwrap();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        for origin in ["https://app.queryone.local", "capacitor://localhost"] {
+            let link = remote
+                .start_lan(std::net::Ipv4Addr::LOCALHOST)
+                .await
+                .unwrap()
+                .web
+                .link;
+            let (url, code) = link.split_once("/#").unwrap();
+            let endpoint = format!("{url}/api/pair");
+            let preflight = client
+                .request(reqwest::Method::OPTIONS, &endpoint)
+                .header("Origin", origin)
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type")
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(
+                preflight
+                    .headers()
+                    .get("access-control-allow-origin")
+                    .and_then(|v| v.to_str().ok()),
+                Some(origin)
+            );
+            for (source, key, ok) in [
+                ("https://example.org", code, false),
+                (origin, "wrong", false),
+                (origin, code, true),
+                (origin, code, false),
+            ] {
+                let reply = client
+                    .post(&endpoint)
+                    .header("Origin", source)
+                    .json(&serde_json::json!({"code":key,"name":"phone"}))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(reply.status().is_success(), ok);
+                if source != origin {
+                    assert_eq!(reply.status(), reqwest::StatusCode::FORBIDDEN);
+                    assert!(!reply.headers().contains_key("access-control-allow-origin"));
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn lan_pairing_without_cloud_stops_with_phones() {
         let remote = remote().await;
         let ip = std::net::Ipv4Addr::LOCALHOST;
@@ -860,6 +942,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn grok_status_stream_tracks_real_connections_without_launching_a_window() {
+        use futures_util::StreamExt;
+        let remote = remote().await;
+        let mut updates = remote.grok_status_stream();
+        assert_eq!(updates.next().await, Some(false));
+        let _client = relay::testing::FakeCursor::connect(&remote.inner.relay);
+        assert_eq!(updates.next().await, Some(true));
+        assert_eq!(remote.grok_status_stream().next().await, Some(true));
+        remote.inner.relay.close();
+        assert_eq!(updates.next().await, Some(false));
+    }
+
+    #[tokio::test]
     async fn cursor_is_answered_and_stays_connected_whether_or_not_phones_are_let_in() {
         let remote = remote().await;
         let ask = || async {
@@ -922,7 +1017,7 @@ mod tests {
         let remote = remote().await;
         let status = remote.status().await.unwrap();
         let ids: Vec<&str> = status.agents.iter().map(|agent| agent.id).collect();
-        assert_eq!(ids, vec!["claude_code", "codex", "antigravity"]);
+        assert_eq!(ids, vec!["claude_code", "codex", "opencode", "antigravity"]);
     }
 
     #[tokio::test]

@@ -386,18 +386,41 @@ fn resolve_manifest_update(
     })
 }
 
-async fn latest_update(app: &AppHandle) -> Result<Option<ResolvedPortableUpdate>, String> {
-    let manifest: PortableManifest = update_http_client()?
-        .get(PORTABLE_UPDATE_ENDPOINT)
-        .send()
-        .await
-        .map_err(|error| format!("failed to check for updates: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("failed to fetch update manifest: {error}"))?
-        .json()
-        .await
-        .map_err(|error| format!("failed to parse update manifest: {error}"))?;
+async fn fetch_manifest(client: &reqwest::Client, url: &str) -> Result<PortableManifest, String> {
+    let mut retries = 0;
+    loop {
+        let result = async {
+            client
+                .get(url)
+                .send()
+                .await?
+                .error_for_status()?
+                .json::<PortableManifest>()
+                .await
+        }
+        .await;
+        match result {
+            Ok(manifest) => return Ok(manifest),
+            Err(error)
+                if (error.is_timeout()
+                    || error.is_connect()
+                    || error.is_body()
+                    || error.status().is_some_and(transient_status))
+                    && retry_transfer(&mut retries).await =>
+            {
+                continue
+            }
+            Err(error) => return Err(format!("failed to check update manifest: {error}")),
+        }
+    }
+}
 
+fn transient_status(status: reqwest::StatusCode) -> bool {
+    status.is_server_error() || matches!(status.as_u16(), 408 | 429)
+}
+
+async fn latest_update(app: &AppHandle) -> Result<Option<ResolvedPortableUpdate>, String> {
+    let manifest = fetch_manifest(&update_http_client()?, PORTABLE_UPDATE_ENDPOINT).await?;
     let current = app.package_info().version.to_string();
     Ok(resolve_manifest_update(&current, manifest))
 }
@@ -446,25 +469,13 @@ fn validate_content_range_start(
     Ok(())
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos", test))]
-async fn write_response_chunks(
-    response: &mut reqwest::Response,
-    file: &mut tokio::fs::File,
-    part: &Path,
-    url: &str,
-) -> Result<(), String> {
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("failed to read update payload from {url}: {error}"))?
-    {
-        file.write_all(&chunk).await.map_err(|error| {
-            format!("failed to write partial update {}: {error}", part.display())
-        })?;
+async fn retry_transfer(retries: &mut u32) -> bool {
+    if *retries >= 3 {
+        return false;
     }
-    file.flush()
-        .await
-        .map_err(|error| format!("failed to flush partial update {}: {error}", part.display()))
+    tokio::time::sleep(std::time::Duration::from_millis(500 << *retries)).await;
+    *retries += 1;
+    true
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
@@ -486,86 +497,84 @@ async fn download_to_file_resumable(
         })?;
     }
 
-    let mut offset = match tokio::fs::metadata(&part).await {
-        Ok(meta) => meta.len(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(error) => {
-            return Err(format!(
-                "failed to inspect partial update {}: {error}",
-                part.display()
-            ));
-        }
-    };
+    let mut retries = 0;
     let mut retried_after_416 = false;
-
-    loop {
+    'transfer: loop {
+        let offset = match tokio::fs::metadata(&part).await {
+            Ok(meta) => meta.len(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+            Err(e) => {
+                return Err(format!(
+                    "failed to inspect partial update {}: {e}",
+                    part.display()
+                ))
+            }
+        };
         let mut request = client.get(url);
         if offset > 0 {
             request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
         }
 
-        let mut response = request
-            .send()
-            .await
-            .map_err(|error| format!("failed to download update from {url}: {error}"))?;
-
-        match response.status() {
-            reqwest::StatusCode::PARTIAL_CONTENT => {
-                if offset == 0 {
-                    return Err(format!(
-                        "server returned 206 Partial Content without a Range request for {url}"
-                    ));
-                }
+        let mut response = match request.send().await {
+            Ok(response) => response,
+            Err(e)
+                if (e.is_connect() || e.is_timeout() || e.is_request())
+                    && retry_transfer(&mut retries).await =>
+            {
+                continue
+            }
+            Err(e) => return Err(format!("failed to download update from {url}: {e}")),
+        };
+        let append = match response.status() {
+            reqwest::StatusCode::PARTIAL_CONTENT if offset > 0 => {
                 validate_content_range_start(response.headers(), offset, url)?;
-                let mut file = tokio::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&part)
-                    .await
-                    .map_err(|error| {
-                        format!(
-                            "failed to open partial update {} for append: {error}",
-                            part.display()
-                        )
-                    })?;
-                write_response_chunks(&mut response, &mut file, &part, url).await?;
-                // Drop the handle explicitly before rename so Windows does not reject
-                // moving an open file.
-                drop(file);
-                break;
+                true
             }
-            reqwest::StatusCode::OK => {
-                let mut file = tokio::fs::OpenOptions::new()
-                    .create(true)
-                    .write(true)
-                    .truncate(true)
-                    .open(&part)
-                    .await
-                    .map_err(|error| {
-                        format!(
-                            "failed to open partial update {} for write: {error}",
-                            part.display()
-                        )
-                    })?;
-                write_response_chunks(&mut response, &mut file, &part, url).await?;
-                drop(file);
-                break;
-            }
+            reqwest::StatusCode::OK => false,
             reqwest::StatusCode::RANGE_NOT_SATISFIABLE if offset > 0 && !retried_after_416 => {
-                // Discard a stale or oversized .part file and retry once from byte 0.
-                remove_file_if_exists(&part).await.map_err(|error| {
+                remove_file_if_exists(&part).await.map_err(|e| {
                     format!(
-                        "failed to remove stale partial update {}: {error}",
+                        "failed to remove stale partial update {}: {e}",
                         part.display()
                     )
                 })?;
-                offset = 0;
                 retried_after_416 = true;
+                continue;
             }
+            status if transient_status(status) && retry_transfer(&mut retries).await => continue,
             status => {
                 return Err(format!(
                     "failed to download update from {url}: unexpected HTTP status {status}"
-                ));
+                ))
+            }
+        };
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(append)
+            .truncate(!append)
+            .open(&part)
+            .await
+            .map_err(|e| format!("failed to open partial update {}: {e}", part.display()))?;
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => file.write_all(&chunk).await.map_err(|e| {
+                    format!("failed to write partial update {}: {e}", part.display())
+                })?,
+                result => {
+                    // The next Range request must start after all buffered writes have landed.
+                    file.flush().await.map_err(|e| {
+                        format!("failed to flush partial update {}: {e}", part.display())
+                    })?;
+                    drop(file);
+                    if let Err(e) = result {
+                        if retry_transfer(&mut retries).await {
+                            continue 'transfer;
+                        }
+                        return Err(format!("failed to read update payload from {url}: {e}"));
+                    }
+                    break 'transfer;
+                }
             }
         }
     }
@@ -830,6 +839,74 @@ mod tests {
             let _ = axum::serve(listener, router).await;
         });
         (format!("http://{addr}"), handle)
+    }
+
+    #[tokio::test]
+    async fn one_click_survives_a_temporary_manifest_outage() {
+        use axum::{http::StatusCode, routing::get, Router};
+        let first = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let router = Router::new().route(
+            "/",
+            get(move || {
+                let busy = first.swap(false, std::sync::atomic::Ordering::SeqCst);
+                async move {
+                    if busy {
+                        (StatusCode::BAD_GATEWAY, "")
+                    } else {
+                        (StatusCode::OK, r#"{"version":"1.0.3"}"#)
+                    }
+                }
+            }),
+        );
+        let (url, task) = spawn_mock_server(router).await;
+        assert_eq!(
+            fetch_manifest(&test_http_client(), &url)
+                .await
+                .unwrap()
+                .version,
+            "1.0.3"
+        );
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn one_install_resumes_a_partial_archive_after_a_temporary_server_failure() {
+        use axum::{
+            http::{HeaderMap, StatusCode},
+            routing::get,
+            Router,
+        };
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = std::sync::Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let router = Router::new().route(
+            "/file",
+            get(move |headers: HeaderMap| {
+                let n = count.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    assert_eq!(headers["range"], "bytes=3-");
+                    if n == 0 {
+                        (StatusCode::SERVICE_UNAVAILABLE, [("retry-after", "0")], "")
+                    } else {
+                        (
+                            StatusCode::PARTIAL_CONTENT,
+                            [("content-range", "bytes 3-5/6")],
+                            "def",
+                        )
+                    }
+                }
+            }),
+        );
+        let (base, task) = spawn_mock_server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file");
+        tokio::fs::write(part_path(&file), b"abc").await.unwrap();
+        download_to_file_resumable(&test_http_client(), &format!("{base}/file"), &file)
+            .await
+            .unwrap();
+        assert_eq!(tokio::fs::read(&file).await.unwrap(), b"abcdef");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        task.abort();
     }
 
     #[tokio::test]

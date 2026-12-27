@@ -56,7 +56,9 @@ impl<'a> Prompt<'a> {
                 AgentKind::ClaudeCode => {
                     json!({"type":"image","source":{"type":"base64","media_type":mime,"data":data}})
                 }
-                AgentKind::Antigravity => json!({"type":"image","mimeType":mime,"data":data}),
+                AgentKind::Antigravity | AgentKind::Opencode => {
+                    json!({"type":"image","mimeType":mime,"data":data})
+                }
             });
         }
         Value::Array(blocks)

@@ -33,7 +33,6 @@ use crate::{
 
 use self::protocol::Protocol;
 pub use direct::NativeForwarder;
-pub(crate) use models::{public_models, PublicGatewayModel};
 
 #[derive(Clone)]
 struct ApiState {
@@ -256,7 +255,9 @@ fn agent_kind(protocol: Protocol, headers: &HeaderMap) -> &'static str {
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if ua.contains("claude-code")
+    if ua.contains("opencode") || headers.contains_key("x-opencode-session-id") {
+        "opencode"
+    } else if ua.contains("claude-code")
         || ua.contains("claude_cli")
         || matches!(protocol, Protocol::Messages)
     {
@@ -361,6 +362,7 @@ async fn active_agent_model_config(
     let agent_id = match agent {
         "claude_code" => AgentId::ClaudeCode,
         "codex" => AgentId::Codex,
+        "opencode" => AgentId::Opencode,
         _ => return Ok(None),
     };
     let config = store.agent_config(agent_id).await?;
@@ -375,7 +377,7 @@ async fn active_agent_model_config(
     }
     let (model_type, openai_endpoint) = match agent_id {
         AgentId::ClaudeCode => (ModelType::Anthropic, OPENAI_CHAT_ENDPOINT.to_owned()),
-        AgentId::Codex => (
+        AgentId::Codex | AgentId::Opencode => (
             ModelType::OpenAi,
             if provider.wire_protocol == "chat" {
                 OPENAI_CHAT_ENDPOINT.to_owned()
@@ -557,6 +559,7 @@ async fn active_plugin_model_for_agent<'a>(
     let agent_id = match agent {
         "claude_code" => AgentId::ClaudeCode,
         "codex" => AgentId::Codex,
+        "opencode" => AgentId::Opencode,
         _ => return Ok(None),
     };
     let config = store.agent_config(agent_id).await?;
@@ -604,6 +607,16 @@ fn resolve_active_plugin_listed_model<'a>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn opencode_session_header_selects_its_own_config_even_without_user_agent() {
+        let mut headers = super::HeaderMap::new();
+        headers.insert("x-opencode-session-id", "ses_1".parse().unwrap());
+        assert_eq!(
+            super::agent_kind(super::Protocol::Responses, &headers),
+            "opencode"
+        );
+    }
+
     #[test]
     fn rejected_credentials_do_not_trigger_desktop_server_retries() {
         assert_eq!(

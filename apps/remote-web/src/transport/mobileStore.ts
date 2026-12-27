@@ -45,6 +45,7 @@ const PUSH_PREFS_KEY = "queryone:mobile:push_prefs";
 const KEEP_ALIVE_KEY = "queryone:mobile:keep_alive";
 
 export interface DirectMachine {
+  lan?: boolean;
   relayUrl: string;
   machineId: string;
   name: string;
@@ -52,6 +53,7 @@ export interface DirectMachine {
 }
 
 export interface ActiveMobileMachine {
+  lan?: boolean;
   relayUrl: string;
   machineId: string;
   name: string;
@@ -189,14 +191,17 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
     workspaceOpener = onOpenWorkspace;
     if (!get().mobileMode) return;
 
-    const savedRelay = (await secureGet(RELAY_URL_KEY)) || DEFAULT_RELAY_URL;
-    const savedToken = await secureGet(ACCOUNT_TOKEN_KEY);
-    const pushInfo = await getNativePushInfo();
-
-    set({
-      relayUrl: normalizeRelayUrl(savedRelay) || DEFAULT_RELAY_URL,
-      accountToken: savedToken,
-      supportsLiveUpdateSettings: Boolean(pushInfo?.supportsLiveUpdateSettings),
+    const [savedRelay, storedToken] = await Promise.all([
+      secureGet(RELAY_URL_KEY),
+      secureGet(ACCOUNT_TOKEN_KEY),
+    ]);
+    const savedOrigin = normalizeRelayUrl(savedRelay ?? "");
+    const relayUrl = savedOrigin ?? DEFAULT_RELAY_URL;
+    const savedToken = savedOrigin ? storedToken : null;
+    if (storedToken && !savedOrigin) await secureRemove(ACCOUNT_TOKEN_KEY);
+    set({ relayUrl, accountToken: savedToken });
+    void getNativePushInfo().then(info => {
+      set({ supportsLiveUpdateSettings: Boolean(info?.supportsLiveUpdateSettings) });
     });
 
     unsubscribeNative?.();
@@ -237,11 +242,8 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
 
     if (savedToken) {
       try {
-        const session = await fetchMobileSession(get().relayUrl, savedToken);
-        const hostRequests = await fetchMobileHostRequests(get().relayUrl, savedToken).catch(
-          () => [],
-        );
-        set({ session, hostRequests, view: "directory", error: null });
+        const session = await fetchMobileSession(relayUrl, savedToken);
+        openDirectory(relayUrl, savedToken, session);
         void get().syncNativePush();
         const initialLink = await getInitialDeepLink();
         if (initialLink) {
@@ -291,15 +293,7 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
         return true;
       }
       await secureSet(ACCOUNT_TOKEN_KEY, res.token);
-      const hostRequests = await fetchMobileHostRequests(relayUrl, res.token).catch(() => []);
-      set({
-        busy: false,
-        accountToken: res.token,
-        session: res.session,
-        challenge: null,
-        hostRequests,
-        view: "directory",
-      });
+      openDirectory(relayUrl, res.token, res.session);
       void requestNotificationPermission().finally(() => void get().syncNativePush());
       return true;
     } catch (err) {
@@ -318,15 +312,7 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
     try {
       const res = await mobileLogin2fa(relayUrl, challenge.temp_token, totpCode);
       await secureSet(ACCOUNT_TOKEN_KEY, res.token);
-      const hostRequests = await fetchMobileHostRequests(relayUrl, res.token).catch(() => []);
-      set({
-        busy: false,
-        accountToken: res.token,
-        session: res.session,
-        challenge: null,
-        hostRequests,
-        view: "directory",
-      });
+      openDirectory(relayUrl, res.token, res.session);
       void requestNotificationPermission().finally(() => void get().syncNativePush());
       return true;
     } catch (err) {
@@ -413,7 +399,8 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
   },
 
   openMachine: (machine, onOpenWorkspace, sessionId) => {
-    const accountBearer = get().accountToken ?? undefined;
+    const { relayUrl, accountToken } = get();
+    const accountBearer = !machine.lan && machine.relayUrl === relayUrl ? accountToken ?? undefined : undefined;
     set({
       activeMachine: machine,
       pendingSessionId: sessionId ?? null,
@@ -424,6 +411,7 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
         mode: "mobile",
         relayUrl: machine.relayUrl,
         machineId: machine.machineId,
+        lan: machine.lan,
         pairingCode: machine.pairingCode,
         accountBearer,
       },
@@ -440,12 +428,13 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
     const existing = get().directMachines.filter(
       (m) => !(m.relayUrl === parsed.relayUrl && m.machineId === parsed.machineId),
     );
-    const label = parsed.machineId.slice(0, 8);
+    const label = parsed.lan ? parsed.machineId : parsed.machineId.slice(0, 8);
     const nextDirect: DirectMachine[] = [
       {
         relayUrl: parsed.relayUrl,
         machineId: parsed.machineId,
         name: label,
+        lan: parsed.lan,
         pairedAtMs: Date.now(),
       },
       ...existing,
@@ -457,6 +446,7 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
         relayUrl: parsed.relayUrl,
         machineId: parsed.machineId,
         name: label,
+        lan: parsed.lan,
         pairingCode: parsed.code,
       },
       onOpenWorkspace,
@@ -542,3 +532,17 @@ export const useMobileStore = create<MobileStoreState>((set, get) => ({
     }).catch(() => {});
   },
 }));
+
+
+// Pairing approvals are optional. A late response must never repopulate a signed-out or refreshed directory.
+function openDirectory(relayUrl: string, accountToken: string, session: MobileAccountSession) {
+  useMobileStore.setState({
+    busy: false, accountToken, session, challenge: null, hostRequests: [], view: "directory", error: null,
+  });
+  void fetchMobileHostRequests(relayUrl, accountToken).then(hostRequests => {
+    const state = useMobileStore.getState();
+    if (state.session === session && state.accountToken === accountToken && state.relayUrl === relayUrl) {
+      useMobileStore.setState({ hostRequests });
+    }
+  }).catch(() => {});
+}

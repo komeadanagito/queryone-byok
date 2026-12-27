@@ -1,3 +1,6 @@
+//! Draws the annual activity grid with an explicitly registered canvas renderer.
+import "zrender/lib/canvas/canvas";
+import { cellPaint } from "./calendarDays";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { init, Rect, type ElementEvent } from "zrender";
 import type { Locale } from "../../../i18n/runtime";
@@ -36,10 +39,10 @@ type AxisLabel = {
 
 const levelColors = [
   "rgba(139, 148, 158, 0.20)",
-  "#9be9a8",
-  "#40c463",
-  "#30a14e",
-  "#216e39",
+  "#a0e7ac",
+  "#43c565",
+  "#2f9f53",
+  "#206c38",
 ];
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const CALENDAR_CONFIG = {
@@ -147,7 +150,7 @@ export function ContributionCalendarChart({ data }: ContributionCalendarChartPro
       if (availableWidth <= 0 || (availableWidth === lastAvailableWidth && currentLayout === lastLayout)) return;
       const gapsWidth = (currentLayout.columnCount - 1) * CALENDAR_CONFIG.cellGap;
       const cellWidth = Math.max(0, (availableWidth - gapsWidth) / currentLayout.columnCount);
-      const cellHeight = cellWidth / CALENDAR_CONFIG.cellAspectRatio;
+      const cellHeight = Math.min(10, cellWidth / CALENDAR_CONFIG.cellAspectRatio);
       const width = availableWidth;
       const height = CALENDAR_CONFIG.rowCount * cellHeight
         + (CALENDAR_CONFIG.rowCount - 1) * CALENDAR_CONFIG.cellGap;
@@ -180,6 +183,7 @@ export function ContributionCalendarChart({ data }: ContributionCalendarChartPro
         cellRects.delete(date);
       }
 
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       for (const cell of currentLayout.cells) {
         const x = cellOffset(cell.column, cellWidth);
         const y = cellOffset(cell.row, cellHeight);
@@ -201,12 +205,17 @@ export function ContributionCalendarChart({ data }: ContributionCalendarChartPro
         const current = cellRects.get(cell.date);
 
         if (current) {
+          const previous = current.extra as CellExtra;
           current.extra = extra;
+          if (previous.x !== x || previous.y !== y || previous.width !== cellWidth || previous.height !== cellHeight) {
+            current.setShape(shape);
+          }
+          const paint = cellPaint(previous.level, cell.level, reduced);
+          if (paint === "keep") continue;
           current.stopAnimation();
-          current.animateTo(
-            { shape, style: { fill: levelColors[cell.level] } },
-            { duration: CALENDAR_CONFIG.resizeTransitionMs, easing: "cubicOut" },
-          );
+          const fill = levelColors[cell.level];
+          if (paint === "snap") current.setStyle({ fill });
+          else current.animateTo({ style: { fill } }, { duration: CALENDAR_CONFIG.resizeTransitionMs, easing: "cubicOut" });
           continue;
         }
 
@@ -249,7 +258,7 @@ export function ContributionCalendarChart({ data }: ContributionCalendarChartPro
   if (!layout) return null;
 
   return (
-    <section className={styles.root} aria-label={t("过去一年的 Token 用量")}>
+    <div role="region" className={styles.root} aria-label={t("过去一年的 Token 用量")}>
       <div ref={scrollerRef} className={styles.scroller}>
         <div
           ref={canvasRef}
@@ -261,6 +270,6 @@ export function ContributionCalendarChart({ data }: ContributionCalendarChartPro
           {axisLabels.map((label) => <span key={label.key} style={{ left: label.left }}>{label.text}</span>)}
         </div>
       </div>
-    </section>
+    </div>
   );
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { brandOf, ModelBrandIcon } from "./AgentIcon";
+import { AgentIcon, brandOf, ModelBrandIcon } from "./AgentIcon";
 
 describe("model brand matching", () => {
   it("resolves primary model families accurately", () => {
@@ -38,4 +38,8 @@ it("uses WorkBuddy for its unbranded modes without hiding known models", () => {
   expect(brandOf("Auto", "WorkBuddy CN")).toBe("workbuddy");
   expect(brandOf("workbuddy-cn-auth/hy4flash-free", "Hy4 Flash")).toBe("hunyuan");
   expect(brandOf("workbuddy-cn-auth", "GLM-5.4")).toBe("zhipu");
+});
+
+it("shows OpenCode branding on its own sessions", () => {
+  expect(renderToStaticMarkup(createElement(AgentIcon, {agent:"opencode"}))).toContain('alt="OpenCode"');
 });

@@ -462,6 +462,7 @@ export function MachineDirectory() {
                           {
                             relayUrl: item.relayUrl,
                             machineId: item.machineId,
+                            lan: item.lan,
                             name: item.name,
                           },
                           (target, sid) => void boot(target, sid),

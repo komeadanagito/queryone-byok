@@ -1,6 +1,5 @@
 //! Publishes the workspace and only the changed tail of a conversation to one connection.
 use super::*;
-use std::borrow::Cow;
 
 impl Session<'_> {
     pub(super) async fn list(&mut self) -> Result<()> {
@@ -131,7 +130,7 @@ impl Session<'_> {
         }
         chat.transcript.flush_markdown();
         let rows = chat.transcript.rows();
-        if let Some(message) = delta(&mut chat.sent, Cow::Borrowed(rows), status) {
+        if let Some(message) = delta(&mut chat.sent, rows, status) {
             self.wire.send(message).await?;
         }
         Ok(())
@@ -160,10 +159,15 @@ impl Session<'_> {
             changes.borrow_and_update();
         }
         let agent = chat.agent.expect("publish_agent called for agent chat");
-        let (rows, mut status, open, mode, model, selected, effort, checkpoint_rev) =
+        let (from, rows, mut status, open, mode, model, selected, effort, checkpoint_rev) =
             if let Some(shared) = &chat.agent_session {
-                let snap = shared.lock().snapshot();
+                let previous = chat
+                    .sent
+                    .as_ref()
+                    .map_or(&[][..], |(rows, _)| rows.as_slice());
+                let (from, snap) = shared.lock().snapshot_after(previous);
                 (
+                    from,
                     snap.rows,
                     snap.status,
                     snap.open,
@@ -175,6 +179,7 @@ impl Session<'_> {
                 )
             } else {
                 (
+                    0,
                     Vec::new(),
                     chat.transcript.status(),
                     true,
@@ -198,6 +203,7 @@ impl Session<'_> {
             AgentKind::ClaudeCode => "default",
             AgentKind::Codex => "on-request",
             AgentKind::Antigravity => "default",
+            AgentKind::Opencode => "build",
         }));
         if let Some(selected) = &selected {
             status["modelId"] = json!(selected.id);
@@ -240,32 +246,43 @@ impl Session<'_> {
                 .queues
                 .project(chat.session(), &mut status, &overview);
         }
-        if let Some(message) = delta(&mut chat.sent, Cow::Owned(rows), status) {
+        if let Some(message) = apply_tail(&mut chat.sent, from, rows, status) {
             self.wire.send(message).await?;
         }
         Ok(())
     }
 }
 
-fn delta(
+fn delta(sent: &mut Option<(Vec<Row>, Value)>, rows: &[Row], status: Value) -> Option<Value> {
+    let from = sent.as_ref().map_or(0, |(previous, _)| {
+        rows.iter()
+            .zip(previous)
+            .take_while(|(a, b)| a == b)
+            .count()
+    });
+    apply_tail(sent, from, rows[from..].to_vec(), status)
+}
+
+fn apply_tail(
     sent: &mut Option<(Vec<Row>, Value)>,
-    rows: Cow<'_, [Row]>,
+    from: usize,
+    tail: Vec<Row>,
     status: Value,
 ) -> Option<Value> {
-    let mut from = 0;
     if let Some((previous, last)) = sent {
-        from = rows
-            .iter()
-            .zip(previous.iter())
-            .take_while(|(a, b)| a == b)
-            .count();
-        if from == rows.len() && from == previous.len() && *last == status {
+        if tail.is_empty() && previous.len() == from && *last == status {
             return None;
         }
+        let message = frame(&status, from, &tail);
+        previous.truncate(from);
+        previous.extend(tail);
+        *last = status;
+        Some(message)
+    } else {
+        let message = frame(&status, 0, &tail);
+        *sent = Some((tail, status));
+        Some(message)
     }
-    let message = frame(&status, from, &rows[from..]);
-    *sent = Some((rows.into_owned(), status));
-    Some(message)
 }
 
 fn frame(status: &Value, from: usize, tail: &[Row]) -> Value {
@@ -273,4 +290,37 @@ fn frame(status: &Value, from: usize, tail: &[Row]) -> Value {
     message["from"] = json!(from);
     message["rows"] = json!(tail);
     message
+}
+
+#[test]
+fn streaming_keeps_the_settled_prefix_allocations_and_can_truncate() {
+    let mut t = crate::remote::transcript::Transcript::default();
+    t.said("original");
+    let mut sent = None;
+    delta(&mut sent, t.rows(), json!({})).unwrap();
+    let ptr = sent.as_ref().unwrap().0[0].text().as_ptr();
+    t.wrote("next");
+    assert_eq!(delta(&mut sent, t.rows(), json!({})).unwrap()["from"], 1);
+    assert_eq!(sent.as_ref().unwrap().0[0].text().as_ptr(), ptr);
+    assert_eq!(delta(&mut sent, &[], json!({})).unwrap()["from"], 0);
+    assert!(sent.unwrap().0.is_empty());
+}
+
+#[test]
+fn agent_status_updates_copy_no_history() {
+    let mut session = crate::remote::agents::AgentSessionState::new(
+        "a".into(),
+        AgentKind::Codex,
+        "/p".into(),
+        "chat".into(),
+    );
+    session.transcript.said("first");
+    let previous = session.snapshot();
+    let (from, status) = session.snapshot_after(&previous.rows);
+    assert_eq!(from, 1);
+    assert!(status.rows.is_empty());
+    session.transcript.wrote("second");
+    let (from, next) = session.snapshot_after(&previous.rows);
+    assert_eq!(from, 1);
+    assert_eq!(next.rows.len(), 1);
 }

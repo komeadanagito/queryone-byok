@@ -1,4 +1,4 @@
-//! Shared BYOK and subscription-plugin model management workspace for Grok Build and Zed / Delta.
+//! Shared BYOK and subscription-plugin model management workspace for Cursor.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, configuredPluginModels, type Model, type ModelInput } from "../../shared/api";

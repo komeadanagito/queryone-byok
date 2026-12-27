@@ -1,4 +1,4 @@
-//! Carries requests to Grok Build's Agents Window over the connection it opened.
+//! Carries requests to Cursor's Agents Window over the connection it opened.
 use std::{
     collections::HashMap,
     io::Read,
@@ -204,7 +204,7 @@ impl Relay {
                 let Some(call) = connection.calls.get(&frame.id) else {
                     return;
                 };
-                // Grok Build / Cursor 3.35.4+ deducts flow-control credits for each non-empty
+                // Cursor 3.35.4+ deducts flow-control credits for each non-empty
                 // RESPONSE frame; replenish immediately so streaming calls never stall.
                 let credit_bytes = (connection.flow_control && kind == RESPONSE)
                     .then(|| u32::try_from(frame.data.len()).ok().filter(|&n| n > 0))
@@ -237,7 +237,7 @@ impl Relay {
         let mut call = self.start(method, request)?;
         let answer = tokio::time::timeout(CALL_TIMEOUT, call.answers.recv())
             .await
-            .map_err(|_| Error::Provider(format!("Grok Build did not answer {method}")))?
+            .map_err(|_| Error::Provider(format!("Cursor did not answer {method}")))?
             .ok_or_else(disconnected)??;
         Ok(Response::decode(answer.as_slice())?)
     }
@@ -312,7 +312,7 @@ impl Drop for Call {
 }
 
 fn disconnected() -> Error {
-    Error::Provider("Grok Build's Agents Window is not connected".into())
+    Error::Provider("Cursor's Agents Window is not connected".into())
 }
 
 fn refusal(error: &str) -> Error {
@@ -321,7 +321,7 @@ fn refusal(error: &str) -> Error {
             return Error::RemoteNotFound(error.into());
         }
     }
-    Error::Provider(format!("Grok Build refused the remote request: {error}"))
+    Error::Provider(format!("Cursor refused the remote request: {error}"))
 }
 
 fn envelope(flags: u8, payload: &[u8]) -> Bytes {
@@ -424,6 +424,12 @@ pub(super) mod testing {
             let _ = self.sender.send(Ok(bytes));
         }
     }
+}
+
+#[test]
+fn connection_errors_identify_the_cursor_window() {
+    assert!(disconnected().to_string().contains("Cursor"));
+    assert!(refusal("busy").to_string().contains("Cursor"));
 }
 
 #[cfg(test)]

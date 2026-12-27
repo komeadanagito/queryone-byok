@@ -49,6 +49,17 @@ pub async fn status(State(service): State<ControlService>) -> Result<Json<Remote
     Ok(Json(service.remote().status().await?))
 }
 
+pub async fn grok_events(
+    State(service): State<ControlService>,
+) -> impl axum::response::IntoResponse {
+    use axum::response::sse::{Event, KeepAlive, Sse};
+    use futures_util::StreamExt;
+    let events = service.remote().grok_status_stream().map(|connected| {
+        Ok::<_, std::convert::Infallible>(Event::default().data(connected.to_string()))
+    });
+    Sse::new(events).keep_alive(KeepAlive::default())
+}
+
 pub async fn web_tunnel_login(
     State(service): State<ControlService>,
     Json(input): Json<WebTunnelLoginInput>,

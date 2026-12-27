@@ -8,7 +8,7 @@ use tauri::{
     App, AppHandle, Manager, Runtime,
 };
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 
 use crate::desktop::{open_main_window, recreate_main_window};
@@ -103,7 +103,7 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
     builder
         .tooltip(tray_tooltip(0))
         .menu(&menu)
-        .show_menu_on_left_click(cfg!(target_os = "macos"))
+        .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             PENDING_APPROVALS_MENU_ID | OPEN_MENU_ID => {
                 if let Err(error) = open_main_window(app) {
@@ -131,7 +131,23 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
                 }
             }
 
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(target_os = "macos")]
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                position,
+                rect,
+                ..
+            } = event
+            {
+                if let Err(error) =
+                    crate::desktop::toggle_dashboard(tray.app_handle(), position, rect)
+                {
+                    tracing::error!(%error, "failed to open menu bar dashboard");
+                    let _ = open_main_window(tray.app_handle());
+                }
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             let _ = (tray, event);
         })
         .build(app)?;

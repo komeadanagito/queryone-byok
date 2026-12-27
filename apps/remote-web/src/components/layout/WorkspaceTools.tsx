@@ -1,4 +1,6 @@
 //! Provides collapsible workspace actions and project file search on wide screens.
+import { WorktreeQuickPopover } from "./WorkspaceHeader";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { SourceEditor, revealCode } from "./sourceComments";
 import { browserAddress } from "./browser";
 import { CommentIndex, locateComment, type Note } from "../chat/ConversationComments";
@@ -6,6 +8,8 @@ import { DiffPanelBody } from "../diff/DiffPanel";
 import { Counts } from "../diff/Review";
 import { OpenTool, icons, type Tool } from "./OpenTool";
 import {
+  Ellipsis,
+  FileCode2,
   Maximize,
   Minimize,
   ChevronsLeft,
@@ -13,9 +17,7 @@ import {
   File,
   Diff,
   FolderGit2,
-  GitFork,
   LayoutTemplate,
-  MessageSquareQuote,
   SquareTerminal,
   Globe,
   MessageCircle,
@@ -25,17 +27,19 @@ import {
   Search,
   ArrowRightLeft,
 } from "lucide-react";
-import { useEffect, useMemo, useState, useRef } from "react";
+import { Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { getCopy } from "~/lib/i18n";
 import { projectAgents } from "~/lib/protocol";
 import { isDesktopEmbed } from "~/transport/link";
 import { workspaceTitle } from "~/lib/utils";
 import { ArtifactsPanel, extractArtifacts } from "./ArtifactsPanel";
 import { BrowserPanel } from "./BrowserPanel";
-import { TerminalPanel } from "./TerminalPanel";
 import { Files } from "./Files";
 import { useWebTools } from "./WebTools";
 import { useRemoteStore } from "~/transport/store";
+
+import { SideWorkspace } from "./SideWorkspace";
+import { TerminalPanel as DesktopTerminal } from "./DesktopTerminal";
 
 type Instance = "terminal" | "browser";
 type Panel = "files" | "artifacts" | "side" | `${Instance}:${number}`;
@@ -43,19 +47,26 @@ function isInstance(id: string): id is `${Instance}:${number}` {
   return id.startsWith("browser:") || id.startsWith("terminal:");
 }
 
-export function WorkspaceTools() {
+type EditorTabs = {
+  files: string[];
+  path: string;
+  open: (path: string) => void;
+  close: (path: string) => void;
+};
+
+export function WorkspaceTools({ ide }: { ide?: EditorTabs } = {}) {
   const workspace = useRemoteStore((s) => s.place?.workspace);
   const place = useRemoteStore((s) => s.place);
   if (!place) return null;
   return (
     <>
-      <Tools key={workspace} workspace={workspace ?? ""} session={place.kind === "session"} />
+      <Tools ide={ide} key={workspace} workspace={workspace ?? ""} session={place.kind === "session"} />
       <SourceEditor key={JSON.stringify(place)} zh={useRemoteStore.getState().locale.startsWith("zh")} />
     </>
   );
 }
 
-function Tools({ workspace, session }: { workspace: string; session: boolean }) {
+function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: string; session: boolean }) {
   const overview = useRemoteStore((s) => s.overview);
   const copy = getCopy(useRemoteStore((s) => s.locale));
   const files = useRemoteStore((s) => s.gitStatus?.files);
@@ -64,7 +75,8 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
   const diffTab = useRemoteStore((s) => s.diffTab);
   const [wideTools, setExpanded] = useState(true);
   const [reviews, setReviews] = useState(false);
-  const expanded = wideTools && !diffOpen;
+  const expanded = !!ide || (wideTools && !diffOpen);
+  const [menu, setMenu] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [width, setWidth] = useState<number>();
   const drag = useRef<{ x: number; width: number } | null>(null);
@@ -78,7 +90,8 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
   const [filter, setFilter] = useState("");
   const [sideStarted, setSideStarted] = useState(false);
   const local = !!workspace && !workspace.startsWith("ssh://");
-  const desktop = typeof window !== "undefined" && isDesktopEmbed();
+  const TerminalPanel = DesktopTerminal;
+  const desktop = TerminalPanel !== null && typeof window !== "undefined" && isDesktopEmbed();
   const store = useRemoteStore.getState();
   const { zh } = copy;
   const web = useWebTools(zh);
@@ -142,7 +155,10 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
       type="button"
       aria-label={title}
       title={title}
-      onClick={run}
+      onClick={() => {
+        if (ide) setMenu(false);
+        run();
+      }}
       data-active={active}
       className="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-left transition-colors hover:bg-secondary hover:text-foreground data-[active=true]:bg-secondary data-[active=true]:text-foreground"
     >
@@ -170,33 +186,37 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
   }, [current]);
   useEffect(() => {
     const list = strip.current;
-    if (!list || !current) return;
+    if (!list || (!current && !ide?.path)) return;
     const reveal = () =>
       list.querySelector('[data-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     reveal();
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [current, tabs]);
-  const tab = (id: string) => {
-    const file = id.startsWith("file:") ? id.slice(5) : "";
+  }, [current, tabs, ide?.path]);
+  const tab = (id: string, editorFile?: string) => {
+    const file = editorFile ?? (id.startsWith("file:") ? id.slice(5) : "");
+    const selected = editorFile ? !current && ide?.path === editorFile : current === id;
     const kind = file ? "files" : (id.split(":")[0] as Tool);
-    const Icon = icons[kind];
+    const Icon = editorFile ? FileCode2 : icons[kind];
     const number = isInstance(id) ? Number(id.split(":")[1]) : 1;
     const title = file.split(/[\\/]/).pop() || labels[kind] + (number > 1 ? " " + number : "");
     return (
       <div
         key={id}
-        className="group/tab flex min-w-0 shrink-0 items-center rounded-md hover:bg-secondary data-[current=true]:bg-foreground/[.07]"
-        data-current={current === id}
+        className={ide
+          ? "flex shrink-0 items-center gap-2 border-r px-2 text-muted-foreground hover:bg-secondary data-[current=true]:bg-card data-[current=true]:text-foreground data-[current=true]:shadow-[inset_0_2px_var(--primary)]"
+          : "group/tab flex min-w-0 shrink-0 items-center rounded-md hover:bg-secondary data-[current=true]:bg-foreground/[.07]"}
+        data-current={selected}
       >
         <button
           role="tab"
           aria-label={title}
-          aria-selected={current === id}
+          aria-selected={selected}
           title={file || title}
-          className="flex min-w-0 cursor-pointer items-center gap-1.5 px-2 py-1 text-left"
+          className={ide ? "flex h-full items-center gap-2" : "flex min-w-0 cursor-pointer items-center gap-1.5 px-2 py-1 text-left"}
           onClick={() => {
+            if (editorFile) return ide?.open(editorFile);
             if (file) selectFile(file);
             if (isInstance(id)) open(id);
             else choose(kind, kind === "files" ? filter : undefined);
@@ -207,8 +227,9 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
         </button>
         <button
           aria-label={(zh ? "关闭 " : "Close ") + title}
-          className="ml-auto cursor-pointer p-1 opacity-0 group-hover/tab:opacity-80 focus:opacity-100"
+          className={ide ? "rounded p-0.5 hover:bg-muted" : "ml-auto cursor-pointer p-1 opacity-0 group-hover/tab:opacity-80 focus:opacity-100"}
           onClick={() => {
+            if (editorFile) return ide?.close(editorFile);
             setTabs((before) => before.filter((t) => t !== id));
             addresses.current.delete(id);
             if ((kind === "browser" || kind === "terminal") && recent.current[kind] === id) {
@@ -269,154 +290,26 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
     function openArtifacts() {
       open("artifacts");
     }
+    const revealFile = () => {
+      setPanel(null);
+      store.setDiffPanelOpen(false);
+    };
+    if (ide) window.addEventListener("ide-show-file", revealFile);
     window.addEventListener("workspace-link", follow);
     window.addEventListener("workspace-open-artifacts", openArtifacts);
     window.addEventListener(locateComment, jump);
     return () => {
       cancel?.();
+      window.removeEventListener("ide-show-file", revealFile);
       window.removeEventListener("workspace-link", follow);
       window.removeEventListener("workspace-open-artifacts", openArtifacts);
       window.removeEventListener(locateComment, jump);
     };
   }, [place, zh]);
-  return (
-    <aside
-      className={`min-h-0 shrink-0 md:flex md:max-w-[max(320px,calc(100%-300px))] ${
-        visible === "files" || visible === "artifacts"
-          ? "flex max-md:fixed! max-md:inset-0 max-md:z-40 max-md:w-full! max-md:bg-card max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
-          : "hidden"
-      }`}
-      style={
-        active && !large
-          ? { position: "relative", width: width ?? "min(calc(43vw + 40px),800px)" }
-          : undefined
-      }
-    >
-      {active && !large && (
-        <div
-          role="separator"
-          tabIndex={0}
-          aria-orientation="vertical"
-          aria-label={zh ? "调整面板宽度" : "Resize panel"}
-          className="absolute inset-y-0 -left-1 z-20 w-2 touch-none cursor-col-resize select-none after:absolute after:inset-y-0 after:left-[3px] after:w-[3px] hover:after:bg-blue-500/60 focus-visible:after:bg-blue-500 active:after:bg-blue-500"
-          onDoubleClick={() => setWidth(undefined)}
-          onKeyDown={(e) => {
-            if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-            e.preventDefault();
-            setWidth(
-              Math.max(320, e.currentTarget.parentElement!.offsetWidth + (e.key === "ArrowLeft" ? 24 : -24)),
-            );
-          }}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            drag.current = { x: e.clientX, width: e.currentTarget.parentElement!.offsetWidth };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-            const limit = e.currentTarget.parentElement!.parentElement!.clientWidth - 300;
-            setWidth(Math.max(320, Math.min(limit, drag.current.width + drag.current.x - e.clientX)));
-          }}
-          onLostPointerCapture={() => {
-            drag.current = null;
-          }}
-        />
-      )}
-      {(local || visible === "artifacts") && (
-        <section
-          className={
-            active
-              ? "flex min-h-0 flex-col overflow-hidden border-l bg-card " +
-                (large ? "absolute inset-0 z-40" : "min-w-0 flex-1")
-              : "hidden"
-          }
-        >
-          <div className="flex h-11 shrink-0 items-center gap-1 border-b bg-muted/40 px-2 text-[13px] font-medium">
-            <div
-              ref={strip}
-              role="tablist"
-              className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
-            >
-              {tabs.map((id) => tab(id))}
-            </div>
-            <OpenTool tabs={tabs} zh={zh} desktop={desktop} labels={labels} choose={choose} />
-            <button
-              className="ml-auto hidden cursor-pointer rounded-md p-1.5 hover:bg-secondary md:block"
-              aria-label={large ? (zh ? "还原" : "Restore") : zh ? "放大" : "Expand panel"}
-              onClick={() => setLarge(!large)}
-            >
-              {large ? <Minimize size={15} /> : <Maximize size={15} />}
-            </button>
-            <button
-              className="cursor-pointer rounded-md p-1.5 hover:bg-secondary max-md:ml-auto max-md:p-3"
-              aria-label={zh ? "关闭面板" : "Close panel"}
-              onClick={() => {
-                setPanel(null);
-                setLarge(false);
-                store.setDiffPanelOpen(false);
-                setExpanded(true);
-              }}
-            >
-              <X size={15} />
-            </button>
-          </div>
-          {diffOpen && <DiffPanelBody desktop />}
-          {(tabs.some((t) => t === "files" || t.startsWith("file:")) || visible === "files") && (
-            <div className={visible === "files" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-              <Files nav={{ zh, path, select: selectFile }} initial={filter} root={name} />
-            </div>
-          )}
-          {(tabs.includes("artifacts") || visible === "artifacts") && (
-            <div className={visible === "artifacts" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-              <ArtifactsPanel zh={zh} />
-            </div>
-          )}
-          {desktop &&
-            tabs.filter(isInstance).map((id) => (
-              <div key={id} className={visible === id ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-                {id.startsWith("browser:") ? (
-                  <BrowserPanel zh={zh} request={addresses.current.get(id)} />
-                ) : (
-                  <TerminalPanel workspace={workspace} zh={zh} active={visible === id} />
-                )}
-              </div>
-            ))}
-          {sideStarted && (
-            <iframe
-              data-side-workspace={workspace}
-              title={labels.side}
-              src={window.location.pathname + "?lang=" + (zh ? "zh-CN" : "en-US")}
-              className={visible === "side" ? "min-h-0 w-full flex-1 border-0" : "hidden"}
-            />
-          )}
-        </section>
-      )}
-      <div
-        data-expanded={expanded} className={`workspace-rail max-md:hidden! mt-2 flex shrink-0 max-h-full flex-col self-start p-1 text-[13px] text-foreground/80 ${expanded ? "w-52" : "w-[40px]"}`}
-      >
-        <div className="flex shrink-0 items-center justify-end text-muted-foreground">
-          {expanded && (
-            <span className="min-w-0 flex-1 truncate pl-2 text-xs" title={workspace}>
-              {zh ? "工作位置：" : "Workspace · "}
-              {name}
-            </span>
-          )}
-          <div className="w-8 shrink-0">
-            {action(
-              expanded ? ChevronsRight : ChevronsLeft,
-              expanded ? (zh ? "收起工具栏" : "Collapse tools") : zh ? "展开工具栏" : "Expand tools",
-              () => {
-                if (!expanded) {
-                  setPanel(null);
-                  store.setDiffPanelOpen(false);
-                }
-                setExpanded(!expanded);
-              },
-            )}
-          </div>
-        </div>
+  const actions = (
+    <>
         {expanded && session && <CommentIndex zh={zh} open={reviews} toggle={() => setReviews(!reviews)} />}
-        {expanded && tabs.length > 0 && (
+        {!ide && expanded && tabs.length > 0 && (
           <div role="tablist" className="mb-3 flex max-h-52 flex-col overflow-y-auto border-b pb-2">
             <span className="px-2 py-1 text-xs text-muted-foreground">
               {zh ? "已打开的标签页" : "Open tabs"}
@@ -459,15 +352,6 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
         ))}
         {web.dialog}
         <div className="my-1.5 border-t border-border/60" />
-        {session &&
-          action(MessageSquareQuote, copy.sideChat.title, () => {
-            const picked = typeof window !== "undefined" ? window.getSelection?.()?.toString().trim() : "";
-            store.setSideChatOpen(true, picked || undefined);
-          })}
-        {session &&
-          action(GitFork, copy.workbench.forkTitle, () => {
-            void store.forkSession();
-          })}
         {local &&
           action(FolderGit2, copy.workbench.worktrees, () => {
             if (typeof window !== "undefined") {
@@ -490,7 +374,156 @@ function Tools({ workspace, session }: { workspace: string; session: boolean }) 
           session &&
           projectAgents(overview, workspace).length > 1 &&
           action(ArrowRightLeft, copy.handoff.title, () => store.setHandoffOpen(true))}
-      </div>
+    </>
+  );
+  return (
+    <aside
+      className={ide ? "contents" : `min-h-0 shrink-0 md:flex md:max-w-[max(320px,calc(100%-300px))] ${
+        visible === "files" || visible === "artifacts"
+          ? "flex max-md:fixed! max-md:inset-0 max-md:z-40 max-md:w-full! max-md:bg-card max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
+          : "hidden"
+      }`}
+      style={
+        !ide && active && !large
+          ? { position: "relative", width: width ?? "min(calc(43vw + 40px),800px)" }
+          : undefined
+      }
+    >
+      {!ide && active && !large && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label={zh ? "调整面板宽度" : "Resize panel"}
+          className="absolute inset-y-0 -left-1 z-20 w-2 touch-none cursor-col-resize select-none after:absolute after:inset-y-0 after:left-[3px] after:w-[3px] hover:after:bg-blue-500/60 focus-visible:after:bg-blue-500 active:after:bg-blue-500"
+          onDoubleClick={() => setWidth(undefined)}
+          onKeyDown={(e) => {
+            if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+            e.preventDefault();
+            setWidth(
+              Math.max(320, e.currentTarget.parentElement!.offsetWidth + (e.key === "ArrowLeft" ? 24 : -24)),
+            );
+          }}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            drag.current = { x: e.clientX, width: e.currentTarget.parentElement!.offsetWidth };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+            const limit = e.currentTarget.parentElement!.parentElement!.clientWidth - 300;
+            setWidth(Math.max(320, Math.min(limit, drag.current.width + drag.current.x - e.clientX)));
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}
+        />
+      )}
+      {ide && (
+        <div ref={strip} role="tablist" className="mr-9 flex h-9 shrink-0 overflow-x-auto border-b bg-muted/25 [scrollbar-width:none]">
+          {ide.files.map(file => tab("editor:" + file, file))}
+          {tabs.map(id => tab(id))}
+        </div>
+      )}
+      {(local || visible === "artifacts") && (
+        <section
+          className={
+            active
+              ? ide ? "absolute inset-x-0 top-9 bottom-0 z-10 flex min-h-0 flex-col overflow-hidden bg-card" : "flex min-h-0 flex-col overflow-hidden border-l bg-card " +
+                (large ? "absolute inset-0 z-40" : "min-w-0 flex-1")
+              : "hidden"
+          }
+        >
+          {!ide && <div className="flex h-11 shrink-0 items-center gap-1 border-b bg-muted/40 px-2 text-[13px] font-medium">
+            <div
+              ref={strip}
+              role="tablist"
+              className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+            >
+              {tabs.map((id) => tab(id))}
+            </div>
+            <OpenTool tabs={tabs} zh={zh} desktop={desktop} labels={labels} choose={choose} />
+            <button
+              className="ml-auto hidden cursor-pointer rounded-md p-1.5 hover:bg-secondary md:block"
+              aria-label={large ? (zh ? "还原" : "Restore") : zh ? "放大" : "Expand panel"}
+              onClick={() => setLarge(!large)}
+            >
+              {large ? <Minimize size={15} /> : <Maximize size={15} />}
+            </button>
+            <button
+              className="cursor-pointer rounded-md p-1.5 hover:bg-secondary max-md:ml-auto max-md:p-3"
+              aria-label={zh ? "关闭面板" : "Close panel"}
+              onClick={() => {
+                setPanel(null);
+                setLarge(false);
+                store.setDiffPanelOpen(false);
+                setExpanded(true);
+              }}
+            >
+              <X size={15} />
+            </button>
+          </div>}
+          {diffOpen && <DiffPanelBody desktop />}
+          {(tabs.some((t) => t === "files" || t.startsWith("file:")) || visible === "files") && (
+            <div className={visible === "files" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <Files nav={{ zh, path, select: selectFile }} initial={filter} root={name} />
+            </div>
+          )}
+          {(tabs.includes("artifacts") || visible === "artifacts") && (
+            <div className={visible === "artifacts" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <ArtifactsPanel zh={zh} />
+            </div>
+          )}
+          {desktop &&
+            tabs.filter(isInstance).map((id) => (
+              <div key={id} className={visible === id ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+                {id.startsWith("browser:") ? (
+                  <BrowserPanel zh={zh} request={addresses.current.get(id)} />
+                ) : (
+                  <Suspense fallback={<span className="p-2 text-xs">{labels.terminal}…</span>}>
+                    <TerminalPanel workspace={workspace} zh={zh} active={visible === id} />
+                  </Suspense>
+                )}
+              </div>
+            ))}
+          {sideStarted && (
+            <SideWorkspace key={workspace} project={workspace} visible={visible === "side"} />
+          )}
+        </section>
+      )}
+      {ide ? <>
+        <div className="invisible absolute right-0 top-0"><WorktreeQuickPopover branchLabel={null} disabled={!online}/></div>
+        <Popover open={menu} onOpenChange={setMenu}>
+          <PopoverTrigger aria-label={zh?"工作区工具":"Workspace tools"} className="absolute right-0 top-0 grid size-9 place-items-center border-b bg-muted/25"><Ellipsis size={17}/></PopoverTrigger>
+          <PopoverPopup align="end" className="max-h-[75vh] w-60 overflow-y-auto p-1 text-[13px]">{actions}</PopoverPopup>
+        </Popover>
+      </> : (
+      <div
+        data-expanded={expanded} className={`workspace-rail max-md:hidden! mt-2 flex shrink-0 max-h-full flex-col self-start p-1 text-[13px] text-foreground/80 ${expanded ? "w-52" : "w-[40px]"}`}
+      >
+        <div className="flex shrink-0 items-center justify-end text-muted-foreground">
+          {expanded && (
+            <span className="min-w-0 flex-1 truncate pl-2 text-xs" title={workspace}>
+              {zh ? "工作位置：" : "Workspace · "}
+              {name}
+            </span>
+          )}
+          <div className="w-8 shrink-0">
+            {action(
+              expanded ? ChevronsRight : ChevronsLeft,
+              expanded ? (zh ? "收起工具栏" : "Collapse tools") : zh ? "展开工具栏" : "Expand tools",
+              () => {
+                if (!expanded) {
+                  setPanel(null);
+                  store.setDiffPanelOpen(false);
+                }
+                setExpanded(!expanded);
+              },
+            )}
+          </div>
+        </div>
+        {actions}
+      </div>)}
     </aside>
   );
 }

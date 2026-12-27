@@ -9,7 +9,7 @@ vi.mock("~/lib/theme", () => ({ readStoredTheme: () => "auto", applyThemeToDom: 
 import { WorkspaceHeader } from "./WorkspaceHeader";
 
 describe("WorkspaceHeader workbench triggers", () => {
-  it("renders InboxBanner alongside Fork, Worktree, and Side Q&A quick triggers for an active local session", () => {
+  it("keeps worktrees and inbox without duplicate branch or side Q&A actions for an active local session", () => {
     const state = useRemoteStore.getInitialState();
     const before = { ...state };
     vi.stubGlobal("window", { location: { pathname: "/" } });
@@ -33,9 +33,12 @@ describe("WorkspaceHeader workbench triggers", () => {
       };
 
       const html = renderToStaticMarkup(<WorkspaceHeader />);
+      expect(html).toContain("Open IDE");
+      expect(html).toContain("lucide-arrow-up-right");
+      expect(html).not.toContain("lucide-code-xml");
       expect(html).toContain('aria-label="Git Worktrees"');
-      expect(html).toContain('aria-label="Fork session"');
-      expect(html).toContain('aria-label="Side Q&amp;A"');
+      expect(html).not.toContain('aria-label="Fork session"');
+      expect(html).not.toContain('aria-label="Side Q&amp;A"');
       expect(html).toContain("feat/ui");
       expect(html).toContain("Approve deploy");
       expect(html).toContain("1 thread awaiting input");

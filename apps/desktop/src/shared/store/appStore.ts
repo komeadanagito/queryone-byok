@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { api, type CursorHarnessStatus, type LlmCall, type Model, type ModelInput, type ModelPriceEntry, type Overview, type PluginDescriptor, type PluginRuntimeStatus, type PortSettings, type UpdateZedHarnessInput, type WorkspaceExtensionStatus, type ZedHarnessStatus } from "../api";
+import { api, type CursorHarnessStatus, type LlmCall, type Model, type ModelInput, type ModelPriceEntry, type Overview, type PluginDescriptor, type PluginRuntimeStatus, type PortSettings, type WorkspaceExtensionStatus } from "../api";
 import { applyTheme, isThemeId, type ThemeId } from "../theme/theme";
 
 export type AppSnapshot = {
@@ -14,8 +14,6 @@ export type AppSnapshot = {
   theme: ThemeId;
   cursorHarness: CursorHarnessStatus | null;
   cursorBusy: boolean;
-  zedHarness: ZedHarnessStatus | null;
-  zedBusy: boolean;
   workspaceExtension: WorkspaceExtensionStatus | null;
   workspaceExtensionBusy: boolean;
   workspaceExtensionError: string | null;
@@ -52,7 +50,7 @@ let snapshot: AppSnapshot = {
       output_tokens_per_second: null,
     },
     granularity: "day",
-    series: [],
+    series: [], breakdown: [],
   },
   detailed: false,
   ports: { proxy_port: 0, service_port: 0, inference_port: 0 },
@@ -62,8 +60,6 @@ let snapshot: AppSnapshot = {
   theme: savedTheme(),
   cursorHarness: null,
   cursorBusy: false,
-  zedHarness: null,
-  zedBusy: false,
   workspaceExtension: null,
   workspaceExtensionBusy: false,
   workspaceExtensionError: null,
@@ -99,7 +95,7 @@ export const appStore = {
     const generation = ++refreshSequence;
     update({ busy: true, error: null });
     try {
-      const [models, calls, overview, settings, ports, modelPrices, cursorHarness, zedHarness, workspaceExtension, pluginRuntime, plugins] = await Promise.all([
+      const [models, calls, overview, settings, ports, modelPrices, cursorHarness, workspaceExtension, pluginRuntime, plugins] = await Promise.all([
         api.models(),
         api.calls(),
         api.overview(),
@@ -107,14 +103,13 @@ export const appStore = {
         api.ports(),
         api.modelPrices(),
         api.cursorHarness(),
-        api.zedHarness(),
         api.workspaceExtensionStatus(),
         api.pluginRuntime(),
         api.plugins(),
       ]);
       // Ignore superseded refreshes so an earlier slow response never overwrites newer state.
       if (generation === refreshSequence) {
-        update({ models, calls, overview, detailed: settings.detailed, ports, modelPrices, cursorHarness, zedHarness, workspaceExtension, pluginRuntime, plugins });
+        update({ models, calls, overview, detailed: settings.detailed, ports, modelPrices, cursorHarness, workspaceExtension, pluginRuntime, plugins });
       }
     } catch (cause) {
       if (generation === refreshSequence) {
@@ -124,20 +119,6 @@ export const appStore = {
       if (generation === refreshSequence) {
         update({ busy: false });
       }
-    }
-  },
-
-  async updateZedHarness(input: UpdateZedHarnessInput) {
-    update({ zedBusy: true, error: null });
-    try {
-      const zedHarness = await api.updateZedHarness(input);
-      update({ zedHarness });
-      return zedHarness;
-    } catch (cause) {
-      update({ error: cause instanceof Error ? cause.message : String(cause) });
-      return null;
-    } finally {
-      update({ zedBusy: false });
     }
   },
 

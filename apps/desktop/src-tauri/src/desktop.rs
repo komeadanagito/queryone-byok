@@ -68,6 +68,41 @@ fn should_open_window_on_startup(
     requested_during_startup || !(silent_start && started_by_autostart)
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+struct SearchRequest {
+    placeholder: String,
+    rows: Vec<String>,
+}
+
+#[tauri::command]
+async fn search_workspace(
+    window: tauri::WebviewWindow,
+    request: SearchRequest,
+) -> Result<i32, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let payload =
+            std::ffi::CString::new(serde_json::to_vec(&request).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        window
+            .run_on_main_thread(move || {
+                extern "C" {
+                    fn qo_search(json: *const std::ffi::c_char) -> i32;
+                }
+                // AppKit consumes the owned JSON synchronously on the main thread.
+                let _ = tx.send(unsafe { qo_search(payload.as_ptr()) });
+            })
+            .map_err(|e| e.to_string())?;
+        rx.await.map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, request);
+        Err("AppKit search requires macOS".into())
+    }
+}
+
 #[tauri::command]
 async fn choose_agent_folder() -> Option<String> {
     rfd::AsyncFileDialog::new()
@@ -197,6 +232,66 @@ fn desktop_api_router(app: AppHandle) -> Router {
             post(set_pending_approvals_handler),
         )
         .layer(Extension(app))
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn toggle_dashboard(
+    app: &AppHandle,
+    point: tauri::PhysicalPosition<f64>,
+    rect: tauri::Rect,
+) -> tauri::Result<()> {
+    if let Some(panel) = app.get_webview_window("dashboard") {
+        return panel.destroy();
+    }
+    let Some(runtime) = app.try_state::<DesktopRuntime>() else {
+        return open_main_window(app);
+    };
+    // Tray events use physical pixels. macOS monitor_from_point expects Cocoa points.
+    let Some(screen) = app.available_monitors()?.into_iter().find(|monitor| {
+        let origin = monitor.position();
+        let size = monitor.size();
+        (0.0..size.width as f64).contains(&(point.x - origin.x as f64))
+            && (0.0..size.height as f64).contains(&(point.y - origin.y as f64))
+    }) else {
+        return open_main_window(app);
+    };
+    let scale = screen.scale_factor();
+    let area = screen.work_area();
+    let left = area.position.x as f64;
+    let top = area.position.y as f64;
+    let width = 244.;
+    let anchor = rect.position.to_physical::<f64>(scale);
+    let size = rect.size.to_physical::<f64>(scale);
+    let x = (anchor.x + size.width / 2. - width * scale / 2.)
+        .min(left + area.size.width as f64 - width * scale - 8.)
+        .max(left);
+    let y = top.max(anchor.y + size.height) + 6.;
+    let height = 36.;
+    let url = format!("http://{}/__byok-api__/#/tray", runtime.server_addr)
+        .parse()
+        .expect("local dashboard URL");
+    let panel = WebviewWindowBuilder::new(app, "dashboard", WebviewUrl::External(url))
+        .inner_size(width, height)
+        .transparent(true)
+        .decorations(false)
+        .resizable(false)
+        .visible(false)
+        .always_on_top(true)
+        .shadow(false)
+        .skip_taskbar(true)
+        .build()?;
+    panel.set_position(tauri::PhysicalPosition::new(x, y))?;
+    panel.show()?;
+    panel.set_focus()?;
+    let handle = app.clone();
+    panel.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Focused(false)) {
+            if let Some(panel) = handle.get_webview_window("dashboard") {
+                let _ = panel.destroy();
+            }
+        }
+    });
+    Ok(())
 }
 
 fn create_main_window(app: &AppHandle, address: std::net::SocketAddr) -> tauri::Result<Window> {
@@ -368,9 +463,11 @@ pub fn run() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             open_terminal_with_command,
             choose_agent_folder,
+            search_workspace,
             crate::workspace::terminal::workspace_terminal,
             crate::workspace::workspace_browser,
             crate::workspace::workspace_preview,
+            crate::workspace::workspace_save,
             crate::update::check_portable_update,
             crate::update::install_portable_update,
         ])

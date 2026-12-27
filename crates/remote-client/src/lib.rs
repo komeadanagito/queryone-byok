@@ -10,7 +10,7 @@ static WEB: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/web");
 static CLOUD: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/cloud");
 type Asset = (&'static str, &'static str, &'static [u8]);
 
-const CLOUD_ICONS: [Asset; 2] = [
+const APP_ICONS: [Asset; 2] = [
     (
         "icon-256.png",
         "image/png",
@@ -24,7 +24,7 @@ const CLOUD_ICONS: [Asset; 2] = [
 ];
 
 pub fn files() -> impl Iterator<Item = Asset> {
-    walk(&APP)
+    walk(&APP).chain(APP_ICONS)
 }
 
 fn walk(dir: &'static Dir<'static>) -> Box<dyn Iterator<Item = Asset>> {
@@ -64,7 +64,7 @@ pub fn assets<S: Clone + Send + Sync + 'static>(desktop: bool) -> Router<S> {
 /// Account sign-in lives at the relay origin and never loads the machine session client.
 pub fn cloud<S: Clone + Send + Sync + 'static>() -> Router<S> {
     let shared = walk(&WEB)
-        .chain(CLOUD_ICONS)
+        .chain(APP_ICONS)
         .filter(|(name, ..)| matches!(*name, "style.css" | "icon-256.png" | "dom.js"));
     let mut router = Router::new();
     for (name, mime, body) in walk(&CLOUD).chain(shared) {

@@ -209,13 +209,74 @@ fn discover_context(rpc: JsonRpcProcess, shared: &SharedSession) {
     });
 }
 
-fn rollout_context(path: &std::path::Path) -> Option<(Value, Option<u64>)> {
+fn rollout_tail(path: &std::path::Path) -> Option<Vec<u8>> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = std::fs::File::open(path).ok()?;
     let size = file.metadata().ok()?.len().min(2 * 1024 * 1024);
     file.seek(SeekFrom::End(-(size as i64))).ok()?;
     let mut bytes = Vec::new();
     file.take(size).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+fn rollout_model(bytes: &[u8]) -> Option<String> {
+    bytes.rsplit(|b| *b == b'\n').find_map(|line| {
+        if !line[..line.len().min(160)]
+            .windows(12)
+            .any(|w| w == b"turn_context")
+        {
+            return None;
+        }
+        let record = serde_json::from_slice::<Value>(line).ok()?;
+        if record["type"] != "turn_context" {
+            return None;
+        }
+        record["payload"]["model"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+    })
+}
+
+// A single pasted image can push the turn metadata out of the polling window.
+// Only search older records on initial attachment, skipping large message bodies.
+fn earlier_model(path: &std::path::Path) -> Option<String> {
+    use std::io::{BufRead, BufReader, Read};
+    let mut reader = BufReader::new(std::fs::File::open(path).ok()?);
+    let mut model = None;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if reader
+            .by_ref()
+            .take(160)
+            .read_until(b'\n', &mut line)
+            .ok()?
+            == 0
+        {
+            break;
+        }
+        let context = line.windows(12).any(|w| w == b"turn_context");
+        if !line.ends_with(b"\n") && context {
+            reader
+                .by_ref()
+                .take(1024 * 1024)
+                .read_until(b'\n', &mut line)
+                .ok()?;
+        }
+        if !line.ends_with(b"\n") {
+            reader.skip_until(b'\n').ok()?;
+        }
+        if context {
+            if let Some(id) = rollout_model(&line) {
+                model = Some(id);
+            }
+        }
+    }
+    model
+}
+
+fn rollout_context(bytes: &[u8]) -> Option<(Value, Option<u64>)> {
     bytes.rsplit(|b| *b == b'\n').find_map(|line| {
         if !line.windows(11).any(|w| w == b"token_count") {
             return None;
@@ -519,16 +580,30 @@ impl CodexDriver {
                 .last()
                 .is_some_and(|turn| turn["status"] == "inProgress");
         let mut context = None;
+        let mut observed_model = None;
         if let Some(path) = thread["path"].as_str().map(PathBuf::from) {
             if let Ok(time) = tokio::fs::metadata(&path).await.and_then(|m| m.modified()) {
                 let source = path.clone();
-                let (running, usage) = tokio::task::spawn_blocking(move || {
-                    (rollout_running(&source), rollout_context(&source))
+                let initial = !shared.lock().open;
+                let (running, usage, model) = tokio::task::spawn_blocking(move || {
+                    let tail = rollout_tail(&source).unwrap_or_default();
+                    (
+                        rollout_running(&source),
+                        rollout_context(&tail),
+                        rollout_model(&tail).or_else(|| {
+                            if initial {
+                                earlier_model(&source)
+                            } else {
+                                None
+                            }
+                        }),
+                    )
                 })
                 .await
                 .unwrap_or_default();
                 live |= running;
                 context = usage;
+                observed_model = model;
                 // A write racing the RPC must trigger another read on the next tick.
                 if time < started {
                     self.state
@@ -538,7 +613,7 @@ impl CodexDriver {
                 }
             }
         }
-        let mut transcript = restore_history(thread["turns"].take()).await?;
+        let mut transcript = restore_history(raw_id, thread["turns"].take()).await?;
         if let Some((used, limit)) = context {
             transcript.context.codex(&used, limit);
         }
@@ -564,6 +639,9 @@ impl CodexDriver {
         transcript.context.skills = guard.transcript.context.skills.take();
         transcript.context.mcp = guard.transcript.context.mcp.take();
         guard.open = true;
+        if observed_model.is_some() {
+            guard.model = observed_model;
+        }
         guard.observing_codex = true;
         guard.transcript = transcript;
         guard.bump();
@@ -583,7 +661,7 @@ impl CodexDriver {
         if !self.state.resumed.lock().contains(raw_id) {
             let mut res = rpc.request("thread/resume", resume_params(raw_id)).await?;
             let history = if res.pointer("/thread/turns").is_some_and(Value::is_array) {
-                Some(restore_history(res["thread"]["turns"].take()).await?)
+                Some(restore_history(raw_id, res["thread"]["turns"].take()).await?)
             } else {
                 None
             };
@@ -1120,11 +1198,12 @@ fn handle_request(state: &Arc<CodexState>, rpc_id: Value, method: &str, params: 
     });
 }
 
-async fn restore_history(turns: Value) -> Result<Transcript> {
+async fn restore_history(id: &str, turns: Value) -> Result<Transcript> {
+    let id = id.to_owned();
     tokio::task::spawn_blocking(move || {
         let mut transcript = Transcript::default();
         if let Value::Array(items) = turns {
-            restore_turns(&mut transcript, &items);
+            restore_turns(&id, &mut transcript, &items);
         }
         transcript
     })
@@ -1133,16 +1212,19 @@ async fn restore_history(turns: Value) -> Result<Transcript> {
 }
 
 // Thread history is untrusted. Never follow arbitrary paths supplied by a client.
-fn clipboard_image(path: &str) -> Option<Vec<u8>> {
+pub(super) fn clipboard_image(path: &str) -> Option<Vec<u8>> {
     use std::{io::Read, path::Path};
     let path = Path::new(path);
     let temp = std::env::temp_dir();
     let name = path.file_name()?.to_str()?;
     let token = name
-        .strip_prefix("codex-clipboard-")?
+        .strip_prefix("codex-clipboard-")
+        .or_else(|| name.strip_prefix("clipboard-"))?
         .strip_suffix(".png")?;
     if token.is_empty()
-        || !token.bytes().all(|b| b.is_ascii_alphanumeric())
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         || (path.parent()? != temp && path.parent()? != temp.canonicalize().ok()?)
     {
         return None;
@@ -1176,7 +1258,7 @@ fn clipboard_image(path: &str) -> Option<Vec<u8>> {
     (bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.len() <= LIMIT as usize).then_some(bytes)
 }
 
-fn restore_turns(transcript: &mut Transcript, turns: &[Value]) {
+fn restore_turns(id: &str, transcript: &mut Transcript, turns: &[Value]) {
     let mut skip_local = turns
         .iter()
         .flat_map(|t| t["items"].as_array().into_iter().flatten())
@@ -1191,14 +1273,19 @@ fn restore_turns(transcript: &mut Transcript, turns: &[Value]) {
                 let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
                 if kind == "userMessage" {
                     let text = extract_user_message_text(item);
+                    let (text, uploads) = super::terminal::sent_images::split(id, &text);
                     let images = item["content"]
                         .as_array()
                         .into_iter()
                         .flatten()
                         .filter(|p| matches!(p["type"].as_str(), Some("image" | "localImage")))
                         .count();
+                    let images = images + uploads.len();
                     if !text.is_empty() || images > 0 {
-                        transcript.said_with_images(&text, images);
+                        transcript.said_with_images(text, images);
+                        for bytes in uploads.into_iter().flatten() {
+                            transcript.attach_image(&bytes);
+                        }
                         for block in item["content"].as_array().into_iter().flatten() {
                             if block["type"] == "localImage" {
                                 if skip_local > 0 {
@@ -1440,16 +1527,66 @@ mod tests {
         assert_eq!(tool_names(&tools), Some(vec!["docs / search".to_owned()]));
     }
     #[test]
+    fn reopened_codex_chat_keeps_latest_model_after_large_image_events() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(
+            file.path(),
+            br#"{"type":"turn_context","payload":{"model":"old"}}
+{"type":"turn_context","payload":{"model":"gpt-current"}}
+{"type":"event_msg","payload":{"model":"other"}}"#,
+        )
+        .unwrap();
+        file.as_file().set_len(5 * 1024 * 1024).unwrap();
+        assert_eq!(
+            rollout_model(&rollout_tail(file.path()).unwrap())
+                .or_else(|| earlier_model(file.path()))
+                .as_deref(),
+            Some("gpt-current")
+        );
+    }
+    #[test]
     fn context_in_existing_chats_uses_last_window_not_lifetime_tokens() {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(),br#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":999999},"last_token_usage":{"total_tokens":109400},"model_context_window":400000}}}
 {"type":"event_msg","payload":{"type":"token_count","info":null}}"#).unwrap();
         assert_eq!(
-            rollout_context(file.path()),
+            rollout_context(&rollout_tail(file.path()).unwrap()),
             Some((json!({"total_tokens":109400}), Some(400000)))
         );
     }
     use super::*;
+
+    #[test]
+    fn terminal_screenshot_paths_are_replaced_by_attachment_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("image-1.png");
+        let mut transcript = Transcript::default();
+        restore_turns(
+            "test",
+            &mut transcript,
+            &[json!({"items":[{"type":"userMessage","content":[
+                {"type":"text","text":format!("drag\n[Image #1] {}", path.display())}
+            ]}]})],
+        );
+        let rows = serde_json::to_value(transcript.rows()).unwrap();
+        assert_eq!(rows[0]["text"], "drag");
+        assert_eq!(rows[0]["images"], 1);
+        assert!(rows[0]["imageIds"].is_null());
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(2, 2)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        super::super::terminal::sent_images::remember("test", &path, png.get_ref());
+        let text = format!("[Image #1] {}", path.display());
+        assert!(super::super::terminal::sent_images::split("other", &text).1[0].is_none());
+        restore_turns(
+            "test",
+            &mut transcript,
+            &[json!({"items":[{"type":"userMessage","content":[{"type":"text","text":text}]}]})],
+        );
+        let rows = serde_json::to_value(transcript.rows()).unwrap();
+        assert_eq!(rows[1]["imageIds"].as_array().unwrap().len(), 1);
+    }
 
     #[test]
     fn clipboard_images_have_previews_without_opening_arbitrary_local_files() {
@@ -1465,6 +1602,7 @@ mod tests {
         std::fs::copy(file.path(), other.path()).unwrap();
         let mut transcript = Transcript::default();
         restore_turns(
+            "test",
             &mut transcript,
             &[json!({"items":[{"type":"userMessage","content":[
                 {"type":"localImage","path":file.path()},
@@ -1487,6 +1625,7 @@ mod tests {
         let encoded = STANDARD.encode(png.into_inner());
         let mut transcript = Transcript::default();
         restore_turns(
+            "test",
             &mut transcript,
             &[json!({"items":[{"type":"userMessage","content":[
                 {"type":"image","url":format!("data:image/png;base64,{encoded}")},
@@ -1504,6 +1643,7 @@ mod tests {
     fn image_only_history_exposes_the_count_and_no_data_url() {
         let mut transcript = Transcript::default();
         restore_turns(
+            "test",
             &mut transcript,
             &[
                 json!({"items":[{"type":"userMessage","content":[{"type":"image","url":"data:image/png;base64,secret"}]}]}),

@@ -192,7 +192,7 @@ export type ActivePlace =
   | { kind: "session"; session: string; workspace?: string; agent?: string | null }
   | {
       kind: "draft";
-      conversation?: {commentId?:string;source:string;title:string;text:string};
+      conversation?: {commentId?:string;source:string;title:string;text:string;rows:TranscriptRow[]};
       workspace: string;
       agent: string;
       worktree?: boolean;
@@ -231,7 +231,7 @@ export interface DirectoryPage {
 export type CommandReply =
   | {type:"comments";revision:number;saved?:boolean;notes?:unknown[]}
   | DirectoryPage
-  | { type: "done"; terminal?: boolean; session?: string | null; workspace?: string }
+  | { type: "done"; screen?: string | null; draftImages?: string[] | null; terminal?: boolean; session?: string | null; workspace?: string }
   | { type: "refused"; code?: string; message?: string }
   | { type: "menu"; items: MenuItemOption[] }
   | { type: "image_preview"; bodyBase64: string }
@@ -290,15 +290,31 @@ export type CommandReply =
     };
 
 /** Applies a server `chat` delta (`from` + `rows`) without dropping earlier transcript rows. */
+// A frame replaces the entire suffix. Keep only the final value of overlapping edits.
+export function enqueueTail(batch: ChatPayload[], next: ChatPayload) {
+  const prev = batch.at(-1);
+  if (!prev?.rows || !next.rows || !next.session || prev.session !== next.session ||
+      prev.agent !== next.agent || prev.draft !== next.draft) {
+    batch.push(next);
+    return;
+  }
+  const offset = (next.from ?? 0) - (prev.from ?? 0);
+  if (offset > prev.rows.length) batch.push(next);
+  else if (offset <= 0) batch[batch.length - 1] = next;
+  else batch[batch.length - 1] = {
+    ...next, from: prev.from, rows: prev.rows.slice(0, offset).concat(next.rows),
+  };
+}
+
 export function spliceRows(
-  existing: readonly TranscriptRow[],
+  existing: TranscriptRow[],
   from: number | undefined,
   incoming: readonly TranscriptRow[] | undefined,
 ): TranscriptRow[] {
-  if (!incoming) return [...existing];
+  if (!incoming || (!incoming.length && from === existing.length)) return existing;
   const start = typeof from === "number" && from >= 0 ? from : 0;
   if (start === 0) return [...incoming];
-  return [...existing.slice(0, start), ...incoming];
+  return existing.slice(0, start).concat(incoming);
 }
 
 export interface GroupedTimelineItem {

@@ -1,4 +1,4 @@
-//! Drives Antigravity via `agy acp` (Agent Client Protocol JSON-RPC 2.0 over stdio).
+//! Drives isolated Antigravity and OpenCode sessions via ACP (Agent Client Protocol JSON-RPC 2.0 over stdio).
 mod catalog;
 pub(super) mod progress;
 use std::{
@@ -14,6 +14,13 @@ use tokio::sync::{mpsc, Mutex as AsyncMutex};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+// Menu picks change the displayed session before the subprocess accepts them.
+#[derive(Default)]
+pub(super) struct ConfirmedSettings {
+    mode: Option<String>,
+    model: Option<String>,
+}
+
 const MAX_ACP_READ_BYTES: u64 = 2 * 1024 * 1024;
 
 use crate::{Error, Result};
@@ -23,24 +30,25 @@ use super::{
     process::{build_command, JsonRpcIncoming, JsonRpcProcess, ManagedChild},
     AgentHub, AgentKind, AgentSessionSummary, Prompt, SharedSession,
 };
-use crate::local_app::cli_tools::find_agy_executable;
 use crate::remote::{
     sessions::Verdict,
     transcript::{tail, AskedItem, Todo, ToolView, Transcript},
 };
 
-#[derive(Clone, Default)]
-pub(super) struct AntigravityDriver {
-    state: Arc<AgyState>,
+#[derive(Clone)]
+pub(super) struct AcpDriver {
+    kind: AgentKind,
+    state: Arc<AcpState>,
     store: Option<crate::store::Store>,
 }
 
 #[derive(Default)]
-struct AgyState {
+struct AcpState {
     running: Mutex<HashSet<String>>,
     connect_lock: AsyncMutex<()>,
+    configs: AsyncMutex<HashMap<PathBuf, super::opencode::ConfigVersions>>,
     shutdown: CancellationToken,
-    client: Mutex<Option<AgyConnection>>,
+    client: Mutex<Option<AcpConnection>>,
     sessions: Mutex<HashMap<String, SharedSession>>,
     loaded: Mutex<HashSet<String>>,
     /// Sessions that have completed an initial `session/load` or `session/new` so reconnects may use `session/resume`.
@@ -50,7 +58,7 @@ struct AgyState {
 
 /// Clears partial replay rows if `session/load` fails, times out, or is cancelled mid-stream.
 struct LoadRollbackGuard {
-    state: Arc<AgyState>,
+    state: Arc<AcpState>,
     raw_id: String,
     shared: SharedSession,
     armed: bool,
@@ -68,12 +76,29 @@ impl Drop for LoadRollbackGuard {
 }
 
 #[derive(Clone)]
-struct AgyConnection {
+struct AcpConnection {
     rpc: JsonRpcProcess,
     child: Arc<AsyncMutex<Option<ManagedChild>>>,
 }
 
-impl AntigravityDriver {
+impl Default for AcpDriver {
+    fn default() -> Self {
+        Self {
+            kind: AgentKind::Antigravity,
+            state: Arc::default(),
+            store: None,
+        }
+    }
+}
+
+impl AcpDriver {
+    pub(super) fn opencode() -> Self {
+        Self {
+            kind: AgentKind::Opencode,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn new(store: Option<crate::store::Store>) -> Self {
         Self {
             store,
@@ -89,31 +114,15 @@ impl AntigravityDriver {
     }
 
     async fn executable(&self) -> Result<PathBuf> {
-        if let Some(store) = &self.store {
-            let custom = store.acp_catalog().await?.and_then(|c| c.binary_path);
-            if let Some(path) = custom
-                .as_deref()
-                .map(str::trim)
-                .filter(|path| !path.is_empty())
-            {
-                let path = std::path::absolute(path)?;
-                if !path.is_file() {
-                    return Err(Error::Config("The configured Antigravity CLI is missing. Check the ACP channel path on the computer".into()));
-                }
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    if path.metadata()?.permissions().mode() & 0o111 == 0 {
-                        return Err(Error::Config(
-                            "The configured Antigravity CLI is not executable".into(),
-                        ));
-                    }
-                }
-                return Ok(path);
-            }
+        if self.kind == AgentKind::Opencode {
+            return super::process::resolve_executable("opencode")
+                .ok_or_else(|| Error::Config("OpenCode CLI is not installed".into()));
         }
-        find_agy_executable()
-            .ok_or_else(|| Error::Config("agy (Antigravity CLI) is not installed".into()))
+        let custom = match &self.store {
+            Some(store) => store.acp_catalog().await?.and_then(|c| c.binary_path),
+            None => None,
+        };
+        crate::provider::acp::locate_cli(custom.as_deref())
     }
 
     pub async fn shutdown(&self) {
@@ -144,8 +153,10 @@ impl AntigravityDriver {
         // A path change must not interrupt a running turn or redirect an approval.
         let exe = self.executable().await?;
         let mut cmd = build_command(&exe, &["acp"], None);
-        cmd.env("AGY_CLI_DISABLE_AUTO_UPDATE", "true");
-        let (rpc, mut incoming, mut child) = JsonRpcProcess::spawn(cmd, "antigravity")?;
+        if self.kind == AgentKind::Antigravity {
+            cmd.env("AGY_CLI_DISABLE_AUTO_UPDATE", "true");
+        }
+        let (rpc, mut incoming, mut child) = JsonRpcProcess::spawn(cmd, self.kind.as_str())?;
         let init_result = tokio::select! {
             biased;
             () = self.state.shutdown.cancelled() => Err(Error::Config("Agent workspace is shutting down".into())),
@@ -178,13 +189,19 @@ impl AntigravityDriver {
                 == Some(true),
             std::sync::atomic::Ordering::Release,
         );
-        *self.state.client.lock() = Some(AgyConnection {
+        let child = Arc::new(AsyncMutex::new(Some(child)));
+        let identity = Arc::downgrade(&child);
+        *self.state.client.lock() = Some(AcpConnection {
             rpc: rpc.clone(),
-            child: Arc::new(AsyncMutex::new(Some(child))),
+            child,
         });
         let state = Arc::clone(&self.state);
         tokio::spawn(async move {
             while let Some(msg) = incoming.recv().await {
+                // A retired process must not publish updates into its replacement.
+                if identity.strong_count() == 0 {
+                    break;
+                }
                 match msg {
                     JsonRpcIncoming::Notification { method, params } => {
                         if method == "session/update" {
@@ -195,13 +212,22 @@ impl AntigravityDriver {
                         handle_request(&state, id, &method, params);
                     }
                     JsonRpcIncoming::Closed => {
+                        let _connect = state.connect_lock.lock().await;
+                        if !state
+                            .client
+                            .lock()
+                            .as_ref()
+                            .is_some_and(|c| identity.ptr_eq(&Arc::downgrade(&c.child)))
+                        {
+                            break;
+                        }
                         state.loaded.lock().clear();
                         let active: Vec<SharedSession> =
                             state.sessions.lock().values().cloned().collect();
                         for shared in active {
                             let mut guard = shared.lock();
                             if guard.transcript.running().is_some() {
-                                guard.finish_turn(Some("Antigravity ACP connection closed".into()));
+                                guard.finish_turn(Some("ACP connection closed".into()));
                             }
                         }
                         *state.client.lock() = None;
@@ -222,14 +248,22 @@ impl AntigravityDriver {
         let Ok(rpc) = self.ensure_connected().await else {
             return Vec::new();
         };
-        let Ok(result) = rpc.request("session/list", json!({})).await else {
-            return Vec::new();
-        };
-        let items = result
-            .get("sessions")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+        let mut params = json!({});
+        let mut cursors = HashSet::new();
+        let mut items = Vec::new();
+        while let Ok(mut result) = rpc.request("session/list", params).await {
+            let Some(page) = result.get_mut("sessions").and_then(Value::as_array_mut) else {
+                break;
+            };
+            items.append(page);
+            let Some(cursor) = result.get("nextCursor").and_then(Value::as_str) else {
+                break;
+            };
+            if cursor.is_empty() || !cursors.insert(cursor.to_owned()) {
+                break;
+            }
+            params = json!({"cursor":cursor});
+        }
         items
             .into_iter()
             .filter_map(|item| {
@@ -251,10 +285,10 @@ impl AntigravityDriver {
                     .and_then(Value::as_str)
                     .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
                     .map(|dt| dt.timestamp_millis())
-                    .unwrap_or_else(now_ms);
+                    .unwrap_or_default();
                 Some(AgentSessionSummary {
-                    id: AgentKind::Antigravity.format_session_id(&raw_id),
-                    agent: AgentKind::Antigravity,
+                    id: self.kind.format_session_id(&raw_id),
+                    agent: self.kind,
                     workspace,
                     title,
                     state: "idle",
@@ -264,13 +298,61 @@ impl AntigravityDriver {
             .collect()
     }
 
+    // OpenCode caches providers for the process lifetime. Serialize only setup,
+    // through prompt acceptance, so a refresh never kills a concurrent turn.
+    async fn prepare_workspace(
+        &self,
+        workspace: &str,
+    ) -> Result<
+        Option<tokio::sync::MutexGuard<'_, HashMap<PathBuf, super::opencode::ConfigVersions>>>,
+    > {
+        if self.kind != AgentKind::Opencode {
+            return Ok(None);
+        }
+        let mut configs = self.state.configs.lock().await;
+        let root = Path::new(workspace);
+        let current = super::opencode::config_versions(root);
+        if configs
+            .get(root)
+            .is_some_and(|previous| *previous != current)
+        {
+            let _connect = self.state.connect_lock.lock().await;
+            let sessions: Vec<_> = self.state.sessions.lock().values().cloned().collect();
+            if sessions
+                .iter()
+                .any(|s| s.lock().transcript.running().is_some())
+            {
+                return Err(Error::Provider(
+                    "OpenCode settings changed. Retry after the active turn finishes.".into(),
+                ));
+            }
+            let old = self.state.client.lock().take();
+            self.state.loaded.lock().clear();
+            configs.clear();
+            if let Some(old) = old {
+                if let Some(mut child) = old.child.lock().await.take() {
+                    child.terminate().await;
+                }
+            }
+        }
+        configs.insert(root.to_owned(), current);
+        Ok(Some(configs))
+    }
+
     pub async fn attach(&self, raw_id: &str, shared: &SharedSession) -> Result<()> {
+        let workspace = shared.lock().workspace.clone();
+        let _setup = self.prepare_workspace(&workspace).await?;
+        self.attach_session(raw_id, shared).await
+    }
+
+    async fn attach_session(&self, raw_id: &str, shared: &SharedSession) -> Result<()> {
         self.state
             .sessions
             .lock()
             .insert(raw_id.to_owned(), Arc::clone(shared));
         let rpc = self.ensure_connected().await?;
         if !self.state.loaded.lock().contains(raw_id) {
+            shared.lock().acp_confirmed = ConfirmedSettings::default();
             let cwd = shared.lock().workspace.clone();
             let effective_cwd = if cwd.is_empty() { "." } else { &cwd };
             // ACP v1 replays history only on load. Only reconnect after a completed load/new may use resume.
@@ -308,7 +390,9 @@ impl AntigravityDriver {
             self.state.history_complete.lock().insert(raw_id.to_owned());
             self.state.loaded.lock().insert(raw_id.to_owned());
             apply_session_metadata(shared, &res);
-            catalog::discover(shared);
+            if self.kind == AgentKind::Antigravity {
+                catalog::discover(shared);
+            }
         }
         let mut guard = shared.lock();
         guard.open = true;
@@ -325,6 +409,7 @@ impl AntigravityDriver {
         mode: Option<&str>,
         effort: Option<&str>,
     ) -> Result<SharedSession> {
+        let setup = self.prepare_workspace(workspace).await?;
         let rpc = self.ensure_connected().await?;
         let res = rpc
             .request(
@@ -338,22 +423,24 @@ impl AntigravityDriver {
         let raw_id = res
             .get("sessionId")
             .and_then(Value::as_str)
-            .ok_or_else(|| Error::Provider("antigravity session/new missing sessionId".into()))?
+            .ok_or_else(|| Error::Provider("ACP session/new missing sessionId".into()))?
             .to_owned();
         self.state.history_complete.lock().insert(raw_id.clone());
         self.state.loaded.lock().insert(raw_id.clone());
 
-        let full_id = AgentKind::Antigravity.format_session_id(&raw_id);
+        let full_id = self.kind.format_session_id(&raw_id);
         let title: String = prompt.text.chars().take(60).collect();
-        let shared =
-            hub.get_or_create_session(&full_id, AgentKind::Antigravity, workspace.into(), title);
+        let shared = hub.get_or_create_session(&full_id, self.kind, workspace.into(), title);
         apply_session_metadata(&shared, &res);
-        catalog::discover(&shared);
+        if self.kind == AgentKind::Antigravity {
+            catalog::discover(&shared);
+        }
         shared.lock().open = true;
         self.state
             .sessions
             .lock()
             .insert(raw_id.clone(), Arc::clone(&shared));
+        drop(setup);
         self.send(hub, &raw_id, &shared, prompt, model, mode, effort)
             .await?;
         Ok(shared)
@@ -370,6 +457,8 @@ impl AntigravityDriver {
         mode: Option<&str>,
         effort: Option<&str>,
     ) -> Result<()> {
+        let workspace = shared.lock().workspace.clone();
+        let _setup = self.prepare_workspace(&workspace).await?;
         let rpc = self.ensure_connected().await?;
         if !prompt.images.is_empty()
             && !self
@@ -377,23 +466,28 @@ impl AntigravityDriver {
                 .supports_images
                 .load(std::sync::atomic::Ordering::Acquire)
         {
-            return Err(Error::Provider(
-                "Antigravity ACP does not support image prompts".into(),
-            ));
+            return Err(Error::Provider("ACP does not support image prompts".into()));
         }
-        self.attach(raw_id, shared).await?;
+        self.attach_session(raw_id, shared).await?;
 
-        if let Some(mode) = mode.filter(|m| !m.is_empty()) {
+        if let Some(mode) = mode
+            .filter(|m| !m.is_empty() && shared.lock().acp_confirmed.mode.as_deref() != Some(*m))
+        {
+            shared.lock().acp_confirmed.mode = None;
             rpc.request(
                 "session/set_mode",
                 json!({"sessionId":raw_id,"modeId":mode}),
             )
             .await?;
-            shared.lock().mode = Some(mode.to_owned());
+            let mut guard = shared.lock();
+            guard.mode = Some(mode.to_owned());
+            guard.acp_confirmed.mode = guard.mode.clone();
         }
         let mut effort = effort;
         // T3 Code provider-acp/server/adapter.ts selects the model via its advertised config.
-        if let Some(model) = model.filter(|m| !m.is_empty()) {
+        if let Some(model) = model
+            .filter(|m| !m.is_empty() && shared.lock().acp_confirmed.model.as_deref() != Some(*m))
+        {
             let (config, changed) = {
                 let guard = shared.lock();
                 if !guard.available_models.is_empty()
@@ -403,7 +497,7 @@ impl AntigravityDriver {
                         .any(|entry| entry["id"] == model)
                 {
                     return Err(Error::Provider(format!(
-                        "Antigravity model '{model}' is unavailable for this account"
+                        "ACP model '{model}' is unavailable for this account"
                     )));
                 }
                 (
@@ -411,6 +505,7 @@ impl AntigravityDriver {
                     guard.model.as_deref() != Some(model),
                 )
             };
+            shared.lock().acp_confirmed.model = None;
             let result = if let Some(id) = config {
                 rpc.request(
                     "session/set_config_option",
@@ -440,13 +535,14 @@ impl AntigravityDriver {
                 .filter(|m| !m.is_empty());
             let mut guard = shared.lock();
             guard.model = Some(reported.unwrap_or(model).to_owned());
+            guard.acp_confirmed.model = guard.model.clone();
             if let Some(actual) = reported.filter(|id| *id != model) {
                 if guard.selected_model.as_ref().is_some_and(|m| m.id == model) {
                     guard.selected_model = None;
                 }
                 guard.bump();
                 return Err(Error::Provider(format!(
-                    "Antigravity selected model {actual} instead of requested {model}"
+                    "ACP selected model {actual} instead of requested {model}"
                 )));
             }
             if changed && result["configOptions"].is_array() {
@@ -456,7 +552,7 @@ impl AntigravityDriver {
         }
         if let Some(effort) = effort.filter(|e| !e.is_empty()) {
             let config_id = shared.lock().thought_config_id.clone().ok_or_else(|| {
-                Error::Provider("Antigravity session has no thinking level option".into())
+                Error::Provider("ACP session has no thinking level option".into())
             })?;
             let result = rpc
                 .request(
@@ -469,7 +565,7 @@ impl AntigravityDriver {
         }
 
         let turn_id = Uuid::new_v4().to_string();
-        let params = json!({"sessionId":raw_id,"prompt":prompt.content(AgentKind::Antigravity)});
+        let params = json!({"sessionId":raw_id,"prompt":prompt.content(self.kind)});
         let response;
         {
             let mut guard = shared.lock();
@@ -514,6 +610,7 @@ fn apply_session_metadata(shared: &SharedSession, res: &Value) {
     let mut guard = shared.lock();
     if let Some(current_mode) = res.pointer("/modes/currentModeId").and_then(Value::as_str) {
         guard.mode = Some(current_mode.to_owned());
+        guard.acp_confirmed.mode = guard.mode.clone();
     }
     if let Some(modes) = res
         .pointer("/modes/availableModes")
@@ -533,6 +630,7 @@ fn apply_session_metadata(shared: &SharedSession, res: &Value) {
         .and_then(Value::as_str)
     {
         guard.model = Some(current_model.to_owned());
+        guard.acp_confirmed.model = guard.model.clone();
     }
     if let Some(models) = res
         .pointer("/models/availableModels")
@@ -560,9 +658,23 @@ fn apply_session_metadata(shared: &SharedSession, res: &Value) {
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             // T3 AntigravityConfig.antigravityModelOptions accepts grouped and flat choices.
+            if id == "mode" && opt["type"] == "select" {
+                guard.mode = opt["currentValue"].as_str().map(str::to_owned);
+                guard.acp_confirmed.mode = guard.mode.clone();
+                guard.available_modes = opt["options"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|item| {
+                        let value = item["value"].as_str()?;
+                        Some(json!({"id":value, "name":item["name"].as_str().unwrap_or(value)}))
+                    })
+                    .collect();
+            }
             if id == "model" && opt["type"] == "select" {
                 guard.model_config_id = Some(id.to_owned());
                 guard.model = opt["currentValue"].as_str().map(str::to_owned);
+                guard.acp_confirmed.model = guard.model.clone();
                 guard.available_models = opt["options"]
                     .as_array()
                     .into_iter()
@@ -608,7 +720,7 @@ fn apply_session_metadata(shared: &SharedSession, res: &Value) {
     }
 }
 
-fn handle_session_update(state: &Arc<AgyState>, params: &Value) {
+fn handle_session_update(state: &Arc<AcpState>, params: &Value) {
     let session_id = params
         .get("sessionId")
         .and_then(Value::as_str)
@@ -840,6 +952,7 @@ fn handle_session_update(state: &Arc<AgyState>, params: &Value) {
         "current_mode_update" => {
             if let Some(mode) = update.get("currentModeId").and_then(Value::as_str) {
                 guard.mode = Some(mode.to_owned());
+                guard.acp_confirmed.mode = guard.mode.clone();
             }
         }
         _ => {}
@@ -847,7 +960,7 @@ fn handle_session_update(state: &Arc<AgyState>, params: &Value) {
     guard.bump();
 }
 
-fn handle_request(state: &Arc<AgyState>, rpc_id: Value, method: &str, params: Value) {
+fn handle_request(state: &Arc<AcpState>, rpc_id: Value, method: &str, params: Value) {
     match method {
         "session/request_permission" => {
             let session_id = params
@@ -1028,7 +1141,7 @@ fn count_diff_lines(old_text: &str, new_text: &str) -> (i32, i32) {
 }
 
 fn resolve_scoped_path(
-    state: &Arc<AgyState>,
+    state: &Arc<AcpState>,
     session_id: Option<&str>,
     raw_path: &str,
     for_write: bool,
@@ -1109,7 +1222,7 @@ mod tests {
         let secret = outside.path().join("secret.txt");
         std::fs::write(&secret, "nope").unwrap();
 
-        let state = Arc::new(AgyState::default());
+        let state = Arc::new(AcpState::default());
         let session = Arc::new(Mutex::new(AgentSessionState::new(
             "antigravity:s1".into(),
             AgentKind::Antigravity,
@@ -1125,7 +1238,7 @@ mod tests {
 
     #[test]
     fn grouped_models_and_live_config_updates_come_from_the_cli() {
-        let driver = AntigravityDriver::default();
+        let driver = AcpDriver::default();
         let session = AgentHub::new().get_or_create_session(
             "antigravity:x",
             AgentKind::Antigravity,
@@ -1185,7 +1298,7 @@ mod tests {
 
     #[test]
     fn partial_tool_call_update_merges_existing_fields_and_preserves_loading() {
-        let driver = AntigravityDriver::default();
+        let driver = AcpDriver::default();
         let session = AgentHub::new().get_or_create_session(
             "antigravity:tool-merge",
             AgentKind::Antigravity,
@@ -1259,7 +1372,7 @@ mod tests {
 
     #[test]
     fn user_message_chunks_coalesce_during_replay_and_do_not_duplicate_live_prompt() {
-        let driver = AntigravityDriver::default();
+        let driver = AcpDriver::default();
         let session = AgentHub::new().get_or_create_session(
             "antigravity:chunks",
             AgentKind::Antigravity,
@@ -1398,19 +1511,167 @@ echo '{{"id":2,"result":{{"source":"{name}"}}}}'
         }
     }
 
-    fn fixture(script: &str) -> (AntigravityDriver, tempfile::TempDir) {
+    fn fixture(script: &str) -> (AcpDriver, tempfile::TempDir) {
         let home = tempfile::tempdir().unwrap();
         let mut cmd = build_command(Path::new("/bin/sh"), &["-ec", script], None);
         cmd.current_dir(home.path())
             .env_clear()
             .env("HOME", home.path());
         let (rpc, _incoming, child) = JsonRpcProcess::spawn(cmd, "fixture").unwrap();
-        let driver = AntigravityDriver::default();
-        *driver.state.client.lock() = Some(AgyConnection {
+        let driver = AcpDriver::default();
+        *driver.state.client.lock() = Some(AcpConnection {
             rpc,
             child: Arc::new(AsyncMutex::new(Some(child))),
         });
         (driver, home)
+    }
+
+    #[tokio::test]
+    async fn opening_a_deep_link_during_discovery_keeps_the_original_project_and_title() {
+        let (driver, _home) = fixture(
+            r#"
+            read -r line
+            case "$line" in *session/load*'/original-project'*) ;; *) exit 1;; esac
+            echo '{"id":1,"result":{}}'
+            "#,
+        );
+        let hub = AgentHub::new();
+        *hub.inner.opencode.state.client.lock() = driver.state.client.lock().take();
+        let id = "opencode:deep-link";
+        let discover = async {
+            tokio::task::yield_now().await;
+            hub.inner.discovered.lock().insert(
+                AgentKind::Opencode,
+                vec![super::super::AgentSessionSummary {
+                    id: id.into(),
+                    agent: AgentKind::Opencode,
+                    workspace: "/original-project".into(),
+                    title: "Original".into(),
+                    state: "idle",
+                    updated_ms: 42,
+                }],
+            );
+            hub.bump_overview();
+        };
+        let (opened, ()) = tokio::join!(hub.attach(id), discover);
+        let session = opened.unwrap();
+        let guard = session.lock();
+        assert_eq!(guard.workspace, "/original-project");
+        assert_eq!(guard.title, "Original");
+        assert_eq!(guard.updated_ms, 42);
+    }
+
+    #[tokio::test]
+    async fn changed_opencode_config_waits_for_active_turns_then_releases_only_the_old_client() {
+        let (mut driver, home) = fixture(
+            r#"
+            read -r line
+            echo '{"id":1,"result":{}}'
+            read -r line
+            "#,
+        );
+        driver.kind = AgentKind::Opencode;
+        let hub = AgentHub::new();
+        let shared = hub.get_or_create_session(
+            "opencode:x",
+            AgentKind::Opencode,
+            home.path().display().to_string(),
+            String::new(),
+        );
+        driver.attach("x", &shared).await.unwrap();
+        shared.lock().transcript.start_turn("running".into());
+        std::fs::write(home.path().join("opencode.json"), "{}").unwrap();
+        let result = driver.attach("x", &shared).await;
+        assert!(
+            result.is_err(),
+            "must not reuse stale settings or interrupt an active prompt"
+        );
+        assert!(driver.state.client.lock().is_some());
+        assert_eq!(shared.lock().transcript.running(), Some("running"));
+        shared.lock().finish_turn(None);
+        driver
+            .prepare_workspace(home.path().to_str().unwrap())
+            .await
+            .unwrap();
+        assert!(driver.state.client.lock().is_none());
+        assert!(!driver.state.loaded.lock().contains("x"));
+        assert!(driver.state.history_complete.lock().contains("x"));
+    }
+
+    #[tokio::test]
+    async fn reopened_opencode_models_keep_their_provider_and_nested_model_id() {
+        let hub = AgentHub::new();
+        let session = hub.get_or_create_session(
+            "opencode:reopened",
+            AgentKind::Opencode,
+            "/tmp".into(),
+            String::new(),
+        );
+        apply_session_metadata(
+            &session,
+            &json!({"configOptions":[{"id":"model","type":"select","options":[
+                {"value":"local/org/model","name":"Local/Model"},
+                {"value":"remote/org/model","name":"Model"},
+                {"value":"missing-provider","name":"Invalid"}
+            ]}]}),
+        );
+        let store = crate::store::Store::connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let models = crate::remote::models::Models::new(store, None);
+        let choices = hub
+            .model_choices(
+                &models,
+                AgentKind::Opencode,
+                Some("opencode:reopened"),
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(choices[0].provider.as_deref(), Some("local"));
+        assert_eq!(choices[0].id, "local/org/model");
+        assert_eq!(choices[1].provider.as_deref(), Some("remote"));
+        assert_eq!(choices.len(), 2);
+    }
+
+    #[test]
+    fn opencode_session_reports_custom_modes_and_the_active_mode_via_config_options() {
+        let hub = AgentHub::new();
+        let session = hub.get_or_create_session(
+            "opencode:x",
+            AgentKind::Opencode,
+            "/tmp".into(),
+            String::new(),
+        );
+        apply_session_metadata(
+            &session,
+            &json!({"configOptions":[{"id":"mode","category":"mode","type":"select","currentValue":"review","options":[{"value":"review","name":"Review"}]}]}),
+        );
+        assert_eq!(session.lock().mode.as_deref(), Some("review"));
+        assert_eq!(
+            hub.menu_items(AgentKind::Opencode, Some("opencode:x"), "mode"),
+            vec![json!({"id":"review","name":"Review"})]
+        );
+    }
+
+    #[tokio::test]
+    async fn opencode_keeps_older_sessions_and_stops_at_a_repeated_cursor() {
+        let (mut driver, _home) = fixture(
+            r#"
+            read -r line
+            echo '{"jsonrpc":"2.0","id":1,"result":{"sessions":[{"sessionId":"new","cwd":"/repo"}],"nextCursor":"page2"}}'
+            read -r line
+            case "$line" in *page2*) ;; *) exit 1;; esac
+            echo '{"jsonrpc":"2.0","id":2,"result":{"sessions":[{"sessionId":"old","cwd":"/repo"}],"nextCursor":"page2"}}'
+        "#,
+        );
+        driver.kind = AgentKind::Opencode;
+        let rows = driver.list_sessions().await;
+        assert_eq!(
+            rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["opencode:new", "opencode:old"]
+        );
+        assert_eq!(rows[0].updated_ms, 0);
     }
 
     #[tokio::test]
@@ -1676,6 +1937,81 @@ echo '{{"id":2,"result":{{"source":"{name}"}}}}'
     }
 
     #[tokio::test]
+    async fn confirmed_settings_go_straight_to_prompt_but_local_edits_and_reconnects_reapply() {
+        let (driver, _home) = fixture(
+            r#"
+            read -r line
+            case "$line" in *session/new*) ;; *) exit 1;; esac
+            echo '{"id":1,"result":{"sessionId":"x","modes":{"currentModeId":"build"},"models":{"currentModelId":"p/m"}}}'
+            read -r line
+            case "$line" in *session/prompt*) ;; *) exit 2;; esac
+            echo '{"id":2,"result":{"stopReason":"end_turn"}}'
+            read -r line
+            case "$line" in *session/set_mode*'"modeId":"plan"'*) ;; *) exit 3;; esac
+            echo '{"id":3,"result":{}}'
+            read -r line
+            case "$line" in *session/prompt*) ;; *) exit 4;; esac
+            echo '{"id":4,"result":{"stopReason":"end_turn"}}'
+            read -r line
+            case "$line" in *session/resume*) ;; *) exit 5;; esac
+            echo '{"id":5,"result":{}}'
+            read -r line
+            case "$line" in *session/set_mode*) ;; *) exit 6;; esac
+            echo '{"id":6,"result":{}}'
+            read -r line
+            case "$line" in *session/set_model*) ;; *) exit 7;; esac
+            echo '{"id":7,"result":{}}'
+            read -r line
+            case "$line" in *session/prompt*) ;; *) exit 8;; esac
+            echo '{"id":8,"result":{"stopReason":"end_turn"}}'
+        "#,
+        );
+        let hub = AgentHub::new();
+        let shared = driver
+            .create_and_send(
+                &hub,
+                "/tmp",
+                Prompt::text("first"),
+                Some("p/m"),
+                Some("build"),
+                None,
+            )
+            .await
+            .unwrap();
+        for turn in 1..=3 {
+            if turn == 2 {
+                shared.lock().mode = Some("plan".into());
+            }
+            if turn == 3 {
+                driver.state.loaded.lock().clear();
+            }
+            if turn > 1 {
+                driver
+                    .send(
+                        &hub,
+                        "x",
+                        &shared,
+                        Prompt::text("continue"),
+                        Some("p/m"),
+                        Some("plan"),
+                        None,
+                    )
+                    .await
+                    .unwrap();
+            }
+            tokio::time::timeout(Duration::from_secs(3), async {
+                while shared.lock().transcript.running().is_some() {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+            assert!(shared.lock().snapshot().status["error"].is_null());
+        }
+        assert_eq!(shared.lock().snapshot().rows.len(), 3);
+    }
+
+    #[tokio::test]
     async fn second_prompt_reuses_the_created_session() {
         let (driver, _home) = fixture(
             r#"
@@ -1767,8 +2103,8 @@ echo '{{"id":2,"result":{{"source":"{name}"}}}}'
             .env_clear()
             .env("HOME", home.path());
         let (rpc, mut incoming, child) = JsonRpcProcess::spawn(cmd, "fixture").unwrap();
-        let driver = AntigravityDriver::default();
-        *driver.state.client.lock() = Some(AgyConnection {
+        let driver = AcpDriver::default();
+        *driver.state.client.lock() = Some(AcpConnection {
             rpc,
             child: Arc::new(AsyncMutex::new(Some(child))),
         });

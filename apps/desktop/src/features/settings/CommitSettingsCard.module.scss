@@ -72,3 +72,8 @@
 @media (max-width: 680px) {
   .select { width: 68%; }
 }
+
+.connectionStatus {
+  flex: none;
+  white-space: nowrap;
+}

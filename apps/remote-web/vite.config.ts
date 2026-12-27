@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -7,7 +8,27 @@ const mobileBuild = process.env.VITE_MOBILE === "1";
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    !mobileBuild && {
+      name: "queryone-browser-install",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "manifest.webmanifest",
+          source: readFileSync(path.resolve(import.meta.dirname, "manifest.webmanifest")),
+        });
+      },
+      transformIndexHtml() {
+        return [
+          { tag: "link", attrs: { rel: "manifest", href: "./manifest.webmanifest" } },
+          { tag: "link", attrs: { rel: "apple-touch-icon", href: "./icon-256.png" } },
+        ];
+      },
+    },
+  ],
   resolve: {
     alias: {
       "~": path.resolve(import.meta.dirname, "src"),

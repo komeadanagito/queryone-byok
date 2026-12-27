@@ -13,3 +13,10 @@ it("resumes following at the bottom despite fractional pixels and WebKit overscr
     expect(atTimelineEnd({scrollHeight: 1200, clientHeight: 600, scrollTop})).toBe(true);
   }
 });
+
+import { keepFollowing } from "./timelineScroll";
+it("keeps the tail pinned during measurement but releases it on an upward scroll", () => {
+  expect(keepFollowing(true, 100, {scrollTop:100,scrollHeight:760,clientHeight:600})).toBe(true);
+  expect(keepFollowing(true, 100, {scrollTop:99,scrollHeight:760,clientHeight:600})).toBe(false);
+  expect(keepFollowing(false, 100, {scrollTop:101,scrollHeight:760,clientHeight:600})).toBe(false);
+});

@@ -90,11 +90,11 @@ jobs:
             target: ""
           - platform: macos-aarch64
             os: macos-latest
-            args: "--bundles dmg --target aarch64-apple-darwin"
+            args: "--bundles app,dmg --target aarch64-apple-darwin"
             target: aarch64-apple-darwin
           - platform: macos-x86_64
             os: macos-latest
-            args: "--bundles dmg --target x86_64-apple-darwin"
+            args: "--bundles app,dmg --target x86_64-apple-darwin"
             target: x86_64-apple-darwin
 
     runs-on: ${{ matrix.os }}
@@ -128,6 +128,9 @@ jobs:
         working-directory: apps/desktop
         run: npm ci
 
+      - name: Enable signed desktop updater bundles
+        run: node .github/scripts/enable-updater.mjs
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -141,7 +144,8 @@ jobs:
           releaseBody: ${{ contains(needs.prepare.outputs.version, '-') && 'Beta release. Download the installer for your platform from the assets below.' || 'Download the installer for your platform from the assets below.' }}
           releaseDraft: true
           prerelease: false
-          uploadUpdaterJson: false
+          uploadUpdaterJson: true
+          uploadUpdaterSignatures: true
           args: ${{ matrix.args }}
 
       - name: Package and sign Windows portable updater asset
@@ -166,6 +170,14 @@ jobs:
             throw "Windows updater archive signature was not generated"
           }
 
+      - name: Package Linux updater archive
+        if: matrix.platform == 'linux-x86_64'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p portable-update
+          tar -czf "portable-update/queryone-byok-${VERSION}-linux-amd64.tar.gz" -C target/release queryone-byok-desktop
+
       - name: Record macOS DMG asset name
         if: contains(matrix.platform, 'macos')
         shell: bash
@@ -173,14 +185,18 @@ jobs:
           mkdir -p portable-update
           dmg=$(find "target/${{ matrix.target }}/release/bundle/dmg" -maxdepth 1 -name '*.dmg' -print -quit)
           test -n "${dmg}"
+          arch=arm64
           key=darwin-aarch64
           if [[ "${{ matrix.platform }}" = "macos-x86_64" ]]; then
+            arch=amd64
             key=darwin-x86_64
           fi
+          app=$(find "target/${{ matrix.target }}/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)
+          test -d "$app"
+          tar -czf "portable-update/queryone-byok-${{ needs.prepare.outputs.version }}-macos-$arch.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
           basename "${dmg}" > "portable-update/${key}.txt"
 
       - uses: actions/upload-artifact@v4
-        if: matrix.platform != 'linux-x86_64'
         with:
           name: portable-update-${{ matrix.platform }}
           path: portable-update/*
@@ -218,6 +234,18 @@ jobs:
             --macos-amd64-asset "${macos_amd64}" \
             --output portable-update/portable-latest.json
 
+      - name: Verify signed update metadata and generate legacy manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          gh release download "v${VERSION}" -p latest.json -D portable-update
+          gh release view "v${VERSION}" --json databaseId --jq .databaseId > release-id.txt
+          gh api "repos/${GITHUB_REPOSITORY}/releases/$(cat release-id.txt)" > release.json
+          node .github/scripts/normalize-tauri-update.mjs --manifest portable-update/latest.json --release release.json --repository "$GITHUB_REPOSITORY" --version "$VERSION"
+          node -e 'const platforms = require("./portable-update/latest.json").platforms; for (const key of ["windows-x86_64","darwin-aarch64","darwin-x86_64","linux-x86_64"]) if (!platforms[key]?.signature) throw Error(key)'
+          node .github/scripts/generate-legacy-update.mjs --version "$VERSION" --repository "$GITHUB_REPOSITORY" --assets-dir portable-update --output portable-update/update.json
+
       - name: Upload portable updater assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -227,10 +255,20 @@ jobs:
             "portable-update/queryone-byok-${VERSION}-windows-amd64.zip" \
             "portable-update/queryone-byok-${VERSION}-windows-amd64.zip.sig" \
             "portable-update/portable-latest.json" \
+            portable-update/*.tar.gz \
+            portable-update/update.json \
+            portable-update/latest.json \
             --clobber
 
       - name: Publish the completed release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: gh release edit "v${VERSION}" --draft=false --latest
+        run: |
+          gh release edit "v${VERSION}" --draft=false --latest --notes "QueryOne BYOK v${VERSION}
+
+          - macOS 和 Windows 的更新提示可直接下载、安装并重启。网络临时中断时自动重试，支持断点续传。此功能从安装本版后的下一次更新生效。
+          - 优化长对话滚动、流式消息、图片缓存和后台资源占用。
+          - 改进 IDE 分栏、项目会话切换和弹性动效。
+
+          macOS 请按芯片选择 aarch64 或 x64 的 DMG，Windows 请选择 setup.exe，Linux 可使用 AppImage 或 deb。"

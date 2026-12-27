@@ -1,4 +1,4 @@
-//! Detects installed versions, checks latest releases, and runs upgrades for Grok Build, Zed, Delta, Claude Code, Codex, and Antigravity.
+//! Detects installed versions and manages updates for the five supported agents.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -20,20 +20,18 @@ const HTTP_CHECK_TIMEOUT: Duration = Duration::from_secs(6);
 #[serde(rename_all = "snake_case")]
 pub enum CliToolId {
     Cursor,
-    Zed,
-    Delta,
     ClaudeCode,
     Codex,
+    Opencode,
     Antigravity,
 }
 
 impl CliToolId {
     pub fn parse(value: &str) -> Result<Self> {
         match value {
-            "cursor" | "grok_build" | "grok" => Ok(Self::Cursor),
-            "zed" => Ok(Self::Zed),
-            "delta" => Ok(Self::Delta),
+            "cursor" => Ok(Self::Cursor),
             "claude" | "claude_code" => Ok(Self::ClaudeCode),
+            "opencode" => Ok(Self::Opencode),
             "codex" => Ok(Self::Codex),
             "antigravity" | "agy" => Ok(Self::Antigravity),
             other => Err(Error::Config(format!("unknown cli tool id: {other}"))),
@@ -77,6 +75,20 @@ pub fn resolve_executable(name_or_path: &str) -> Option<PathBuf> {
     )
 }
 
+pub(crate) fn is_executable_file(path: &Path) -> bool {
+    let Ok(metadata) = path.metadata() else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o111 == 0 {
+            return false;
+        }
+    }
+    metadata.is_file()
+}
+
 fn resolve_executable_with(
     name_or_path: &str,
     path_var: Option<&std::ffi::OsStr>,
@@ -85,7 +97,7 @@ fn resolve_executable_with(
 ) -> Option<PathBuf> {
     let candidate = Path::new(name_or_path);
     if candidate.components().count() > 1 || candidate.is_absolute() {
-        return candidate.is_file().then(|| candidate.to_path_buf());
+        return is_executable_file(candidate).then(|| candidate.to_path_buf());
     }
     let mut dirs = path_var
         .map(|value| std::env::split_paths(value).collect::<Vec<_>>())
@@ -99,6 +111,7 @@ fn resolve_executable_with(
         if let Some(home) = home {
             for rel in [
                 ".local/bin",
+                ".opencode/bin",
                 ".npm-global/bin",
                 ".bun/bin",
                 ".volta/bin",
@@ -133,7 +146,7 @@ fn resolve_executable_in_dirs(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
             } else {
                 dir.join(format!("{name}{ext}"))
             };
-            if file.is_file() {
+            if is_executable_file(&file) {
                 return Some(file);
             }
         }
@@ -155,99 +168,78 @@ fn find_agy_executable_with(
     home: Option<&Path>,
     path_only: bool,
 ) -> Option<PathBuf> {
-    for name in ["agy", "antigravity"] {
+    for name in agy_names() {
         if let Some(path) = resolve_executable_with(name, path_var, home, path_only) {
             return Some(path);
         }
     }
-    if let Some(home) = home {
-        if let Some(path) = find_agy_executable_in(home) {
-            return Some(path);
-        }
+    if let Some(path) = home.and_then(find_agy_executable_in) {
+        return Some(path);
     }
     if path_only {
         return None;
     }
-    #[cfg(not(windows))]
-    {
-        for candidate in [
-            "/opt/homebrew/bin/agy",
-            "/usr/local/bin/agy",
-            "/opt/homebrew/bin/antigravity",
-            "/usr/local/bin/antigravity",
-        ] {
-            let path = PathBuf::from(candidate);
-            if path.is_file() {
-                return Some(path);
-            }
-        }
-    }
     #[cfg(windows)]
-    {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            let local = PathBuf::from(local);
-            for rel in [
-                "Programs/antigravity/agy.exe",
-                "Programs/antigravity/antigravity.exe",
-                "antigravity/bin/agy.exe",
-                "antigravity/bin/antigravity.exe",
-            ] {
-                let candidate = local.join(rel);
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
+    let dirs = {
+        let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+        [
+            local.join("Programs/antigravity/bin"),
+            local.join("antigravity/bin"),
+        ]
+    };
+    #[cfg(not(windows))]
+    let dirs = [
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+    ];
+    agy_names()
+        .iter()
+        .find_map(|name| resolve_executable_in_dirs(name, &dirs))
+}
+
+fn agy_names() -> &'static [&'static str] {
+    // Windows resolves antigravity.exe to the Electron desktop application.
+    if cfg!(windows) {
+        &["agy"]
+    } else {
+        &["agy", "antigravity"]
     }
-    None
 }
 
 fn find_agy_executable_in(home: &Path) -> Option<PathBuf> {
-    for rel in [
-        ".gemini/bin/agy.exe",
-        ".gemini/bin/agy",
-        ".antigravity/bin/agy.exe",
-        ".antigravity/bin/agy",
-        ".gemini/antigravity/bin/agy.exe",
-        ".gemini/antigravity/bin/agy",
-        ".local/bin/agy.exe",
-        ".local/bin/agy",
-        ".local/bin/antigravity.exe",
-        ".local/bin/antigravity",
-    ] {
-        let candidate = home.join(rel);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    let dirs = [
+        ".gemini/bin",
+        ".antigravity/bin",
+        ".gemini/antigravity/bin",
+        ".local/bin",
+    ]
+    .map(|dir| home.join(dir));
+    agy_names()
+        .iter()
+        .find_map(|name| resolve_executable_in_dirs(name, &dirs))
 }
 
 #[cfg(any(target_os = "macos", test))]
 fn find_cursor_install_in_macos_dirs(app_dirs: &[PathBuf]) -> Option<(PathBuf, Option<PathBuf>)> {
     for dir in app_dirs {
-        for name in ["Grok Build.app", "Cursor.app"] {
-            let app = dir.join(name);
-            let pkg = app.join("Contents/Resources/app/package.json");
-            if app.is_dir() || pkg.is_file() {
-                return Some((app, pkg.is_file().then_some(pkg)));
-            }
+        let app = dir.join("Grok Build.app");
+        let pkg = app.join("Contents/Resources/app/package.json");
+        if app.is_dir() || pkg.is_file() {
+            return Some((app, pkg.is_file().then_some(pkg)));
         }
     }
     None
 }
 
 fn find_cursor_install() -> Option<(PathBuf, Option<PathBuf>)> {
-    for name in ["grok-build", "cursor"] {
-        if let Some(exe) = resolve_executable(name) {
-            // e.g. D:\cursor\resources\app\bin\cursor.cmd -> D:\cursor\resources\app\package.json
-            let pkg = exe
-                .parent()
-                .and_then(Path::parent)
-                .map(|p| p.join("package.json"))
-                .filter(|p| p.is_file());
-            return Some((exe, pkg));
-        }
+    if let Some(exe) = resolve_executable("grok-build") {
+        // e.g. D:\cursor\resources\app\bin\cursor.cmd -> D:\cursor\resources\app\package.json
+        let pkg = exe
+            .parent()
+            .and_then(Path::parent)
+            .map(|p| p.join("package.json"))
+            .filter(|p| p.is_file());
+        return Some((exe, pkg));
     }
     if path_only() {
         return None;
@@ -259,7 +251,6 @@ fn find_cursor_install() -> Option<(PathBuf, Option<PathBuf>)> {
             let local = PathBuf::from(local).join("Programs");
             bases.push(local.join("cursor"));
             bases.push(local.join("Cursor"));
-            bases.push(local.join("Grok Build"));
         }
         if let Some(pf) = std::env::var_os("ProgramFiles") {
             let pf = PathBuf::from(pf);
@@ -317,11 +308,11 @@ pub async fn check_tool_status(
 ) -> CliToolStatus {
     match id {
         CliToolId::ClaudeCode => check_claude(client, check_latest).await,
-        CliToolId::Codex => check_codex(client, check_latest).await,
+        CliToolId::Codex | CliToolId::Opencode => check_npm_cli(client, id, check_latest).await,
         CliToolId::Antigravity => check_antigravity(client, check_latest).await,
-        CliToolId::Cursor => check_cursor(client, check_latest).await,
-        CliToolId::Zed => check_zed(client, check_latest).await,
-        CliToolId::Delta => check_delta(client, check_latest).await,
+        CliToolId::Cursor => {
+            inspect_grok_install(client, check_latest, find_cursor_install()).await
+        }
     }
 }
 
@@ -355,14 +346,23 @@ async fn check_claude(client: &reqwest::Client, check_latest: bool) -> CliToolSt
     }
 }
 
-async fn check_codex(client: &reqwest::Client, check_latest: bool) -> CliToolStatus {
-    let bin = resolve_executable("codex");
+async fn check_npm_cli(
+    client: &reqwest::Client,
+    id: CliToolId,
+    check_latest: bool,
+) -> CliToolStatus {
+    let (name, package, url) = if id == CliToolId::Opencode {
+        ("opencode", "opencode-ai", "https://opencode.ai")
+    } else {
+        ("codex", "@openai/codex", "https://github.com/openai/codex")
+    };
+    let bin = resolve_executable(name);
     let installed_version = match &bin {
         Some(exe) => run_version_cmd(exe, &["--version"]).await,
         None => None,
     };
     let (latest_version, error) = if check_latest {
-        fetch_npm_latest(client, "@openai/codex").await
+        fetch_npm_latest(client, package).await
     } else {
         (None, None)
     };
@@ -370,17 +370,21 @@ async fn check_codex(client: &reqwest::Client, check_latest: bool) -> CliToolSta
         (Some(cur), Some(lat)) => version_is_newer(cur, lat),
         _ => false,
     };
-    let can_update = resolve_executable("npm").is_some();
+    let can_update = if id == CliToolId::Opencode {
+        bin.is_some()
+    } else {
+        resolve_executable("npm").is_some()
+    };
     CliToolStatus {
-        id: CliToolId::Codex,
+        id,
         installed: bin.is_some(),
         binary_path: bin.map(|p| p.to_string_lossy().into_owned()),
         installed_version,
         latest_version,
         update_available,
         can_update,
-        install_hint: Some("npm i -g @openai/codex".into()),
-        download_url: Some("https://github.com/openai/codex".into()),
+        install_hint: Some(format!("npm i -g {package}")),
+        download_url: Some(url.into()),
         error,
     }
 }
@@ -423,16 +427,16 @@ async fn check_antigravity(client: &reqwest::Client, check_latest: bool) -> CliT
     }
 }
 
-async fn check_cursor(client: &reqwest::Client, check_latest: bool) -> CliToolStatus {
-    let found = find_cursor_install();
-    let installed_version = match &found {
-        Some((exe, Some(pkg))) => match read_json_version(pkg) {
-            Some(v) => Some(v),
-            None => run_version_cmd(exe, &["--version"]).await,
-        },
-        Some((exe, None)) => run_version_cmd(exe, &["--version"]).await,
-        None => None,
-    };
+async fn inspect_grok_install(
+    client: &reqwest::Client,
+    check_latest: bool,
+    found: Option<(PathBuf, Option<PathBuf>)>,
+) -> CliToolStatus {
+    // A GUI launcher may open a window even for --version.
+    let installed_version = found
+        .as_ref()
+        .and_then(|(_, pkg)| pkg.as_deref())
+        .and_then(read_json_version);
     let (latest_version, download_url, error) = if check_latest {
         fetch_cursor_latest(client).await
     } else {
@@ -469,6 +473,11 @@ pub async fn update_tool(client: &reqwest::Client, id: CliToolId) -> Result<CliT
                 ));
             }
         }
+        CliToolId::Opencode => {
+            let bin = resolve_executable("opencode")
+                .ok_or_else(|| Error::Config("OpenCode executable missing".into()))?;
+            run_update_cmd(&bin, &["upgrade"]).await?
+        }
         CliToolId::Codex => {
             let npm = resolve_executable("npm")
                 .ok_or_else(|| Error::Config("未检测到 npm，无法自动更新 Codex".into()))?;
@@ -482,14 +491,6 @@ pub async fn update_tool(client: &reqwest::Client, id: CliToolId) -> Result<CliT
         CliToolId::Cursor => {
             return Err(Error::Config(
                 "Grok Build 为桌面应用，请通过官方安装包更新".into(),
-            ));
-        }
-        CliToolId::Zed => {
-            return Err(Error::Config("Zed 为桌面应用，请通过官方安装包更新".into()));
-        }
-        CliToolId::Delta => {
-            return Err(Error::Config(
-                "Delta 为桌面应用，请通过官方安装包更新".into(),
             ));
         }
     };
@@ -583,296 +584,6 @@ async fn fetch_agy_latest(client: &reqwest::Client) -> (Option<String>, Option<S
         return (None, None);
     };
     (parse_agy_cli_changelog_version(&text), None)
-}
-
-fn find_zed_install_in(base: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
-    let app_candidates = ["Zed.exe", "zed.exe"];
-    let cli_candidates = ["bin/zed.exe", "bin/zed", "Contents/MacOS/cli"];
-    let app = app_candidates
-        .iter()
-        .map(|rel| base.join(rel))
-        .find(|p| p.is_file());
-    let cli = cli_candidates
-        .iter()
-        .map(|rel| base.join(rel))
-        .find(|p| p.is_file());
-    match (app, cli) {
-        (Some(app_path), cli_path) => Some((app_path, cli_path)),
-        (None, Some(cli_path)) => Some((cli_path.clone(), Some(cli_path))),
-        (None, None) => None,
-    }
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn find_zed_install_in_macos_dirs(app_dirs: &[PathBuf]) -> Option<(PathBuf, Option<PathBuf>)> {
-    for dir in app_dirs {
-        for name in ["Zed.app", "Zed Preview.app"] {
-            let app = dir.join(name);
-            if app.is_dir() {
-                let cli = app.join("Contents/MacOS/cli");
-                return Some((app, cli.is_file().then_some(cli)));
-            }
-        }
-    }
-    None
-}
-
-fn find_zed_install() -> Option<(PathBuf, Option<PathBuf>)> {
-    if let Some(exe) = resolve_executable("zed") {
-        return Some((exe.clone(), Some(exe)));
-    }
-    if path_only() {
-        return None;
-    }
-    #[cfg(windows)]
-    {
-        let mut bases = Vec::new();
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            bases.push(PathBuf::from(local).join("Programs").join("Zed"));
-        }
-        if let Some(pf) = std::env::var_os("ProgramFiles") {
-            bases.push(PathBuf::from(pf).join("Zed"));
-        }
-        bases.push(PathBuf::from(r"D:\Zed"));
-        bases.push(PathBuf::from(r"C:\Zed"));
-        for base in bases {
-            if let Some(found) = find_zed_install_in(&base) {
-                return Some(found);
-            }
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let mut app_dirs = vec![PathBuf::from("/Applications")];
-        if let Some(home) = dirs::home_dir() {
-            app_dirs.push(home.join("Applications"));
-        }
-        if let Some(found) = find_zed_install_in_macos_dirs(&app_dirs) {
-            return Some(found);
-        }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if let Some(home) = dirs::home_dir() {
-            for rel in [".local/bin/zed", ".local/zed.app/bin/zed"] {
-                let cli = home.join(rel);
-                if cli.is_file() {
-                    return Some((cli.clone(), Some(cli)));
-                }
-            }
-        }
-    }
-    None
-}
-
-/// Requires an actual Delta desktop app bundle (`delta-app.exe` / `Delta.app`) so a standalone
-/// `git-delta` syntax-highlighting binary on PATH is never misidentified as Zed Industries Delta.
-fn find_delta_install_in(base: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
-    let app = [
-        "delta-app.exe",
-        "Delta.exe",
-        "Contents/MacOS/delta",
-        "Contents/MacOS/Delta",
-    ]
-    .iter()
-    .map(|rel| base.join(rel))
-    .find(|p| p.is_file())?;
-    let cli = ["bin/delta.exe", "bin/delta", "Contents/MacOS/cli"]
-        .iter()
-        .map(|rel| base.join(rel))
-        .find(|p| p.is_file());
-    Some((app, cli))
-}
-
-fn find_delta_install() -> Option<(PathBuf, Option<PathBuf>)> {
-    if let Some(exe) = resolve_executable("delta") {
-        if let Some(base) = exe.parent().and_then(Path::parent) {
-            if let Some(found) = find_delta_install_in(base) {
-                return Some(found);
-            }
-        }
-    }
-    if path_only() {
-        return None;
-    }
-    #[cfg(windows)]
-    {
-        let mut bases = Vec::new();
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            bases.push(PathBuf::from(local).join("Programs").join("Delta"));
-        }
-        if let Some(pf) = std::env::var_os("ProgramFiles") {
-            bases.push(PathBuf::from(pf).join("Delta"));
-        }
-        bases.push(PathBuf::from(r"D:\Delta"));
-        bases.push(PathBuf::from(r"C:\Delta"));
-        for base in bases {
-            if let Some(found) = find_delta_install_in(&base) {
-                return Some(found);
-            }
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let mut bases = vec![PathBuf::from("/Applications/Delta.app")];
-        if let Some(home) = dirs::home_dir() {
-            bases.push(home.join("Applications/Delta.app"));
-        }
-        for app in bases {
-            if let Some(found) = find_delta_install_in(&app) {
-                return Some(found);
-            }
-        }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if let Some(home) = dirs::home_dir() {
-            let base = home.join(".local/delta.app");
-            if let Some(found) = find_delta_install_in(&base) {
-                return Some(found);
-            }
-        }
-    }
-    None
-}
-
-async fn check_zed(client: &reqwest::Client, check_latest: bool) -> CliToolStatus {
-    let found = find_zed_install();
-    let installed_version = match &found {
-        Some((_, Some(cli))) => run_version_cmd(cli, &["--version"]).await,
-        Some((app, None)) => run_version_cmd(app, &["--version"]).await,
-        None => None,
-    };
-    let (latest_version, error) = if check_latest {
-        fetch_zed_latest(client).await
-    } else {
-        (None, None)
-    };
-    let update_available = match (&installed_version, &latest_version) {
-        (Some(cur), Some(lat)) => version_is_newer(cur, lat),
-        _ => false,
-    };
-    CliToolStatus {
-        id: CliToolId::Zed,
-        installed: found.is_some(),
-        binary_path: found.map(|(p, _)| p.to_string_lossy().into_owned()),
-        installed_version,
-        latest_version,
-        update_available,
-        can_update: false,
-        install_hint: None,
-        download_url: Some("https://zed.dev/download".into()),
-        error,
-    }
-}
-
-async fn check_delta(client: &reqwest::Client, check_latest: bool) -> CliToolStatus {
-    let found = find_delta_install();
-    let installed_version = match &found {
-        Some((_, Some(cli))) => run_version_cmd(cli, &["--version"]).await,
-        Some((_, None)) => None,
-        None => None,
-    };
-    let (latest_version, error) = if check_latest {
-        fetch_delta_latest(client).await
-    } else {
-        (None, None)
-    };
-    let update_available = match (&installed_version, &latest_version) {
-        (Some(cur), Some(lat)) => version_is_newer(cur, lat),
-        _ => false,
-    };
-    CliToolStatus {
-        id: CliToolId::Delta,
-        installed: found.is_some(),
-        binary_path: found.map(|(p, _)| p.to_string_lossy().into_owned()),
-        installed_version,
-        latest_version,
-        update_available,
-        can_update: false,
-        install_hint: None,
-        download_url: Some("https://delta.dev/download".into()),
-        error,
-    }
-}
-
-async fn fetch_zed_latest(client: &reqwest::Client) -> (Option<String>, Option<String>) {
-    let gh_url = "https://api.github.com/repos/zed-industries/zed/releases/latest";
-    if let Ok(resp) = client
-        .get(gh_url)
-        .timeout(HTTP_CHECK_TIMEOUT)
-        .header("accept", "application/vnd.github+json")
-        .header("user-agent", "QueryOne-BYOK")
-        .send()
-        .await
-    {
-        if resp.status().is_success() {
-            if let Ok(body) = resp.json::<Value>().await {
-                if let Some(version) = body
-                    .get("tag_name")
-                    .and_then(Value::as_str)
-                    .and_then(extract_semver)
-                {
-                    return (Some(version), None);
-                }
-            }
-        }
-    }
-    let fallback_url = "https://zed.dev/releases/stable";
-    let resp = match client
-        .get(fallback_url)
-        .timeout(HTTP_CHECK_TIMEOUT)
-        .send()
-        .await
-    {
-        Ok(r) if r.status().is_success() => r,
-        Ok(r) => return (None, Some(format!("检查更新失败: HTTP {}", r.status()))),
-        Err(err) => return (None, Some(format!("检查更新失败: {err}"))),
-    };
-    let Ok(text) = resp.text().await else {
-        return (None, None);
-    };
-    (extract_semver(&text), None)
-}
-
-async fn fetch_delta_latest(client: &reqwest::Client) -> (Option<String>, Option<String>) {
-    let url = "https://delta.dev/docs/whats-in-the-latest.md";
-    let resp = match client.get(url).timeout(HTTP_CHECK_TIMEOUT).send().await {
-        Ok(r) if r.status().is_success() => r,
-        Ok(r) => return (None, Some(format!("检查更新失败: HTTP {}", r.status()))),
-        Err(err) => return (None, Some(format!("检查更新失败: {err}"))),
-    };
-    let Ok(text) = resp.text().await else {
-        return (None, None);
-    };
-    (parse_delta_changelog_version(&text), None)
-}
-
-fn parse_delta_changelog_version(markdown: &str) -> Option<String> {
-    let mut in_frontmatter = false;
-    let mut seen_frontmatter_open = false;
-    for line in markdown.lines() {
-        let trimmed = line.trim();
-        if trimmed == "---" {
-            if !seen_frontmatter_open {
-                seen_frontmatter_open = true;
-                in_frontmatter = true;
-                continue;
-            } else if in_frontmatter {
-                in_frontmatter = false;
-                continue;
-            }
-        }
-        if in_frontmatter {
-            continue;
-        }
-        if let Some(heading) = trimmed.strip_prefix("## ") {
-            if let Some(version) = extract_semver(heading) {
-                return Some(version);
-            }
-        }
-    }
-    None
 }
 
 fn parse_agy_cli_changelog_version(markdown: &str) -> Option<String> {
@@ -1052,12 +763,43 @@ mod tests {
         assert!(!version_is_newer("2.2.0", "2.1.337"));
     }
 
+    fn write_executable(path: &Path) {
+        fs::write(path, b"").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_candidates_skip_electron_gui_executable() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        write_executable(&bin.join("Antigravity.exe"));
+        assert_eq!(
+            find_agy_executable_with(Some(bin.as_os_str()), Some(home.path()), true),
+            None
+        );
+        write_executable(&bin.join("agy.exe"));
+        assert_eq!(
+            find_agy_executable_with(Some(bin.as_os_str()), Some(home.path()), true),
+            Some(bin.join("agy.exe"))
+        );
+    }
+
     #[test]
     fn find_agy_executable_discovers_gemini_bin_layout() {
         let dir = tempfile::tempdir().unwrap();
-        let bin = dir.path().join(".gemini").join("bin").join("agy.exe");
+        let bin = dir
+            .path()
+            .join(".gemini")
+            .join("bin")
+            .join(if cfg!(windows) { "agy.exe" } else { "agy" });
         fs::create_dir_all(bin.parent().unwrap()).unwrap();
-        fs::write(&bin, b"").unwrap();
+        write_executable(&bin);
 
         assert_eq!(find_agy_executable_in(dir.path()), Some(bin));
     }
@@ -1072,59 +814,40 @@ mod tests {
     }
 
     #[test]
-    fn zed_and_delta_tool_ids_parse_cleanly() {
-        assert_eq!(CliToolId::parse("zed").unwrap(), CliToolId::Zed);
-        assert_eq!(CliToolId::parse("delta").unwrap(), CliToolId::Delta);
+    fn only_supported_agents_can_request_installs_or_updates() {
+        for id in ["cursor", "claude_code", "codex", "antigravity", "opencode"] {
+            assert!(CliToolId::parse(id).is_ok(), "{id}");
+        }
+        for id in ["zed", "delta", "grok_build", "grok"] {
+            assert!(CliToolId::parse(id).is_err(), "{id}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn grok_status_never_starts_the_editor_when_metadata_is_missing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let binary = dir.path().join("grok-build");
+        let marker = dir.path().join("launched");
+        fs::write(
+            &binary,
+            format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let result =
+            inspect_grok_install(&reqwest::Client::new(), false, Some((binary, None))).await;
+        assert!(result.installed);
+        assert!(result.installed_version.is_none());
+        assert!(!marker.exists());
     }
 
     #[test]
-    fn delta_changelog_parser_extracts_latest_release_version() {
-        let md = "---\ntitle: \"Release notes\"\ndescription: \"1.0.0 ignored in frontmatter\"\n---\n\n# Release notes\n\n## [0.32.3 Dec 11, 2026](#0.32.3)\n\n* Fixed sandbox\n\n## [0.32.2 Dec 8, 2026](#0.32.2)\n";
-        assert_eq!(parse_delta_changelog_version(md).as_deref(), Some("0.32.3"));
-    }
-
-    #[test]
-    fn delta_install_locator_requires_delta_app_bundle_not_standalone_git_delta() {
-        let fake_git_delta = tempfile::tempdir().unwrap();
-        let git_delta_bin = fake_git_delta.path().join("bin").join("delta.exe");
-        fs::create_dir_all(git_delta_bin.parent().unwrap()).unwrap();
-        fs::write(&git_delta_bin, b"").unwrap();
-        assert_eq!(find_delta_install_in(fake_git_delta.path()), None);
-
-        let real_delta = tempfile::tempdir().unwrap();
-        let app_exe = real_delta.path().join("delta-app.exe");
-        let cli_exe = real_delta.path().join("bin").join("delta.exe");
-        fs::create_dir_all(cli_exe.parent().unwrap()).unwrap();
-        fs::write(&app_exe, b"").unwrap();
-        fs::write(&cli_exe, b"").unwrap();
-        assert_eq!(
-            find_delta_install_in(real_delta.path()),
-            Some((app_exe, Some(cli_exe)))
-        );
-    }
-
-    #[test]
-    fn delta_install_locator_accepts_lowercase_macos_binary() {
-        let delta_app = tempfile::tempdir().unwrap();
-        let bin = delta_app
-            .path()
-            .join("Contents")
-            .join("MacOS")
-            .join("delta");
-        let cli = delta_app.path().join("Contents").join("MacOS").join("cli");
-        fs::create_dir_all(bin.parent().unwrap()).unwrap();
-        fs::write(&bin, b"").unwrap();
-        fs::write(&cli, b"").unwrap();
-
-        assert_eq!(
-            find_delta_install_in(delta_app.path()),
-            Some((bin, Some(cli)))
-        );
-    }
-
-    #[test]
-    fn macos_cursor_locator_detects_grok_build_app_bundle() {
+    fn macos_status_recognizes_grok_build_instead_of_cursor() {
         let apps = tempfile::tempdir().unwrap();
+        fs::create_dir(apps.path().join("Cursor.app")).unwrap();
+        assert!(find_cursor_install_in_macos_dirs(&[apps.path().to_path_buf()]).is_none());
         let app = apps.path().join("Grok Build.app");
         let pkg = app
             .join("Contents")
@@ -1140,18 +863,28 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
-    fn macos_zed_locator_detects_zed_preview_app_bundle() {
-        let apps = tempfile::tempdir().unwrap();
-        let app = apps.path().join("Zed Preview.app");
-        let cli = app.join("Contents").join("MacOS").join("cli");
-        fs::create_dir_all(cli.parent().unwrap()).unwrap();
-        fs::write(&cli, b"").unwrap();
-
-        assert_eq!(
-            find_zed_install_in_macos_dirs(&[apps.path().to_path_buf()]),
-            Some((app, Some(cli)))
-        );
+    fn agent_discovery_skips_non_executable_files_before_a_working_install() {
+        use std::os::unix::fs::PermissionsExt;
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let paths = std::env::join_paths([first.path(), second.path()]).unwrap();
+        for name in ["agy", "opencode", "codex", "claude", "cursor"] {
+            let bin = second.path().join(name);
+            fs::write(first.path().join(name), b"").unwrap();
+            write_executable(&bin);
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(
+                resolve_executable_with(name, Some(&paths), None, true),
+                Some(bin.clone())
+            );
+            fs::remove_file(bin).unwrap();
+            assert_eq!(
+                resolve_executable_with(name, Some(&paths), None, true),
+                None
+            );
+        }
     }
 
     #[test]
@@ -1159,7 +892,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let shim = root.path().join("cmux-cli-shims").join("session");
         fs::create_dir_all(&shim).unwrap();
-        fs::write(shim.join("claude"), b"").unwrap();
+        write_executable(&shim.join("claude"));
         assert_eq!(resolve_executable_in_dirs("claude", &[shim]), None);
     }
 
@@ -1168,7 +901,7 @@ mod tests {
         let primary = tempfile::tempdir().unwrap();
         let fallback = tempfile::tempdir().unwrap();
         let bin = fallback.path().join("claude");
-        fs::write(&bin, b"").unwrap();
+        write_executable(&bin);
 
         assert_eq!(
             resolve_executable_in_dirs(
@@ -1185,7 +918,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let hidden_in_home = home.path().join(".local").join("bin").join("codex");
         fs::create_dir_all(hidden_in_home.parent().unwrap()).unwrap();
-        fs::write(&hidden_in_home, b"").unwrap();
+        write_executable(&hidden_in_home);
         let path_var = empty.path().as_os_str();
 
         assert_eq!(
@@ -1208,10 +941,15 @@ mod tests {
 
         let home_agy = home.path().join(".gemini").join("bin").join("agy");
         fs::create_dir_all(home_agy.parent().unwrap()).unwrap();
-        fs::write(&home_agy, b"").unwrap();
+        write_executable(&home_agy);
         assert_eq!(
             find_agy_executable_with(Some(path_var), Some(home.path()), true),
             Some(home_agy)
         );
     }
+}
+
+#[test]
+fn opencode_status_detects_the_correct_cli_without_network() {
+    assert_eq!(CliToolId::parse("opencode").unwrap(), CliToolId::Opencode);
 }

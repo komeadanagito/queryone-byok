@@ -148,7 +148,7 @@ pub async fn fetch_provider_quota(
         };
         return fetch_official_quota_in(client, &home, agent_id, &provider.id).await;
     }
-    fetch_relay_quota(client, provider).await
+    fetch_relay_quota(client, &provider.id, &provider.base_url, &provider.api_key).await
 }
 
 async fn fetch_official_quota_in(
@@ -160,10 +160,77 @@ async fn fetch_official_quota_in(
     match agent_id {
         AgentId::Codex => fetch_codex_official(client, home, provider_id).await,
         AgentId::ClaudeCode => fetch_claude_official(client, home, provider_id).await,
-        AgentId::Antigravity => {
-            ProviderQuota::error(provider_id, "unsupported", "Antigravity uses plugin quotas")
+        AgentId::Opencode => ProviderQuota::error(provider_id, "unsupported", "OpenCode"),
+        AgentId::Antigravity => fetch_agy(provider_id).await,
+    }
+}
+
+async fn fetch_agy(id: &str) -> ProviderQuota {
+    let Some(path) = super::cli_tools::find_agy_executable() else {
+        return ProviderQuota::error(id, "unsupported", "Antigravity CLI not installed");
+    };
+    let mut cmd = tokio::process::Command::new(path);
+    cmd.args(["usage", "--json"])
+        .kill_on_drop(true)
+        .stdin(std::process::Stdio::null());
+    let Ok(Ok(output)) =
+        tokio::time::timeout(std::time::Duration::from_secs(25), cmd.output()).await
+    else {
+        return ProviderQuota::error(id, "error", "Antigravity usage unavailable");
+    };
+    let windows = serde_json::from_slice(&output.stdout)
+        .ok()
+        .map(|body| agy_windows(&body))
+        .unwrap_or_default();
+    if !output.status.success() || windows.is_empty() {
+        return ProviderQuota::error(id, "error", "Antigravity returned no usage windows");
+    }
+    ProviderQuota {
+        provider_id: id.into(),
+        status: "ok".into(),
+        windows,
+        plan_label: None,
+        balance: None,
+        limit: None,
+        unit: None,
+        message: None,
+    }
+}
+
+fn agy_windows(body: &Value) -> Vec<QuotaWindow> {
+    let mut result = Vec::new();
+    for group in body
+        .pointer("/command/data/groups")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(name) = group["name"].as_str() else {
+            continue;
+        };
+        for bucket in group["buckets"].as_array().into_iter().flatten() {
+            let (Some(window), Some(fraction)) = (
+                bucket["window"].as_str(),
+                bucket["remaining_fraction"].as_f64(),
+            ) else {
+                continue;
+            };
+            if !(0.0..=1.0).contains(&fraction) {
+                continue;
+            }
+            let remaining = 100. * fraction;
+            result.push(QuotaWindow {
+                label: format!("{name} · {window}"),
+                remaining_percent: remaining,
+                used_percent: 100. - remaining,
+                reset_at: bucket["reset_time"]
+                    .as_str()
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned),
+            });
         }
     }
+    result
 }
 
 async fn fetch_codex_official(
@@ -288,33 +355,38 @@ async fn fetch_claude_official(
     parse_claude_official_usage(provider_id, subscription_type, &body)
 }
 
-async fn fetch_relay_quota(client: &reqwest::Client, provider: &AgentProvider) -> ProviderQuota {
-    let base = provider.base_url.trim();
-    let key = provider.api_key.trim();
+pub(crate) async fn fetch_relay_quota(
+    client: &reqwest::Client,
+    id: &str,
+    base: &str,
+    key: &str,
+) -> ProviderQuota {
+    let base = base.trim();
+    let key = key.trim();
     if base.is_empty() || key.is_empty() {
-        return ProviderQuota::error(&provider.id, "unsupported", "缺少接口地址或 API Key");
+        return ProviderQuota::error(id, "unsupported", "缺少接口地址或 API Key");
     }
     let Some(roots) = relay_root_candidates(base) else {
-        return ProviderQuota::error(&provider.id, "error", "无效的服务器地址");
+        return ProviderQuota::error(id, "error", "无效的服务器地址");
     };
 
     for root in &roots {
-        if let Some(quota) = try_sub2api_usage(client, root, key, &provider.id).await {
+        if let Some(quota) = try_sub2api_usage(client, root, key, id).await {
             return quota;
         }
     }
     for root in &roots {
-        if let Some(quota) = try_new_api_billing(client, root, key, &provider.id).await {
+        if let Some(quota) = try_new_api_billing(client, root, key, id).await {
             return quota;
         }
     }
     for root in &roots {
-        if let Some(quota) = try_generic_balance(client, root, key, &provider.id).await {
+        if let Some(quota) = try_generic_balance(client, root, key, id).await {
             return quota;
         }
     }
 
-    ProviderQuota::error(&provider.id, "unsupported", "该中转站暂不支持余额查询")
+    ProviderQuota::error(id, "unsupported", "该中转站暂不支持余额查询")
 }
 
 async fn try_sub2api_usage(
@@ -943,4 +1015,20 @@ mod tests {
         assert_eq!(quota.windows[1].label, "weekly");
         assert_eq!(quota.windows[1].remaining_percent, 88.0);
     }
+}
+
+#[test]
+fn agy_keeps_model_groups_zero_remaining_and_independent_resets() {
+    let body = serde_json::json!({"command":{"data":{"groups":[
+        {"name":"Gemini","buckets":[{"window":"weekly","remaining_fraction":0,"reset_time":"2027-01-01T00:00:00Z"}]},
+        {"name":"Claude","buckets":[{"window":"5h","remaining_fraction":0.42},{"window":"weekly"}]}
+    ]}}});
+    let windows = agy_windows(&body);
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0].remaining_percent, 0.);
+    assert!(windows[0].label.contains("Gemini"));
+    assert!(windows[0].reset_at.is_some());
+    assert_eq!(windows[1].remaining_percent, 42.);
+    assert!(windows[1].reset_at.is_none());
+    assert!(agy_windows(&Value::Null).is_empty());
 }

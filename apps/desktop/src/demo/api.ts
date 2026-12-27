@@ -16,7 +16,6 @@ import type {
   TabSettings,
   VisionSettings,
   WorkspaceExtensionStatus,
-  ZedHarnessStatus,
 } from "../shared/api";
 
 const API_ROOT = "/__byok-api__/api";
@@ -142,35 +141,6 @@ let proxySettings: ProxySettings = {
 };
 let tabSettings: TabSettings = { mode: "public", address: "" };
 let desktopSettings: DesktopSettings = { silent_start: false, show_dock_icon: true, language: "" };
-let zedState = { enabled: false, default_model: "mock-gpt", effort: "medium" };
-
-function zedHarnessStatus(): ZedHarnessStatus {
-  const publicModels = models.map((m) => ({
-    public_id: `${m.group_name || "OpenAI"}/${m.model_id}`,
-    internal_id: m.model_hash,
-    display_name: m.display_name,
-    group_name: m.group_name || "OpenAI",
-    is_plugin: false,
-    plugin_id: null,
-    supports_images: m.supports_images,
-    context_window_tokens: m.context_window_tokens,
-    max_output_tokens: m.max_completion_tokens ?? m.anthropic_max_tokens,
-  }));
-  return {
-    enabled: zedState.enabled,
-    settings_applied: zedState.enabled,
-    default_model: zedState.default_model || (publicModels[0]?.internal_id ?? ""),
-    effort: zedState.effort,
-    gateway_url: "http://127.0.0.1:3000/byok/v1",
-    api_key: "q1-demo-gateway-key",
-    zed_installed: true,
-    zed_binary_path: "/Applications/Zed.app/Contents/MacOS/zed",
-    zed_settings_path: "~/.config/zed/settings.json",
-    delta_installed: true,
-    delta_binary_path: "/Applications/Delta.app/Contents/MacOS/delta",
-    models: publicModels,
-  };
-}
 let storage: StatisticsStorage = {
   data_dir: "~/.queryone-byok",
   call_count: calls.length,
@@ -262,18 +232,6 @@ export function installDemoApi() {
         proxy_url: enabled ? "http://127.0.0.1:54321" : null,
       };
       return json(harnessStatus);
-    }
-    if (path === "/harness/zed/status" && method === "GET") {
-      return json(zedHarnessStatus());
-    }
-    if (path === "/harness/zed" && method === "PUT") {
-      const input = (body ?? {}) as { enabled?: boolean; default_model?: string; effort?: string };
-      zedState = {
-        enabled: Boolean(input.enabled),
-        default_model: input.default_model ?? zedState.default_model,
-        effort: input.effort ?? zedState.effort,
-      };
-      return json(zedHarnessStatus());
     }
     if (path === "/model-prices" && method === "GET") return json(modelPriceEntries());
     if (path === "/model-prices" && method === "PUT") {
@@ -438,8 +396,7 @@ export function installDemoApi() {
       const id = path.split("/")[2] ?? "cursor";
       const versions: Record<string, [string, string]> = {
         cursor: ["3.32.24", "3.34.14"],
-        zed: ["1.32.0", "1.32.0"],
-        delta: ["0.32.3", "0.32.3"],
+        opencode: ["1.19.6", "1.19.6"],
         claude_code: ["2.1.337", "2.1.337"],
         codex: ["0.174.0", "0.174.0"],
         antigravity: ["1.5.16", "1.5.16"],
@@ -452,21 +409,22 @@ export function installDemoApi() {
         installed_version,
         latest_version,
         update_available: installed_version !== latest_version,
-        can_update: id === "claude_code" || id === "codex" || id === "antigravity",
+        can_update: id === "claude_code" || id === "codex" || id === "opencode" || id === "antigravity",
         install_hint: null,
         download_url: "https://queryone.casa",
         error: null,
       });
     }
+    if (path.startsWith("/agents/") && path.endsWith("/quotas")) return json([]);
     if (path.startsWith("/agents/")) {
       const id = path.split("/")[2] ?? "claude_code";
       const emptySlot = { display_name: "", model_id: "", support_1m: false };
       return json({
-        status: { id, installed: true, config_path: "~/.config", live_model: null, live_base_url: null },
+        status: { id, installed: true, config_path: id === "opencode" ? "~/.config/opencode/opencode.json" : "~/.config", live_model: null, live_base_url: null },
         providers: [
           {
             id: "official",
-            name: id === "claude_code" ? "Anthropic Official" : "OpenAI Official",
+            name: id === "claude_code" ? "Anthropic Official" : id === "opencode" ? "OpenCode" : "OpenAI Official",
             is_official: true,
             base_url: "",
             api_key: "",
@@ -477,7 +435,7 @@ export function installDemoApi() {
             reasoning_effort: "",
             codex_1m: false,
             codex_compact_limit: null,
-            wire_protocol: id === "claude_code" ? "anthropic" : "responses",
+            wire_protocol: id === "claude_code" ? "anthropic" : id === "opencode" ? "chat" : "responses",
             notes: "",
             raw_config: "",
           },
@@ -626,6 +584,12 @@ function createOverview(params: URLSearchParams): Overview {
   const mean = (values: number[]) => values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 
   return {
+    breakdown:series.map((row,i)=>({
+      bucket:row.bucket_start_ms, model:models[i%models.length].model_id,
+      project:"",agent:["claude_code","codex","opencode","cursor"][i%4],
+      tokens:row.input_tokens+row.output_tokens+row.cache_read_tokens+row.cache_write_tokens,
+      calls:row.calls,currency:row.costs[0]?.currency??null,cost:row.costs[0]?.amount??0
+    })),
     metrics: {
       llm_calls: totals.calls,
       successful_calls: totals.calls - totals.failed,

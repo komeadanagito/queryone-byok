@@ -46,6 +46,9 @@ export function getCopy(locale: Locale) {
       ? "添加一个项目目录开始对话，或直接开启临时会话。"
       : "Add a project to start your first thread, or start without one.",
     selectThreadTitle: zh ? "选择一个对话或新建线程" : "Select a thread or start a new one",
+    selectThreadTouch: zh
+      ? "轻点「搜索」查找对话，或打开左上角的侧边栏选择项目。"
+      : "Tap Search to find a thread, or open the sidebar to choose a project.",
     selectThreadDesc: zh
       ? "从左侧工作区选择已有会话，或按 ⌘K 快速跳转。"
       : "Pick a conversation from the sidebar or press ⌘K to jump anywhere.",
@@ -94,7 +97,7 @@ export function getCopy(locale: Locale) {
       loadingMenu: zh ? "加载选项中…" : "Loading options…",
       noOptions: zh ? "暂无可选项" : "No options available",
       searchModels: zh ? "搜索模型…" : "Filter models…",
-      chooseModel: zh ? "选择模型" : "Select model",
+      agentDefault: zh ? "Agent 默认模型" : "Agent default",
       attachImages: zh ? "添加图片" : "Attach images",
       removeImage: zh ? "移除图片" : "Remove image",
       previewImage: zh ? "查看图片" : "View image",
@@ -261,10 +264,11 @@ export function getCopy(locale: Locale) {
       backDashboard: zh ? "返回设备列表" : "Back to dashboard",
     },
     agents: {
-      cursor: "Cursor",
+      cursor: "Grok Build",
       claude_code: "Claude Code",
       codex: "Codex",
       antigravity: "Antigravity",
+      opencode: "OpenCode",
     } as Record<string, string>,
     modes: {
       agent: "Agent",

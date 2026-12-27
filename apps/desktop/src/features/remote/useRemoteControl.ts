@@ -50,7 +50,7 @@ export function useRemoteControl() {
         }
       } finally {
         pending.current = false;
-        if (mounted.current && version.current === generation && !document.hidden && !mutating.current) {
+        if (mounted.current && !document.hidden && !mutating.current && (queued.current || version.current === generation)) {
           if (queued.current) {
             queued.current = false;
             void run();

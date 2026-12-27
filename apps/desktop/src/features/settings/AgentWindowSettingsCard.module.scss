@@ -60,6 +60,9 @@
 }
 
 .addRow {
+  flex-wrap: wrap;
+  > :first-child { flex: 1 1 180px; min-width: 0; }
+  button { flex: none; white-space: nowrap; }
   display: flex;
   align-items: center;
   gap: 8px;

@@ -1,7 +1,8 @@
-//! Coordinates local CLI agent drivers (Claude Code, Codex, Antigravity) for phone remote control.
-pub(super) mod antigravity;
+//! Coordinates local CLI agent drivers (Claude Code, Codex, Antigravity, OpenCode) for phone remote control.
+pub(super) mod acp;
 pub(super) mod claude;
 pub(super) mod codex;
+mod opencode;
 pub(super) mod process;
 mod prompt;
 pub(super) mod rewind;
@@ -40,6 +41,7 @@ pub(crate) enum AgentKind {
     ClaudeCode,
     Codex,
     Antigravity,
+    Opencode,
 }
 
 impl AgentKind {
@@ -48,12 +50,14 @@ impl AgentKind {
             Self::ClaudeCode => "claude_code",
             Self::Codex => "codex",
             Self::Antigravity => "antigravity",
+            Self::Opencode => "opencode",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "claude" | "claude_code" => Some(Self::ClaudeCode),
+            "opencode" => Some(Self::Opencode),
             "codex" => Some(Self::Codex),
             "antigravity" | "agy" => Some(Self::Antigravity),
             _ => None,
@@ -65,11 +69,17 @@ impl AgentKind {
             Self::ClaudeCode => "claude:",
             Self::Codex => "codex:",
             Self::Antigravity => "antigravity:",
+            Self::Opencode => "opencode:",
         }
     }
 
     pub fn parse_session_id(session_id: &str) -> Option<(Self, &str)> {
-        for kind in [Self::ClaudeCode, Self::Codex, Self::Antigravity] {
+        for kind in [
+            Self::ClaudeCode,
+            Self::Codex,
+            Self::Antigravity,
+            Self::Opencode,
+        ] {
             if let Some(rest) = session_id.strip_prefix(kind.prefix()) {
                 return Some((kind, rest));
             }
@@ -129,11 +139,12 @@ pub(crate) struct AgentSessionState {
     pub effort: Option<String>,
     pub open: bool,
     observing_codex: bool,
-    agy_progress: antigravity::progress::Progress,
+    agy_progress: acp::progress::Progress,
     pub(super) selected_model: Option<super::models::Model>,
     pub available_models: Vec<Value>,
     pub available_modes: Vec<Value>,
     pub available_efforts: Vec<Value>,
+    acp_confirmed: acp::ConfirmedSettings,
     pub model_config_id: Option<String>,
     pub thought_config_id: Option<String>,
     pub pending_responders: HashMap<String, mpsc::UnboundedSender<Verdict>>,
@@ -169,6 +180,7 @@ impl AgentSessionState {
             available_models: Vec::new(),
             available_modes: Vec::new(),
             available_efforts: Vec::new(),
+            acp_confirmed: Default::default(),
             model_config_id: None,
             thought_config_id: None,
             pending_responders: HashMap::new(),
@@ -282,6 +294,13 @@ impl AgentSessionState {
     }
 
     pub fn snapshot(&mut self) -> AgentChatSnapshot {
+        self.snapshot_after(&[]).1
+    }
+
+    pub(in crate::remote) fn snapshot_after(
+        &mut self,
+        previous: &[Row],
+    ) -> (usize, AgentChatSnapshot) {
         #[cfg(test)]
         self.snapshots.set(self.snapshots.get() + 1);
         self.transcript.flush_markdown();
@@ -289,7 +308,8 @@ impl AgentSessionState {
         if self.observing_codex && self.transcript.running().is_some() {
             status["externalRunning"] = Value::Bool(true);
         }
-        let mut rows = self.visible_rows().to_vec();
+        let rows = self.visible_rows();
+        let mut plan = None;
         if self.transcript.running().is_none() && self.restored.is_none() {
             if let Some([cached, input, output]) = self.agy_progress.usage {
                 let logged = cached.saturating_add(input).saturating_add(output);
@@ -324,19 +344,28 @@ impl AgentSessionState {
                     .find(|r| !r.todos().is_empty())
                     .is_none_or(|row| row.todos() != self.agy_progress.todos)
             {
-                rows.push(Row::external_plan(self.agy_progress.todos.clone()));
+                plan = Some(Row::external_plan(self.agy_progress.todos.clone()));
             }
         }
-        AgentChatSnapshot {
-            rows,
-            status,
-            mode: self.mode.clone(),
-            model: self.model.clone(),
-            selected_model: self.selected_model.clone(),
-            effort: self.effort.clone(),
-            open: self.open,
-            checkpoint_rev: self.checkpoint_rev.load(Ordering::Relaxed),
-        }
+        let visible = rows.iter().chain(plan.as_ref());
+        let from = visible
+            .clone()
+            .zip(previous)
+            .take_while(|(a, b)| a == b)
+            .count();
+        (
+            from,
+            AgentChatSnapshot {
+                rows: visible.skip(from).cloned().collect(),
+                status,
+                mode: self.mode.clone(),
+                model: self.model.clone(),
+                selected_model: self.selected_model.clone(),
+                effort: self.effort.clone(),
+                open: self.open,
+                checkpoint_rev: self.checkpoint_rev.load(Ordering::Relaxed),
+            },
+        )
     }
 
     pub fn push_approval(&mut self, item: AskedItem, responder: mpsc::UnboundedSender<Verdict>) {
@@ -371,7 +400,9 @@ struct HubInner {
     overview_tx: watch::Sender<u64>,
     claude: claude::ClaudeDriver,
     codex: codex::CodexDriver,
-    antigravity: antigravity::AntigravityDriver,
+    antigravity: acp::AcpDriver,
+    opencode: acp::AcpDriver,
+    opencode_catalog: opencode::Catalog,
 }
 
 #[cfg(test)]
@@ -406,7 +437,9 @@ impl AgentHub {
                 overview_tx,
                 claude: claude::ClaudeDriver::default(),
                 codex: codex::CodexDriver::default(),
-                antigravity: antigravity::AntigravityDriver::new(store),
+                antigravity: acp::AcpDriver::new(store),
+                opencode: acp::AcpDriver::opencode(),
+                opencode_catalog: opencode::Catalog::default(),
             }),
         }
     }
@@ -429,6 +462,10 @@ impl AgentHub {
                 available: self.inner.codex.is_available(),
             },
             AgentAvailability {
+                id: AgentKind::Opencode.as_str(),
+                available: self.inner.opencode.is_available().await,
+            },
+            AgentAvailability {
                 id: AgentKind::Antigravity.as_str(),
                 available: self.inner.antigravity.is_available().await,
             },
@@ -441,11 +478,20 @@ impl AgentHub {
             .send_modify(|version| *version = version.wrapping_add(1));
     }
 
+    fn acp_driver(&self, kind: AgentKind) -> &acp::AcpDriver {
+        if kind == AgentKind::Opencode {
+            &self.inner.opencode
+        } else {
+            &self.inner.antigravity
+        }
+    }
+
     pub async fn shutdown(&self) {
         tokio::join!(
             self.inner.claude.shutdown(),
             self.inner.codex.shutdown(),
             self.inner.antigravity.shutdown(),
+            self.inner.opencode.shutdown(),
         );
     }
 
@@ -461,7 +507,8 @@ impl AgentHub {
             self.inner.codex.follow_history(),
             self.inner.claude.follow_history(self),
             self.follow_agent(AgentKind::Antigravity),
-            antigravity::progress::follow(self),
+            self.follow_agent(AgentKind::Opencode),
+            acp::progress::follow(self),
         );
     }
 
@@ -491,6 +538,10 @@ impl AgentHub {
                     self.inner.codex.is_available(),
                     self.inner.codex.list_sessions().await,
                 ),
+                AgentKind::Opencode => (
+                    self.inner.opencode.is_available().await,
+                    self.inner.opencode.list_sessions().await,
+                ),
                 AgentKind::Antigravity => (
                     self.inner.antigravity.is_available().await,
                     self.inner.antigravity.list_sessions().await,
@@ -517,6 +568,7 @@ impl AgentHub {
             AgentKind::ClaudeCode,
             AgentKind::Codex,
             AgentKind::Antigravity,
+            AgentKind::Opencode,
         ]
         .into_iter()
         .filter(|kind| self.inner.enabled && !discovered.contains_key(kind))
@@ -584,11 +636,21 @@ impl AgentHub {
         workspace: String,
         title: String,
     ) -> SharedSession {
+        self.session_or_insert(id, || {
+            AgentSessionState::new(id.to_owned(), agent, workspace, title)
+        })
+    }
+
+    fn session_or_insert(
+        &self,
+        id: &str,
+        create: impl FnOnce() -> AgentSessionState,
+    ) -> SharedSession {
         let mut guard = self.inner.sessions.lock();
         if let Some(existing) = guard.get(id) {
             return Arc::clone(existing);
         }
-        let mut session = AgentSessionState::new(id.to_owned(), agent, workspace, title);
+        let mut session = create();
         session.overview = Some(self.inner.overview_tx.clone());
         let shared = Arc::new(Mutex::new(session));
         guard.insert(id.to_owned(), Arc::clone(&shared));
@@ -603,9 +665,36 @@ impl AgentHub {
         self.inner.sessions.lock().get(id).cloned()
     }
 
+    async fn wait_for_discovery(&self, kind: AgentKind, target: &str) -> Result<()> {
+        let mut updates = self.subscribe_overview();
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while !self.inner.discovered.lock().contains_key(&kind) {
+                if updates.changed().await.is_err() {
+                    break;
+                }
+            }
+        })
+        .await
+        .map_err(|_| {
+            Error::Provider(format!(
+                "{} project discovery timed out for {target}",
+                kind.as_str()
+            ))
+        })?;
+        Ok(())
+    }
+
     pub async fn attach(&self, session_id: &str) -> Result<SharedSession> {
         let (kind, raw_id) = AgentKind::parse_session_id(session_id)
             .ok_or_else(|| Error::Config(format!("unknown agent session id: {session_id}")))?;
+        // A deep link can arrive before session/list. Loading ACP with "." would bind
+        // the conversation to the server directory instead of the original project.
+        if self.inner.enabled
+            && matches!(kind, AgentKind::Opencode | AgentKind::Antigravity)
+            && self.get_session(session_id).is_none()
+        {
+            self.wait_for_discovery(kind, session_id).await?;
+        }
         let discovered = self
             .inner
             .discovered
@@ -615,15 +704,18 @@ impl AgentHub {
             .flatten()
             .find(|item| item.id == session_id)
             .cloned();
-        let workspace = discovered
-            .as_ref()
-            .map(|d| d.workspace.clone())
-            .unwrap_or_default();
-        let title = discovered
-            .as_ref()
-            .map(|d| d.title.clone())
-            .unwrap_or_default();
-        let shared = self.get_or_create_session(session_id, kind, workspace, title);
+        let shared = self.session_or_insert(session_id, || {
+            let mut state =
+                AgentSessionState::new(session_id.to_owned(), kind, String::new(), String::new());
+            if let Some(summary) = discovered {
+                state.workspace = summary.workspace;
+                state.title = summary.title;
+                if summary.updated_ms > 0 {
+                    state.updated_ms = summary.updated_ms;
+                }
+            }
+            state
+        });
         // The isolated protocol fixture owns its sessions. Never spawn a CLI
         // from the developer's PATH while attaching to an in-memory test chat.
         if !self.inner.enabled {
@@ -633,6 +725,7 @@ impl AgentHub {
                 AgentKind::ClaudeCode => self.inner.claude.attach(raw_id, &shared).await?,
                 AgentKind::Codex => self.inner.codex.attach(raw_id, &shared).await?,
                 AgentKind::Antigravity => self.inner.antigravity.attach(raw_id, &shared).await?,
+                AgentKind::Opencode => self.inner.opencode.attach(raw_id, &shared).await?,
             }
         }
         rewind::hydrate(&shared).await?;
@@ -661,9 +754,8 @@ impl AgentHub {
                     .create_and_send(self, workspace, prompt, model, mode, effort)
                     .await?
             }
-            AgentKind::Antigravity => {
-                self.inner
-                    .antigravity
+            AgentKind::Antigravity | AgentKind::Opencode => {
+                self.acp_driver(agent)
                     .create_and_send(self, workspace, prompt, model, mode, effort)
                     .await?
             }
@@ -698,9 +790,8 @@ impl AgentHub {
                     .send(self, raw_id, &shared, prompt, model, mode, effort)
                     .await
             }
-            AgentKind::Antigravity => {
-                self.inner
-                    .antigravity
+            AgentKind::Antigravity | AgentKind::Opencode => {
+                self.acp_driver(kind)
                     .send(self, raw_id, &shared, prompt, model, mode, effort)
                     .await
             }
@@ -714,6 +805,7 @@ impl AgentHub {
             AgentKind::ClaudeCode => self.inner.claude.stop(raw_id).await,
             AgentKind::Codex => self.inner.codex.stop(raw_id).await,
             AgentKind::Antigravity => self.inner.antigravity.stop(raw_id).await,
+            AgentKind::Opencode => self.inner.opencode.stop(raw_id).await,
         }
     }
 
@@ -733,12 +825,23 @@ impl AgentHub {
         models: &super::models::Models,
         agent: AgentKind,
         session: Option<&str>,
+        draft_workspace: Option<&str>,
     ) -> Result<Vec<super::models::Model>> {
         if agent == AgentKind::Antigravity && session.is_none() {
             return models.antigravity_models().await;
         }
         if let Some(configured) = models.agent_models(agent).await? {
             return Ok(configured);
+        }
+        if agent == AgentKind::Opencode && self.inner.enabled {
+            if let Some(root) = draft_workspace {
+                // A fresh OpenCode install migrates its database during the first ACP startup.
+                // Launching the catalog process concurrently can fail with SQLITE_BUSY.
+                self.wait_for_discovery(agent, "model menu").await?;
+                let executable = process::resolve_executable("opencode")
+                    .ok_or_else(|| Error::Config("OpenCode CLI is not installed".into()))?;
+                return self.inner.opencode_catalog.list(&executable, root).await;
+            }
         }
         let items = match agent {
             AgentKind::ClaudeCode if self.inner.enabled => self.inner.claude.model_list().await?,
@@ -749,6 +852,9 @@ impl AgentHub {
             .into_iter()
             .filter_map(|item| {
                 let id = item["id"].as_str()?;
+                if agent == AgentKind::Opencode {
+                    return opencode::native_choice(id, item["label"].as_str());
+                }
                 let label = item["label"].as_str().unwrap_or(id);
                 let name = item["name"].as_str().unwrap_or(id);
                 Some(super::models::Model::named(
@@ -844,6 +950,10 @@ impl AgentHub {
                 json!({"id": "never", "name": "Full Access (Auto)"}),
                 json!({"id": "plan", "name": "Plan"}),
             ],
+            (AgentKind::Opencode, "mode") => vec![
+                json!({"id": "build", "name": "Build"}),
+                json!({"id": "plan", "name": "Plan"}),
+            ],
             (AgentKind::Antigravity, "mode") => vec![
                 json!({"id": "default", "name": "Default"}),
                 json!({"id": "auto", "name": "Auto"}),
@@ -869,6 +979,35 @@ pub(super) fn now_ms() -> i64 {
 mod tests {
     use super::*;
     use crate::remote::transcript::ToolView;
+
+    #[tokio::test]
+    async fn native_opencode_menu_waits_for_database_initialization_then_reports_invalid_workspace()
+    {
+        let home = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", home.path().join("state.db").display());
+        let store = crate::store::Store::connect(&url).await.unwrap();
+        let models = crate::remote::models::Models::new(store, None);
+        let hub = AgentHub::new();
+        let menu = hub.model_choices(&models, AgentKind::Opencode, None, Some("missing"));
+        tokio::pin!(menu);
+        let brief = Duration::from_millis(150);
+        assert!(
+            tokio::time::timeout(brief, &mut menu).await.is_err(),
+            "the model CLI must not race the first ACP database migration"
+        );
+        hub.inner
+            .discovered
+            .lock()
+            .insert(AgentKind::Opencode, vec![]);
+        hub.bump_overview();
+        let error = tokio::time::timeout(Duration::from_secs(2), menu)
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("workspace") || error.to_string().contains("not installed")
+        );
+    }
 
     #[test]
     fn older_rollouts_cannot_hide_a_running_conversation_in_the_sidebar() {
@@ -898,6 +1037,7 @@ mod tests {
             AgentKind::ClaudeCode,
             AgentKind::Codex,
             AgentKind::Antigravity,
+            AgentKind::Opencode,
         ] {
             let formatted = kind.format_session_id("abc-123");
             assert_eq!(
@@ -923,6 +1063,7 @@ mod tests {
             AgentKind::ClaudeCode,
             AgentKind::Codex,
             AgentKind::Antigravity,
+            AgentKind::Opencode,
         ] {
             assert!(hub.menu_items(agent, None, "model").is_empty());
         }
@@ -1041,4 +1182,23 @@ mod tests {
         assert_eq!(guard.transcript.status()["asked"], json!([]));
         assert_eq!(guard.transcript.rows().len(), 2);
     }
+}
+
+#[test]
+fn opencode_sessions_do_not_alias_antigravity_sessions() {
+    let code = AgentKind::parse("opencode").unwrap();
+    assert_ne!(code, AgentKind::Antigravity);
+    assert_eq!(
+        AgentKind::parse_session_id("opencode:same"),
+        Some((code, "same"))
+    );
+}
+
+#[test]
+fn opencode_drafts_offer_build_and_plan_before_any_session_exists() {
+    let modes = AgentHub::new().menu_items(AgentKind::Opencode, None, "mode");
+    assert_eq!(
+        modes.iter().map(|m| &m["id"]).collect::<Vec<_>>(),
+        ["build", "plan"]
+    );
 }

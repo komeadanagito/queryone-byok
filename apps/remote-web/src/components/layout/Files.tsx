@@ -8,7 +8,7 @@ import { isDesktopEmbed } from "~/transport/link";
 import { code } from "../CodeLine";
 
 type Nav = { path: string; select: (path: string) => void; zh: boolean };
-function Entries({ directory, query = "", nav }: { directory: string; query?: string; nav: Nav }) {
+export function Entries({ directory, query = "", nav }: { directory: string; query?: string; nav: Nav }) {
   const [items, setItems] = useState<ProjectFileEntry[]>();
   const [more, setMore] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -88,7 +88,7 @@ function Entries({ directory, query = "", nav }: { directory: string; query?: st
   );
 }
 
-function preview(path: string) {
+export function preview(path: string) {
   const store = useRemoteStore.getState();
   const host = window.frameElement;
   if (!/^(?:[a-z]:\/|\/)/i.test(path) || !isDesktopEmbed() || !host) return store.previewProjectFile(path);
@@ -103,7 +103,7 @@ function preview(path: string) {
   });
 }
 
-const Preview = memo(function Preview({ path, zh }: { path: string; zh: boolean }) {
+export const Preview = memo(function Preview({ path, zh }: { path: string; zh: boolean }) {
   const [content, setContent] = useState<{ text?: string; image?: string; truncated?: boolean }>();
   useEffect(() => {
     let live = true,

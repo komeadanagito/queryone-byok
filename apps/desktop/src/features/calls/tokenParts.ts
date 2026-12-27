@@ -70,12 +70,13 @@ export function officialRouteLabel(call: Pick<LlmCall, "route" | "provider_type"
   if (call.provider_type === "codex-official") return "Codex OAuth";
   if (call.provider_type === "zed-official") return "Zed Official";
   if (call.route === "cursor_official" || call.provider_type === "cursor-official") {
-    return t("Grok Build 官方");
+    return t("Cursor 官方");
   }
   return "BYOK";
 }
 
 export function callAgentKey(call: LlmCall): string {
+  if (call.call_id.startsWith("external-api:opencode:")) return "opencode";
   if (call.call_id.startsWith("antigravity:") || call.provider_type === "antigravity-official") {
     return "antigravity";
   }
@@ -115,6 +116,7 @@ export function callAgentKey(call: LlmCall): string {
 
 export function agentLabel(call: LlmCall) {
   const key = callAgentKey(call);
+  if (key === "opencode") return "OpenCode";
   if (key === "antigravity") return "Antigravity";
   if (key === "zed") return "Zed";
   if (key === "claude_code") return "Claude Code";
@@ -122,8 +124,8 @@ export function agentLabel(call: LlmCall) {
   if (key === "external_api") return t("外部接口");
   if (key === "model_test") return t("模型测试");
   if (call.run_kind === "subagent") {
-    return call.subagent_kind ? `Grok Build · ${call.subagent_kind}` : t("Grok Build · 子代理");
+    return call.subagent_kind ? `Cursor · ${call.subagent_kind}` : t("Cursor · 子代理");
   }
-  if (call.run_kind === "root") return t("Grok Build · 主代理");
+  if (call.run_kind === "root") return t("Cursor · 主代理");
   return "Grok Build";
 }

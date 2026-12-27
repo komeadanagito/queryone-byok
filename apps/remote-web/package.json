@@ -17,6 +17,7 @@
     "@codemirror/view": "^6.44.4",
     "@floating-ui/dom": "^1.8.1",
     "@lobehub/icons-static-svg": "^1.107.0",
+    "@tanstack/react-virtual": "^3.15.4",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "class-variance-authority": "^0.7.1",

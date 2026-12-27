@@ -11,7 +11,6 @@ import { AntigravityPage } from "./features/agents/AntigravityPage";
 import { CallsPage } from "./features/calls/CallsPage";
 import { CallDetailsPage } from "./features/calls/CallDetailsPage";
 import { CursorSettingsPage } from "./features/models/CursorSettingsPage";
-import { ZedSettingsPage } from "./features/models/ZedSettingsPage";
 import { HomePage } from "./features/home/HomePage";
 import { PluginManagementPage } from "./features/plugins/PluginManagementPage";
 import { AgentPage } from "./features/remote/AgentPage";
@@ -34,9 +33,9 @@ export function App() {
               <Route index element={<HomePage />} />
               <Route path="calls" element={<CallsPage />} />
               <Route path="harness/cursor" element={<CursorSettingsPage />} />
-              <Route path="harness/zed" element={<ZedSettingsPage />} />
-              <Route path="harness/claude" element={<AgentProviderPage agentId="claude_code" />} />
-              <Route path="harness/codex" element={<AgentProviderPage agentId="codex" />} />
+              <Route path="harness/opencode" element={<AgentProviderPage key="opencode" agentId="opencode" />} />
+              <Route path="harness/claude" element={<AgentProviderPage key="claude_code" agentId="claude_code" />} />
+              <Route path="harness/codex" element={<AgentProviderPage key="codex" agentId="codex" />} />
               <Route path="harness/antigravity" element={<AntigravityPage />} />
               <Route path="remote" element={<RemoteControlPage />} />
               <Route path="plugins" element={<PluginManagementPage />} />

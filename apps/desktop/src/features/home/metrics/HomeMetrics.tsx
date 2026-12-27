@@ -50,7 +50,7 @@ function InfoTooltip({ content }: { content: string }) {
   ><Icon icon={informationOutlineIcon} size="1.1em" /></button>;
 }
 
-export function HomeMetrics({ metrics, refreshVersion = 0 }: { metrics: OverviewMetrics; refreshVersion?: number }) {
+export function HomeMetrics({ metrics }: { metrics: OverviewMetrics }) {
   const inputTokens = metrics.input_tokens;
   const outputTokens = metrics.output_tokens;
   const defaultCacheHitRate = calculateRate(metrics.cache_read_tokens, metrics.cache_read_tokens + inputTokens);
@@ -97,7 +97,7 @@ export function HomeMetrics({ metrics, refreshVersion = 0 }: { metrics: Overview
     <section className={styles.root} aria-label={t("调用统计")}>
       <article className={styles.metric}>
         <div className={styles.label}>{t("缓存命中率")}<InfoTooltip content={cacheTooltip} /></div>
-        <CacheHitRateChart rate={defaultCacheHitRate ?? 0} animationKey={refreshVersion} />
+        <CacheHitRateChart rate={defaultCacheHitRate ?? 0} />
       </article>
       <article className={styles.metric}>
         <div className={styles.label}>{t("LLM 调用")}<InfoTooltip content={callsTooltip} /></div>

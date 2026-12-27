@@ -1,10 +1,15 @@
 //! T3 Code floating Liquid Glass Composer with Model/Mode/Tuning pickers, @ file mentions, / commands, image attachments, and QueuedStrip.
+import { useWorkspaceApi } from "~/transport/store";
+import { codexDraft, draftThumbnail } from "./terminalDraft";
+import { TerminalScreen } from "./TerminalScreen";
+import { slashFilter } from "./slash";
 import { modelGroups } from "./modelGroups";
 import { ContextMeter } from "./ContextMeter";
 import { elementPattern } from "./ElementTag";
 import { InlineDraft } from "./InlineDraft";
 import type { EditorView } from "@codemirror/view";
 import {
+  TerminalIcon,
   AlertTriangleIcon,
   ArrowUpIcon,
   AtSignIcon,
@@ -235,14 +240,31 @@ function TuningPicker({
   );
 }
 
+function DraftImage({encoded, number}: {encoded?: string; number: string}) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const src = encoded ? draftThumbnail(encoded) : null;
+    setUrl(src);
+    return () => { if (src) URL.revokeObjectURL(src); };
+  }, [encoded]);
+  return url ? (
+    <img className="size-14 rounded-xl border border-border object-cover" alt={`[Image #${number}]`}
+      src={url} onError={() => setUrl(null)} />
+  ) : (
+    <span className="flex items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs">
+      <ImagePlusIcon className="size-4" />#{number}
+    </span>
+  );
+}
+
 export function Composer() {
+  const workspaceApi = useWorkspaceApi();
   const overview = useRemoteStore((s) => s.overview);
   const place = useRemoteStore((s) => s.place);
   const chat = useRemoteStore((s) => s.chat);
   const online = useRemoteStore((s) => s.online);
   const gitStatus = useRemoteStore((s) => s.gitStatus);
   const locale = useRemoteStore((s) => s.locale);
-  const draftTextByKey = useRemoteStore((s) => s.draftTextByKey);
   const setDraftText = useRemoteStore((s) => s.setDraftText);
   const sendPrompt = useRemoteStore((s) => s.sendPrompt);
   const stopGeneration = useRemoteStore((s) => s.stopGeneration);
@@ -259,10 +281,10 @@ export function Composer() {
   const copy = getCopy(locale);
   const key = placeKey(place);
 
-  const text = draftTextByKey[key] ?? "";
+  const text = useRemoteStore((s) => s.draftTextByKey[key] ?? "");
   const quotes = useRemoteStore(s => s.quotesByKey[key]) ?? [];
   const [sending, setSending] = useState(false);
-  const rows = useRemoteStore(s=>s.rows);
+  const canBranch = useRemoteStore((s) => s.rows.some((r) => r.kind === "human" || r.kind === "assistant"));
   const [branchName,setBranchName]=useState<string|null>(null);
   const [creating,setCreating]=useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -328,9 +350,53 @@ export function Composer() {
 
   const slashQuery = useMemo(() => {
     if (readOnly || mentionMatch) return null;
-    const m = /^\/([a-z-]*)$/i.exec(text.trimStart());
-    return m ? m[1].toLowerCase() : null;
+    return slashFilter(text);
   }, [text, mentionMatch, readOnly]);
+
+  const [native, setNative] = useState<string[]>([]);
+  const terminalSession = online && !readOnly && place?.kind === "session" && activeAgent !== "cursor" && typeof window !== "undefined" && isDesktopEmbed() ? place.session : null;
+  const slashOpen = slashQuery !== null && Boolean(terminalSession);
+  const terminalView = useRemoteStore(s => s.terminalView);
+  const [mirror,setMirror] = useState<{session:string;value:string;images:string[]}|null>(null);
+  const adopted = useRemoteStore(s => s.terminalDrafts[key]);
+
+  const watch = activeAgent === "codex" && (!text || text === adopted) && !quotes.length && !photos.length && !sending && !terminalView ? terminalSession : null;
+  const mirrored = !text && watch && mirror?.session === watch ? mirror.value : "";
+  useEffect(() => {
+    if (!watch) return;
+    setMirror(null);
+    let cancelled=false;
+    let timer:number;
+    async function sync() {
+      if (cancelled || !watch) return;
+      let wait=1800;
+      if (!document.hidden) {
+        const reply=await workspaceApi.getState().sendCommand({type:"terminal_screen",session:watch});
+        if (cancelled) return;
+        const value=reply.type==="done" && reply.screen ? codexDraft(reply.screen) : null;
+        if (reply.type!=="done" || !reply.screen) wait=12000;
+        if (reply.type==="done" && reply.screen) {
+          const images = reply.draftImages ?? [];
+          workspaceApi.getState().syncTerminalDraft(key,value ?? "");
+          setMirror(value ? {session:watch,value,images} : null);
+          if (images.length) wait=2400;
+        } else setMirror(null);
+      }
+      timer=window.setTimeout(()=>void sync(),wait);
+    }
+    void sync();
+    return ()=>{cancelled=true;window.clearTimeout(timer);};
+  },[watch,key]);
+  useEffect(() => {
+    setNative([]);
+    if (!slashOpen) return;
+    let cancelled = false;
+    void workspaceApi.getState().sendCommand({ type: "slash_commands" }).then(reply => {
+      if (!cancelled && reply.type === "menu") setNative(reply.items.map(item => item.id));
+    });
+    return () => { cancelled = true; };
+  }, [slashOpen, key, activeAgent]);
+  useEffect(() => setTriggerIdx(0), [slashQuery]);
 
   const slashCommands = useMemo(() => {
     if (slashQuery === null) return [];
@@ -342,8 +408,20 @@ export function Composer() {
       { id: "add-project", label: "/add-project", detail: copy.addProject, run: () => setAddProjectOpen(true) },
       { id: "settings", label: "/settings", detail: copy.settings, run: () => setSettingsOpen(true) },
     ];
-    return all.filter((c) => c.id.includes(slashQuery) || c.detail.toLowerCase().includes(slashQuery));
-  }, [slashQuery, copy, setDiffTab, setDiffPanelOpen, setThreadFindOpen, setHandoffOpen, setAddProjectOpen, setSettingsOpen]);
+    const commands = native.map(name => {
+      const label = name.startsWith("$") ? name : "/" + name;
+      return {
+        id: "agent:" + name, label,
+        detail: copy.agents[activeAgent] + (copy.zh ? " · 原终端" : " · Terminal"),
+        run: () => {
+          setDraftText(key, label + " ", true);
+          textareaRef.current?.focus();
+        },
+      };
+    });
+    return [...commands, ...all].filter(c => c.label.toLowerCase().includes(slashQuery) || c.detail.toLowerCase().includes(slashQuery))
+      .sort((a,b) => Number(b.label.toLowerCase() === "/" + slashQuery) - Number(a.label.toLowerCase() === "/" + slashQuery));
+  }, [slashQuery, native, activeAgent, key, setDraftText, copy, setDiffTab, setDiffPanelOpen, setThreadFindOpen, setHandoffOpen, setAddProjectOpen, setSettingsOpen]);
 
   // Query project files when typing `@...`
   useEffect(() => {
@@ -429,16 +507,16 @@ export function Composer() {
       el.setSelectionRange(caret.current,caret.current);
       caret.current=null;
     }
-    if (CSS.supports("field-sizing", "content")) return;
+
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 210)}px`;
-  }, [text, key]);
+  }, [text, key, mirrored]);
 
   const addImageFiles = (files: FileList | File[]) => {
     const incoming = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (!incoming.length || sending) return;
     if (incoming.length + photos.length > MAX_IMAGES) {
-      useRemoteStore.getState().toast(copy.refused.image_too_large, "error");
+      workspaceApi.getState().toast(copy.refused.image_too_large, "error");
       return;
     }
     const next = incoming.map((file) => {
@@ -463,7 +541,7 @@ export function Composer() {
     textareaRef.current?.focus();
   };
 
-  const canStop = !chat?.externalRunning && !readOnly && running && !quotes.length && !text.trim() && photos.length === 0;
+  const canStop = !mirrored && !chat?.externalRunning && !readOnly && running && !quotes.length && !text.trim() && photos.length === 0;
   const externalBlocked = chat?.externalRunning && (readOnly || typeof window === "undefined" || !isDesktopEmbed());
   const canSend =
     online && !historyOnly && !externalBlocked && !sending && (canStop || quotes.length > 0 || text.trim().length > 0 || photos.length > 0);
@@ -489,6 +567,7 @@ export function Composer() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.nativeEvent.isComposing) return;
     // Handle @ file mention keyboard navigation
     if (mentionMatch && fileResults.length > 0) {
       if (e.key === "ArrowDown") {
@@ -592,10 +671,12 @@ export function Composer() {
 
         {/* Floating / Slash Command Menu */}
         {slashCommands.length > 0 ? (
-          <div className="dropdown-glass q-fade-up mb-2 rounded-[16px] p-1.5">
+          <div className="dropdown-glass q-fade-up mb-2 rounded-[16px] p-1.5 max-h-[min(40vh,320px)] overflow-y-auto overscroll-contain">
             {slashCommands.map((cmd, idx) => (
               <button
                 key={cmd.id}
+                ref={el => { if (el && idx === triggerIdx && el.matches(":hover") === false) el.scrollIntoView({block:"nearest"}); }}
+                onMouseDown={e => e.preventDefault()}
                 type="button"
                 onMouseEnter={() => setTriggerIdx(idx)}
                 onClick={() => {
@@ -615,6 +696,8 @@ export function Composer() {
         ) : null}
 
         {/* Attached Pending Approval / Question Banner */}
+        {terminalSession && terminalView?.session === terminalSession &&
+          <TerminalScreen key={terminalSession} view={terminalView} zh={copy.zh} />}
         <ApprovalBanner asked={asked} agent={activeAgent} />
 
         {/* Attached Queued Messages Strip */}
@@ -639,7 +722,7 @@ export function Composer() {
                 </details>
                 <button type="button" disabled={sending} aria-label={copy.zh?"移除引用":"Remove quote"}
                   className="rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  onClick={()=>useRemoteStore.setState(s=>({quotesByKey:{...s.quotesByKey,[key]:quotes.filter((_,i)=>i!==index)}}))}>
+                  onClick={()=>workspaceApi.setState(s=>({quotesByKey:{...s.quotesByKey,[key]:quotes.filter((_,i)=>i!==index)}}))}>
                   <XIcon className="size-4" />
                 </button>
               </div>
@@ -677,6 +760,16 @@ export function Composer() {
               dragActive && "ring-2 ring-info/50",
             )}
           >
+            {(mirrored || adopted) && /\[Image #\d+\]/.test(mirrored || text) && (
+              <div className="flex flex-wrap gap-2 px-3.5 pt-3">
+                {Array.from((mirrored || text).matchAll(/\[Image #(\d+)\]/g), (match,i) => (
+                  <DraftImage key={i} number={match[1]} encoded={
+                    mirror?.session === terminalSession && mirror?.value === (adopted || mirrored)
+                      ? mirror.images[Number(match[1])-1] : undefined
+                  } />
+                ))}
+              </div>
+            )}
             {/* Attached Image Thumbnails */}
             {photos.length > 0 ? (
               <div className="flex flex-wrap gap-2 px-3.5 pt-3">
@@ -765,8 +858,16 @@ export function Composer() {
                 {inline?<InlineDraft editor={editor} caret={caret} text={text} label={copy.composer.placeholder} onChange={value=>setDraftText(key,value)}/>:<textarea
                   ref={textareaRef}
                   rows={1}
-                  value={text}
-                  onChange={(e) => setDraftText(key, e.target.value)}
+                  value={mirrored || text}
+                  onFocus={()=>{
+                    if (mirrored) workspaceApi.getState().adoptTerminalDraft(key,mirrored);
+
+                  }}
+
+                  onChange={(e) => {
+                    if (mirrored) workspaceApi.getState().adoptTerminalDraft(key,mirrored);
+                    setDraftText(key, e.target.value);
+                  }}
                   placeholder={
                     dragActive
                       ? copy.composer.dropImages
@@ -801,7 +902,7 @@ export function Composer() {
           <div className="composer-settings mt-1 flex flex-wrap items-center gap-0.5 px-1">
             <MenuPicker
               kind="model"
-              currentLabel={chat?.model || copy.composer.chooseModel}
+              currentLabel={chat?.model || chat?.modelName || chat?.modelId || copy.composer.agentDefault}
               icon={
                 <ModelBrandIcon
                   names={[chat?.modelName, chat?.model]}
@@ -910,12 +1011,12 @@ export function Composer() {
                 </PopoverTrigger>
                 <PopoverPopup side="top" align="start" className="w-52 rounded-xl bg-card p-1 text-[13px]">
                   <button className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-secondary"
-                    onClick={()=>{setForkOpen(false);useRemoteStore.getState().startDraft(place.workspace!,activeAgent)}}>
+                    onClick={()=>{setForkOpen(false);workspaceApi.getState().startDraft(place.workspace!,activeAgent)}}>
                     <MessageSquarePlusIcon className="size-3.5"/>{copy.zh?"新建对话":"New conversation"}
                   </button>
                   <button className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-secondary disabled:opacity-40"
-                    disabled={!online||sending||!projectAgents(overview,place.workspace).includes(activeAgent)||!rows.some(r=>r.kind==="human"||r.kind==="assistant")}
-                    onClick={()=>{setForkOpen(false);useRemoteStore.getState().branchConversation()}}>
+                    disabled={!online||sending||!projectAgents(overview,place.workspace).includes(activeAgent)||!canBranch}
+                    onClick={()=>{setForkOpen(false);workspaceApi.getState().branchConversation()}}>
                     <SplitIcon className="size-3.5"/>{copy.zh?"创建对话分支":"Create conversation branch"}
                   </button>
                   <div className="mt-1 border-t pt-1">
@@ -932,7 +1033,7 @@ export function Composer() {
                         if(!name||creating)return;
                         setCreating(true);
                         try {
-                          const store=useRemoteStore.getState();
+                          const store=workspaceApi.getState();
                           const result=await store.sendCommand({type:"git_branch",name});
                           if(result.type==="done"){
                             store.toast(copy.zh?"已创建 Git 分支 "+name:"Created Git branch "+name,"success");
@@ -947,9 +1048,16 @@ export function Composer() {
                   </div>
                 </PopoverPopup>
               </Popover>
-            ):place?.kind==="draft"&&place.conversation?<button className="cursor-pointer hover:underline" onClick={()=>useRemoteStore.getState().selectSession(place.conversation!.source)}>{copy.zh?"返回原聊天":"Back to original chat"}</button>:gitStatus?.branch}
+            ):place?.kind==="draft"&&place.conversation?<button className="cursor-pointer hover:underline" onClick={()=>workspaceApi.getState().selectSession(place.conversation!.source)}>{copy.zh?"返回原聊天":"Back to original chat"}</button>:gitStatus?.branch}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {terminalSession && <button type="button" className="cursor-pointer rounded-md p-1 hover:bg-accent"
+              title={copy.zh ? "查看原终端" : "View original terminal"}
+              aria-label={copy.zh ? "查看原终端" : "View original terminal"}
+              aria-expanded={terminalView?.session === terminalSession}
+              onClick={() => workspaceApi.setState({terminalView:terminalView?.session === terminalSession ? null : {session:terminalSession,command:""}})}>
+              <TerminalIcon className="size-3.5"/>
+            </button>}
             <span className="font-medium">{copy.agents[activeAgent] ?? activeAgent}</span>
             <ContextMeter key={chat?.session} data={chat?.context} zh={copy.zh} />
           </div>

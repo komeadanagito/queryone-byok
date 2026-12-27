@@ -125,3 +125,13 @@ it("inserts a quote and comment into the existing draft without review metadata"
  expect(send.mock.calls[1][0].text).toBe("> a\n> b\n\ndraft\n\nfix");
  expect(state().quotesByKey[key]).toEqual([]);
 });
+
+it("a side review edits only the side draft", async () => {
+  const { createWorkspaceStore } = await import("~/transport/store");
+  const side = createWorkspaceStore("/project").store;
+  side.setState({place:{kind:"session",workspace:"/project",session:"side"}});
+  const before = state().draftTextByKey;
+  submitComments(notes, false, side);
+  expect(side.getState().draftTextByKey[placeKey(side.getState().place)]).toContain("fix");
+  expect(state().draftTextByKey).toBe(before);
+});

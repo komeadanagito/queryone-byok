@@ -105,3 +105,42 @@ it("branches into a separate same-agent draft without changing Git, sending or o
   expect(useRemoteStore.getState().rows).toHaveLength(3);
   expect(useRemoteStore.getState().draftTextByKey).toMatchObject({"session:source":"unsent","draft:/repo:codex":"other"});
 });
+
+it("reopens the last conversation after leaving Agent and skips deleted sessions", async () => {
+  const data = new Map<string,string>();
+  vi.stubGlobal("localStorage", {getItem:(k:string)=>data.get(k), setItem:(k:string,v:string)=>data.set(k,v)});
+  const state = useRemoteStore.getState();
+  const show = async (...ids:string[]) => {
+    await state.boot();
+    callbacks.onMessage({type:"overview",workspaces:[{id:"repo",chats:ids.map(id=>({id,agent:"codex"}))}]});
+  };
+  try {
+    await show("new","old");
+    state.selectSession("old");
+    state.disconnect();
+    await show("new","old");
+    expect(tell).toHaveBeenLastCalledWith({attach:"old"});
+    state.disconnect();
+    await show("new");
+    expect(tell).toHaveBeenLastCalledWith({attach:"new"});
+  } finally {state.disconnect();vi.unstubAllGlobals();}
+});
+
+it("restores an accepted model for the next draft in the same workspace only",async()=>{
+  const data=new Map<string,string>();
+  vi.stubGlobal("localStorage",{getItem:(k:string)=>data.get(k),setItem:(k:string,v:string)=>data.set(k,v)});
+  const state=useRemoteStore.getState();
+  const send=vi.fn().mockResolvedValue({type:"done"});
+  useRemoteStore.setState({sendCommand:send});
+  try {
+    await state.boot();
+    callbacks.onMessage({type:"overview",cursor:true,workspaces:[{id:"repo",chats:[]},{id:"other",chats:[]}]});
+    state.startDraft("repo","cursor");
+    await state.pickOption("model","chosen");
+    send.mockClear();
+    state.startDraft("other","cursor");
+    expect(send).not.toHaveBeenCalled();
+    state.startDraft("repo","cursor");
+    expect(send).toHaveBeenCalledWith({type:"pick",kind:"model",id:"chosen"});
+  } finally {state.disconnect();vi.unstubAllGlobals();}
+});

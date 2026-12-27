@@ -1685,3 +1685,22 @@ async fn desktop_replies_keep_the_requested_model_in_json_and_streams() {
         );
     }
 }
+
+#[tokio::test]
+async fn discontinued_editors_have_no_control_api() {
+    let (router, _provider, _store, _directory) = setup().await;
+    for (method, path) in [("GET", "zed/status"), ("PUT", "zed")] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/__byok-api__/api/harness/{path}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+}

@@ -22,6 +22,7 @@ import nvidia from "@lobehub/icons-static-svg/icons/nvidia-color.svg?no-inline";
 import perplexity from "@lobehub/icons-static-svg/icons/perplexity-color.svg?no-inline";
 import openai from "@lobehub/icons-static-svg/icons/openai.svg?no-inline";
 import mimo from "@lobehub/icons-static-svg/icons/xiaomimimo.svg?no-inline";
+import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?no-inline";
 import { BotIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
@@ -139,11 +140,14 @@ export function AgentIcon({
     return (
       <img
         src="./cursor.svg"
-        alt="Cursor"
+        alt="Grok Build"
         draggable={false}
         className={cn("size-4 shrink-0 rounded-[4px] object-contain", className)}
       />
     );
+  }
+  if (agent === "opencode") {
+    return <img src={opencode} alt="OpenCode" draggable={false} className={cn("size-4 shrink-0 dark:invert", className)} />;
   }
   if (agent === "antigravity") {
     return (

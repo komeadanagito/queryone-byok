@@ -1,7 +1,7 @@
 //! Prepares review prompts and locates the corresponding assistant turn.
 import { contextDivider, reviewReference } from "~/lib/conversation";
 import type { TranscriptRow } from "~/lib/protocol";
-import { placeKey, useRemoteStore } from "~/transport/store";
+import { placeKey, useRemoteStore, type useWorkspaceApi } from "~/transport/store";
 import { formatComment, type Note } from "./commentModel";
 
 export function commentReply(note: Note, rows: readonly TranscriptRow[]) {
@@ -21,8 +21,8 @@ export function hasCommentReply(note: Note, rows: readonly TranscriptRow[]) {
   return Boolean(commentReply(note, rows));
 }
 
-export function showCommentReply(note: Note) {
-  const state = useRemoteStore.getState();
+export function showCommentReply(note: Note, api: ReturnType<typeof useWorkspaceApi> = useRemoteStore) {
+  const state = api.getState();
   const group = commentReply(note, state.rows);
   if (group) {
     window.dispatchEvent(new CustomEvent("review-reply", { detail: group }));
@@ -31,13 +31,13 @@ export function showCommentReply(note: Note) {
   }
 }
 
-export function submitComments(notes: Note[], fork: boolean) {
-  const state = useRemoteStore.getState();
+export function submitComments(notes: Note[], fork: boolean, api: ReturnType<typeof useWorkspaceApi> = useRemoteStore) {
+  const state = api.getState();
   if (!notes.length || !state.place) return;
   if (fork) {
     if (notes.length !== 1 || state.place.kind !== "session") return;
     state.branchConversation(notes[0].id);
-    if (useRemoteStore.getState().place?.kind !== "draft") {
+    if (api.getState().place?.kind !== "draft") {
       state.toast(
         state.locale.startsWith("zh")
           ? "当前无法创建对话分支"
@@ -47,7 +47,7 @@ export function submitComments(notes: Note[], fork: boolean) {
       return;
     }
   }
-  const current = useRemoteStore.getState();
+  const current = api.getState();
   const key = placeKey(current.place);
   let draft = current.draftTextByKey[key] ?? "";
   for (const note of notes) {
@@ -58,18 +58,19 @@ export function submitComments(notes: Note[], fork: boolean) {
   current.setDraftText(key, draft);
 }
 
-export function insertQuote(quote: string, comment = "") {
-  const state = useRemoteStore.getState();
+export function insertQuote(quote: string, comment = "", api: ReturnType<typeof useWorkspaceApi> = useRemoteStore) {
+  const state = api.getState();
   if (!state.place) return;
   const key = placeKey(state.place);
   const draft = state.draftTextByKey[key] ?? "";
   const quotes = state.quotesByKey[key] ?? [];
   if (!quotes.includes(quote)) {
-    useRemoteStore.setState({quotesByKey: {...state.quotesByKey, [key]: [...quotes, quote]}});
+    api.setState({quotesByKey: {...state.quotesByKey, [key]: [...quotes, quote]}});
   }
   if (comment.trim()) state.setDraftText(key, [draft, comment.trim()].filter(Boolean).join("\n\n"));
   if (typeof document !== "undefined") requestAnimationFrame(() => {
-    const input = document.querySelector<HTMLTextAreaElement>(".composer-glass textarea");
+    const input = [...document.querySelectorAll<HTMLTextAreaElement>(".composer-glass textarea")]
+      .find(el => Boolean(el.closest("[data-side-workspace]")) === (api !== useRemoteStore && api.getState() !== useRemoteStore.getState()));
     input?.focus({ preventScroll: true });
     if (input) input.setSelectionRange(input.value.length, input.value.length);
   });

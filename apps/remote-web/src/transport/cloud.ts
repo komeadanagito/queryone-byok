@@ -68,6 +68,7 @@ export interface MobilePushPreferences {
 }
 
 export interface ParsedPairingLink {
+  lan?: boolean;
   relayUrl: string;
   machineId: string;
   code?: string;
@@ -86,6 +87,7 @@ function isPrivateLanHost(hostname: string): boolean {
   if (hostname.endsWith(".local")) return true;
   if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)) return true;
   if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname)) return true;
+  if (/^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(hostname)) return true;
   const m172 = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(hostname);
   if (m172) {
     const second = Number(m172[1]);
@@ -132,8 +134,13 @@ export function parsePairingQrLink(raw: string): ParsedPairingLink | null {
   } catch {
     return null;
   }
+  if (url.username || url.password) return null;
   const relayUrl = normalizeRelayUrl(url.origin);
   if (!relayUrl) return null;
+  if (url.pathname === "/") {
+    if (url.protocol !== "http:" || url.search || !/^#[A-Z0-9]{12}$/.test(url.hash)) return null;
+    return { lan: true, relayUrl, machineId: url.host, code: url.hash.slice(1) };
+  }
   // Matches desktop remoteAccess.ts machine ID rule (supports both `m<16hex>` and 32-hex UUIDs).
   const match = /^\/m\/([a-zA-Z0-9_-]{1,128})\/?$/.exec(url.pathname);
   if (!match) return null;

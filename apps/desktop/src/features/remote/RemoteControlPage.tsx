@@ -1,5 +1,6 @@
+import { openCodeIcon } from "../../shared/ui/icons";
 //! Composes the local Agent entry, cloud tunnel and access controls for this computer.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useKeepAliveContext } from "keepalive-for-react";
 import { api, type RemoteStatus } from "../../shared/api";
@@ -33,6 +34,13 @@ function RemoteAccess() {
   const navigate = useNavigate();
   const { status, busy, error, credential, pair, update, refresh } = useRemoteControl();
   const machines = useCloudEnvironments(status?.web_tunnel);
+  const [registered, setRegistered] = useState<boolean>();
+  useEffect(() => {
+    const events = api.grokEvents();
+    events.onmessage = event => setRegistered(event.data === "true");
+    events.onerror = () => setRegistered(undefined);
+    return () => events.close();
+  }, []);
   const [confirming, setConfirming] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [lan, setLan] = useState(false);
@@ -64,7 +72,7 @@ function RemoteAccess() {
         <Switch label={t("开启手机遥控")} checked={enabled} disabled={busy}
           onChange={next => next ? setConfirming(true) : void turn(false)} />
       </div>
-      <AgentStatus status={status} refresh={() => void update(api.remote)} busy={busy} />
+      <AgentStatus status={status} refresh={refresh} busy={busy} registered={registered ?? status.cursor} />
       {enabled && <div className={styles.lanRow}>
         <Button className={styles.lanButton} disabled={busy} onClick={() => void openQrModal(true)}>
           <Icon icon={qrCodeIcon} size="1.25em" />
@@ -164,14 +172,15 @@ function RemoteAccess() {
     </Modal>
     <ConfirmDialog open={confirming} title={t("要开启手机遥控吗？")} busy={busy} confirmLabel={t("开启")}
       onCancel={() => setConfirming(false)} onConfirm={() => void turn(true).then(saved => { if (saved) setConfirming(false); })}>
-      {t("配对的手机可以通过 Grok Build、Claude Code、Codex 和 Antigravity 在本机运行命令。接管 Grok Build 期间，由 QueryOne-Byok 处理它自带的远程控制请求。")}
+      {t("配对的手机可以通过 Cursor、Claude Code、Codex、Antigravity 和 OpenCode 在本机运行命令。接管 Cursor 期间，由 QueryOne-Byok 处理它自带的远程控制请求。")}
     </ConfirmDialog>
   </>;
 }
 
-function AgentStatus({ status, refresh, busy }: { status: RemoteStatus; refresh: () => void; busy: boolean }) {
+function AgentStatus({ status, refresh, busy, registered }: { status: RemoteStatus; refresh: () => void; busy: boolean; registered: boolean }) {
   const tools = [
-    { label: "Grok Build", src: cursorIcon, ready: status.cursor, connected: true },
+    { label: "Grok Build", src: cursorIcon, ready: registered, connected: true },
+    { label: "OpenCode", icon:openCodeIcon, ready: status.agents.some(a=>a.id==="opencode" && a.available) },
     { label: "Claude Code", icon: claudeIcon, ready: status.agents.some(a => a.id === "claude_code" && a.available) },
     { label: "Codex", icon: openAiIcon, ready: status.agents.some(a => a.id === "codex" && a.available) },
     { label: "Antigravity", src: antigravityIcon, ready: status.agents.some(a => a.id === "antigravity" && a.available) },
@@ -183,7 +192,7 @@ function AgentStatus({ status, refresh, busy }: { status: RemoteStatus; refresh:
         <strong>{tool.label}</strong>
         {tool.connected && !tool.ready ? (
           <button type="button" className={styles.state} disabled={busy} onClick={refresh}
-            aria-label={t("刷新连接")} title={t("刷新连接")}>
+            aria-label={t("刷新状态")} title={t("刷新状态")}>
             {t("未连接")}
             <Icon icon={refreshIcon} size="1.2em" />
           </button>

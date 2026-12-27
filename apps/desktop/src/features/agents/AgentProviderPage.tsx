@@ -42,7 +42,7 @@ import { Combobox, Select, type ComboboxHandle } from "../../shared/ui/Select";
 import { Switch } from "../../shared/ui/Switch";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import claudeDesktopIcon from "../../shared/assets/brand-icons/claude-desktop.png";
-import { addIcon, claudeIcon, editIcon, openAiIcon, refreshIcon, trashIcon } from "../../shared/ui/icons";
+import { addIcon, claudeIcon, editIcon, openAiIcon, openCodeIcon, refreshIcon, trashIcon } from "../../shared/ui/icons";
 import { useMessage } from "../../shared/ui/message";
 import { CliStatusBar } from "./CliStatusBar";
 import cliStyles from "./CliStatusBar.module.scss";
@@ -143,6 +143,7 @@ function defaultPluginClaudeSlots(options: ModelSelectOption[]): ClaudeSlots {
 }
 
 function officialHintFor(agentId: AgentId): string {
+  if (agentId === "opencode") return "OpenCode · opencode.json";
   return agentId === "claude_code"
     ? t("账号随 Claude Code 当前登录变化")
     : t("账号随 Codex CLI 当前登录变化");
@@ -295,7 +296,7 @@ function emptyDraft(agentId: AgentId, gatewayUrl: string | null): UpsertAgentPro
     reasoning_effort: "",
     codex_1m: false,
     codex_compact_limit: 900_000,
-    wire_protocol: agentId === "claude_code" ? "anthropic" : "responses",
+    wire_protocol: agentId === "claude_code" ? "anthropic" : agentId === "opencode" ? "chat" : "responses",
     notes: "",
     raw_config: "",
   };
@@ -304,7 +305,7 @@ function emptyDraft(agentId: AgentId, gatewayUrl: string | null): UpsertAgentPro
     raw_config:
       agentId === "claude_code"
         ? mergeClaudeJson(base, "", gatewayUrl)
-        : buildCodexToml(base, "", gatewayUrl),
+        : agentId === "opencode" ? "" : buildCodexToml(base, "", gatewayUrl),
   };
 }
 
@@ -320,7 +321,8 @@ function pluginStats(plugin: PluginDescriptor | null): { accounts: number; model
 
 export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
   const isClaude = agentId === "claude_code";
-  const title = isClaude ? "Claude Code" : "Codex";
+  const isOpenCode = agentId === "opencode";
+  const title = isClaude ? "Claude Code" : isOpenCode ? "OpenCode" : "Codex";
   const { models, plugins } = useAppStore();
   const { locale } = useI18n();
   const existingGroups = useMemo(() => cursorModelGroups(models, "provider"), [models]);
@@ -426,11 +428,11 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
         const existingKey = editingProvider?.api_key ?? "";
         const raw_config = isClaude
           ? mergeClaudeJson(next, existingKey, gatewayUrl)
-          : buildCodexToml(next, existingKey, gatewayUrl);
+          : isOpenCode ? "" : buildCodexToml(next, existingKey, gatewayUrl);
         return { ...next, raw_config };
       });
     },
-    [editingProvider?.api_key, gatewayUrl, isClaude],
+    [editingProvider?.api_key, gatewayUrl, isClaude, isOpenCode],
   );
 
   const switchTo = async (providerId: string, nextMode: AgentMode) => {
@@ -533,7 +535,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     };
     const syncedRaw = isClaude
       ? mergeClaudeJson(loaded, provider.api_key, gatewayUrl)
-      : buildCodexToml(loaded, provider.api_key, gatewayUrl);
+      : isOpenCode ? "" : buildCodexToml(loaded, provider.api_key, gatewayUrl);
     setDraft({ ...loaded, raw_config: syncedRaw });
   };
 
@@ -984,7 +986,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                     {iconSrc ? (
                       <Icon src={iconSrc} size="1.25em" />
                     ) : provider.is_official ? (
-                      <Icon icon={isClaude ? claudeIcon : openAiIcon} size="1.2em" />
+                      <Icon icon={isClaude ? claudeIcon : isOpenCode ? openCodeIcon : openAiIcon} size="1.2em" />
                     ) : (
                       <span className={styles.initialDot}>{initial}</span>
                     )}
@@ -1253,7 +1255,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                     </FormField>
                   )}
 
-                  <FormField
+                  {!isOpenCode && <FormField
                     label={t("推理强度")}
                     hint="model_reasoning_effort"
                     className={draftIsPlugin ? cursorStyles.fullWidth : undefined}
@@ -1270,7 +1272,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                       ]}
                       onChange={(reasoning_effort) => updateDraftSynced((c) => ({ ...c, reasoning_effort }))}
                     />
-                  </FormField>
+                  </FormField>}
                 </>
               )}
             </div>
@@ -1450,7 +1452,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
             ) : (
               <>
                 <div className={styles.sectionBlock}>
-                  <FormField label={t("默认模型")} hint="config.toml -> model">
+                  <FormField label={t("默认模型")} hint={isOpenCode ? "opencode.json · provider/model" : "config.toml -> model"}>
                     {draftIsPlugin ? (
                       <ModelSelect
                         mode="single"
@@ -1476,7 +1478,11 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                   </FormField>
                 </div>
 
-                <div className={styles.sectionBlock}>
+                {isOpenCode ? <div className={styles.sectionBlock}>
+                  <strong>opencode.json</strong>
+                  <code style={{overflowWrap:"anywhere"}}>queryone/{draft.model_id || "…"}</code>
+                  <code>{draftIsPlugin || draft.wire_protocol === "chat" ? "@ai-sdk/openai-compatible" : "@ai-sdk/openai"}</code>
+                </div> : <div className={styles.sectionBlock}>
                   <div className={styles.sectionHead}>
                     <strong>config.toml (TOML)</strong>
                   </div>
@@ -1512,7 +1518,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                     value={draft.raw_config}
                     onChange={(e) => handleCodexTomlChange(e.target.value)}
                   />
-                </div>
+                </div>}
               </>
             )}
           </div>

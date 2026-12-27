@@ -3,7 +3,8 @@ import type { TranscriptRow } from "./protocol";
 
 export const contextDivider="\n\n--- Conversation branch · prior messages ---\n";
 
-export function conversationText(rows: TranscriptRow[]) {
+export function conversationHistory(rows: TranscriptRow[]) {
+  const preview:TranscriptRow[]=[];
   const messages:string[]=[];
   let left=24000;
   for(let i=rows.length-1;i>=0 && left>0;i--){
@@ -13,13 +14,16 @@ export function conversationText(rows: TranscriptRow[]) {
     if(!body?.trim())continue;
     const message=(row.kind==="human"?"User":"Assistant")+": "+body.trim();
     if(message.length>left){
-      messages.unshift("…"+message.slice(-left).replace(/^[\uDC00-\uDFFF]/,""));
+      const text="…"+body.trim().slice(-left).replace(/^[\uDC00-\uDFFF]/,"");
+      messages.unshift(text);
+      preview.unshift({key:row.key,kind:row.kind,text});
       break;
     }
+    preview.unshift(row);
     messages.unshift(message);
     left-=message.length+2;
   }
-  return messages.join("\n\n");
+  return {text:messages.join("\n\n"),rows:preview};
 }
 
 // Stable across devices and history reloads, even when the same passage is reviewed twice.

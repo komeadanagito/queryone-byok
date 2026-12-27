@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+//! Coordinates independent dashboard ranges and annual activity.
+import { calendarDays } from "./charts/calendarDays";
+import { useEffect, useMemo, useState } from "react";
 import { api, type Overview } from "../../shared/api";
-import { ContributionCalendarChart } from "./charts/ContributionCalendarChart";
-import { DailyTokenUsageChart } from "./charts/DailyTokenUsageChart";
-import { HomeMetrics } from "./metrics/HomeMetrics";
+import { Dashboard } from "./overview/Dashboard";
 import { PageContent } from "../../shell/layout/PageContent";
 import type { VirtualPageSection } from "../../shell/layout/VirtualPage";
 import { OverviewTimeRangeFilter, type OverviewRangePreset, type QuickPreset } from "./overview/OverviewTimeRangeFilter";
@@ -15,51 +15,13 @@ import { claudeIcon, openAiIcon } from "../../shared/ui/icons";
 import magpieLogoUrl from "../../shared/assets/provider-icons/magpie.png";
 import { useI18n } from "../../i18n/store";
 import { useMessage } from "../../shared/ui/message";
-
-type TimeRange = { startMs: number; endMs: number };
-
-const CALENDAR_DAYS = 365;
-const DAY_MS = 24 * 60 * 60_000;
-
-function contributionCalendarData(overview: Overview, endMs: number) {
-  const tokensByDate = new Map<string, number>();
-  for (const bucket of overview.series) {
-    const date = new Date(bucket.bucket_start_ms).toISOString().slice(0, 10);
-    const tokens = bucket.input_tokens + bucket.cache_read_tokens + bucket.cache_write_tokens + bucket.output_tokens;
-    tokensByDate.set(date, (tokensByDate.get(date) ?? 0) + tokens);
-  }
-  const lastDay = new Date(Math.max(0, endMs - 1));
-  lastDay.setUTCHours(0, 0, 0, 0);
-  const firstDayMs = lastDay.getTime() - (CALENDAR_DAYS - 1) * DAY_MS;
-  return Array.from({ length: CALENDAR_DAYS }, (_, offset) => {
-    const date = new Date(firstDayMs + offset * DAY_MS).toISOString().slice(0, 10);
-    return { date, tokens: tokensByDate.get(date) ?? 0 };
-  });
-}
-
-function presetRange(preset: Exclude<OverviewRangePreset, "custom">, now = new Date()): TimeRange {
-  const endMs = now.getTime();
-  if (preset === "today") {
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    return { startMs: start.getTime(), endMs };
-  }
-  if (preset === "month") {
-    const start = new Date(now);
-    start.setMonth(start.getMonth() - 1);
-    return { startMs: start.getTime(), endMs };
-  }
-  const duration = preset === "ten-minutes" ? 10 * 60_000
-    : preset === "hour" ? 60 * 60_000
-    : 7 * 24 * 60 * 60_000;
-  return { startMs: now.getTime() - duration, endMs };
-}
+import { presetRange, type TimeRange } from "./overview/presetRange";
 
 export function HomePage() {
   const { overview, busy, models, plugins } = useAppStore();
   const { locale } = useI18n();
   const message = useMessage();
-  const [preset, setPreset] = useState<OverviewRangePreset>("month");
+  const [preset, setPreset] = useState<OverviewRangePreset>("today");
   const [quick, setQuick] = useState<QuickPreset | null>(null);
   const [customRange, setCustomRange] = useState<TimeRange | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
@@ -69,14 +31,24 @@ export function HomePage() {
   const [appliedModels, setAppliedModels] = useState<string[]>([]);
   const [rangeOverview, setRangeOverview] = useState<Overview | null>(null);
   const [rangeBusy, setRangeBusy] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [previous,setPrevious]=useState<Overview|null>(null);
+  const [history,setHistory] = useState<Overview | null>(null);
   const selectedRange = preset === "custom" ? customRange : presetRange(preset);
 
   useEffect(() => {
     if (!selectedRange) return;
     let active = true;
     setRangeBusy(true);
+    setPrevious(null);
+    if(preset==="today"){
+      const start=new Date(selectedRange.startMs),end=new Date(selectedRange.endMs);
+      start.setDate(start.getDate()-1);
+      end.setDate(end.getDate()-1);
+      void api.overview({startMs:start.getTime(),endMs:end.getTime(),modelHashes:appliedModels})
+        .then(result=>{if(active)setPrevious(result)},()=>{});
+    }
     void api.overview({
+      bucketMs:preset==="today"?3600000:undefined,
       ...selectedRange,
       modelHashes: appliedModels,
     }).then((next) => {
@@ -87,17 +59,16 @@ export function HomePage() {
       if (active) setRangeBusy(false);
     });
     return () => { active = false; };
-  }, [preset, customRange, overview, refreshVersion, appliedModels, message]);
+  }, [preset, customRange, overview, appliedModels, message]);
 
-  const filteredOverview = rangeOverview ?? overview;
-  const dailyTokenUsage = filteredOverview.series.map((bucket) => ({
-    bucketStartMs: bucket.bucket_start_ms,
-    inputTokens: bucket.input_tokens,
-    cacheReadTokens: bucket.cache_read_tokens,
-    cacheWriteTokens: bucket.cache_write_tokens,
-    outputTokens: bucket.output_tokens,
-  }));
-  const contribution = contributionCalendarData(filteredOverview, selectedRange?.endMs ?? Date.now());
+  useEffect(()=>{
+    let live=true;
+    const endMs=Date.now();
+    void api.overview({startMs:endMs-30*86400000,endMs,bucketMs:3600000,modelHashes:appliedModels})
+      .then(data=>{if(live)setHistory(data)},()=>{if(live)setHistory(null)});
+    return ()=>{live=false};
+  },[overview,appliedModels]);
+  const contribution = useMemo(() => calendarDays(overview.series, Date.now()), [overview.series]);
   const openCustom = (open: boolean) => {
     if (open && !customStart && !customEnd) {
       const now = new Date();
@@ -134,39 +105,22 @@ export function HomePage() {
   };
   const refresh = async () => {
     await appStore.refresh();
-    setRefreshVersion((version) => version + 1);
   };
-  const iconFor = (type: string) => type === "anthropic" ? claudeIcon : openAiIcon;
-  const modelOptions = [
+  const modelOptions = useMemo(() => [
     ...models.map((model) => ({
       value: model.model_hash,
       label: model.display_name,
       group: modelProviderName(model),
-      ...(model.gateway_capabilities ? { iconSrc: magpieLogoUrl } : { icon: iconFor(model.type) }),
+      ...(model.gateway_capabilities
+        ? { iconSrc: magpieLogoUrl }
+        : { icon: model.type === "anthropic" ? claudeIcon : openAiIcon }),
     })),
     ...pluginModelOptions(plugins, locale),
-  ];
-  const sections: VirtualPageSection[] = [
-    {
-      key: "daily-token-usage",
-      estimatedHeight: 240,
-      content: <DailyTokenUsageChart
-        data={dailyTokenUsage}
-        granularity={filteredOverview.granularity}
-      />,
-    },
-    {
-      key: "metrics",
-      estimatedHeight: 130,
-      content: <HomeMetrics metrics={filteredOverview.metrics} refreshVersion={refreshVersion} />,
-    },
-
-    {
-      key: "activity",
-      estimatedHeight: 106,
-      content: <ContributionCalendarChart data={contribution} />,
-    },
-  ];
+  ], [models, plugins, locale]);
+  const sections: VirtualPageSection[] = [{
+    key:"dashboard", estimatedHeight:800,
+    content:rangeOverview ? <Dashboard previous={previous} data={rangeOverview} history={history} calendar={contribution} today={preset==="today"} locale={locale}/> : null,
+  }];
 
   return <>
     <PageActions><OverviewTimeRangeFilter

@@ -1,28 +1,19 @@
 import type { EChartsCoreOption } from "echarts/core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { EChart } from "../charts/EChart";
 import styles from "./CacheHitRateChart.module.scss";
 
 const valueColor = "#40c463";
 const trackColor = "rgba(139, 148, 158, 0.20)";
 
-export function CacheHitRateChart({ rate, animationKey = 0 }: { rate: number; animationKey?: number }) {
+export function CacheHitRateChart({ rate }: { rate: number }) {
   const finiteRate = Number.isFinite(rate) ? rate : 0;
   const percentage = Math.max(0, Math.min(100, finiteRate * 100));
-  const [displayedPercentage, setDisplayedPercentage] = useState(0);
   const label = Number.isFinite(rate) ? `${percentage.toFixed(2)}%` : "--";
 
-  useEffect(() => {
-    setDisplayedPercentage(0);
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setDisplayedPercentage(percentage));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [animationKey, percentage]);
-
   const option = useMemo<EChartsCoreOption>(() => ({
-    animationDuration: 0,
-    animationDurationUpdate: displayedPercentage > 0 ? 1_000 : 0,
+    animationDuration: 480,
+    animationDurationUpdate: 360,
     animationEasing: "cubicOut",
     animationEasingUpdate: "cubicOut",
     series: [{
@@ -39,7 +30,7 @@ export function CacheHitRateChart({ rate, animationKey = 0 }: { rate: number; an
         show: true,
         roundCap: true,
         width: 11,
-        itemStyle: { color: displayedPercentage > 0 ? valueColor : "transparent" },
+        itemStyle: { color: percentage > 0 ? valueColor : "transparent" },
       },
       axisLine: {
         roundCap: true,
@@ -51,9 +42,9 @@ export function CacheHitRateChart({ rate, animationKey = 0 }: { rate: number; an
       anchor: { show: false },
       title: { show: false },
       detail: { show: false },
-      data: [{ value: displayedPercentage }],
+      data: [{ value: percentage }],
     }],
-  }), [displayedPercentage]);
+  }), [percentage]);
 
   return <div className={styles.root} role="img" aria-label={t("缓存命中率 {rate}", { rate: label })}>
     <EChart className={styles.chart} option={option} />

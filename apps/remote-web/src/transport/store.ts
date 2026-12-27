@@ -1,12 +1,17 @@
 //! Zustand workspace store driving the T3 Code Agent Web UI over the cursor-byok remote WebSocket.
+import { threadCache as createThreadCache } from "./threadCache";
+import { previewCache } from "./previewCache";
+import { imagePreviewBlob } from "./images";
 import { linkCommentFork, promoteDraftComments } from "./comments";
 import { reviewReference } from "~/lib/conversation";
-import {contextDivider,conversationText} from "~/lib/conversation";
+import {contextDivider,conversationHistory} from "~/lib/conversation";
 import { create } from "zustand";
+import { createContext, useContext } from "react";
 
 import { detectLocale, getCopy, saveLocale, type Locale } from "~/lib/i18n";
 import {
   projectAgents,
+  enqueueTail,
   spliceRows,
   workspaceOfSession,
   type ActivePlace,
@@ -30,7 +35,6 @@ import {
 } from "~/lib/theme";
 import {
   browserId,
-  sideWorkspace,
   cancelApproval as cancelPendingApproval,
   pairBrowser,
   pollApproval,
@@ -72,26 +76,6 @@ interface CachedThread {
   checkpointRev: number;
 }
 
-const threadCache = new Map<string, CachedThread>();
-
-function cacheThread(sessionId: string, entry: CachedThread) {
-  threadCache.delete(sessionId);
-  threadCache.set(sessionId, entry);
-  if (threadCache.size > MAX_CACHED_THREADS) {
-    const oldest = threadCache.keys().next().value;
-    if (oldest !== undefined) threadCache.delete(oldest);
-  }
-}
-
-function getCachedThread(sessionId: string): CachedThread | undefined {
-  const hit = threadCache.get(sessionId);
-  if (!hit) return undefined;
-  // Refresh LRU recency
-  threadCache.delete(sessionId);
-  threadCache.set(sessionId, hit);
-  return hit;
-}
-
 function readStickyModels(): Record<string, { id: string; label?: string; name?: string }> {
   try {
     const raw = localStorage.getItem(STICKY_MODEL_KEY);
@@ -99,12 +83,6 @@ function readStickyModels(): Record<string, { id: string; label?: string; name?:
   } catch {
     return {};
   }
-}
-
-function saveStickyModel(workspace: string, agent: string, model: { id: string; label?: string; name?: string }) {
-  const all = readStickyModels();
-  all[`${workspace}::${agent}`] = model;
-  writeJson(STICKY_MODEL_KEY, all);
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -143,41 +121,6 @@ function readGroupBy(): GroupBy {
   return "project";
 }
 
-let activeLink: RemoteLink | null = null;
-let activeTarget: ConnectionTarget = { mode: "window" };
-let pendingInitialSessionId: string | null = null;
-let approvalTimer: number | null = null;
-let approvalSeq = 0;
-let toastSeq = 0;
-let chatFlushRaf: number | null = null;
-let pendingChatPayloads: ChatPayload[] = [];
-
-function clearApprovalPoll() {
-  approvalSeq += 1;
-  if (approvalTimer !== null) {
-    window.clearTimeout(approvalTimer);
-    approvalTimer = null;
-  }
-}
-
-export function activeConnectionTarget(): ConnectionTarget {
-  return activeTarget;
-}
-
-export function activeDeviceToken(): string | null {
-  return activeLink?.token || null;
-}
-
-function reportActiveThread(place: ActivePlace | null) {
-  if (activeTarget.mode !== "mobile") return;
-  if (place?.kind === "session") {
-    const encoded = encodeURIComponent(place.session);
-    setThreadOnScreen(`/m/${activeTarget.machineId}/s/${encoded}`);
-  } else {
-    setThreadOnScreen(null);
-  }
-}
-
 interface RemoteStoreState {
   // Connection & auth
   gate: GateState;
@@ -193,6 +136,11 @@ interface RemoteStoreState {
   rows: TranscriptRow[];
   loadingThread: boolean;
   quotesByKey: Record<string, string[]>;
+  terminalView: {session:string;command:string;unconfirmed?:boolean} | null;
+  terminalCommand: Record<string,string | undefined>;
+  terminalDrafts: Record<string,string | undefined>;
+  syncTerminalDraft: (key:string,value:string) => void;
+  adoptTerminalDraft: (key:string, value:string) => void;
   draftTextByKey: Record<string, string>;
   menuCache: Record<string, MenuItemOption[]>;
   checkpoints: CheckpointItem[];
@@ -223,6 +171,8 @@ interface RemoteStoreState {
   checkpointDiffTarget: { cp: CheckpointItem; diff: string; truncated: boolean } | null;
   checkpointRevertTarget: CheckpointItem | null;
   threadFindOpen: boolean;
+  requestFind: (session: string, query: string) => void;
+  findResult: { session: string; query: string; keys: string[] } | null;
   threadFindQuery: string;
   threadFindIndex: number;
 
@@ -276,8 +226,9 @@ interface RemoteStoreState {
   branchConversation:(commentId?: string)=>void;
   startDraft: (workspaceId: string, agent?: string, conversation?:Extract<ActivePlace,{kind:"draft"}>["conversation"]) => void;
   updateDraftOptions: (patch: { agent?: string; worktree?: boolean; branch?: string | null }) => void;
-  setDraftText: (key: string, text: string) => void;
+  setDraftText: (key: string, text: string, terminal?:boolean) => void;
 
+  preview: (id: string) => Promise<Blob>;
   sendCommand: (cmd: Record<string, unknown>) => Promise<CommandReply>;
   sendPrompt: (text: string, images?: File[]) => Promise<boolean>;
   stopGeneration: () => Promise<void>;
@@ -310,7 +261,60 @@ export function placeKey(place: ActivePlace | null): string {
   return place.kind === "session" ? `session:${place.session}` : `draft:${place.workspace}:${place.agent}`;
 }
 
-export const useRemoteStore = create<RemoteStoreState>((set, get) => {
+export function terminalWarning(message: string) {
+  if (message.includes("no unique terminal")) return "未找到唯一对应的终端。请检查原会话是否仍在运行，草稿已保留。";
+  if (message.includes("not in foreground")) return "Agent 不在终端前台，请切回原会话。草稿已保留。";
+  if (message.includes("draft changed")) return "终端草稿已变化或暂时无法读取，请核对原终端。草稿已保留。";
+  if (message.includes("could not be verified")) return "未能核对粘贴后的内容，未按回车。请检查原终端，草稿已保留。";
+  return "终端未确认发送结果，请先核对原会话，避免重复发送。草稿已保留。";
+}
+
+export function createWorkspaceStore(side?: string) {
+  let activeLink: RemoteLink | null = null;
+  let activeTarget: ConnectionTarget = { mode: "window" };
+  let lastSessionKey = "";
+  let pendingInitialSessionId: string | null = null;
+  let approvalTimer: number | null = null;
+  let approvalSeq = 0;
+  let toastSeq = 0;
+  let chatFlushRaf: number | null = null;
+  let pendingChatPayloads: ChatPayload[] = [];
+
+  function clearApprovalPoll() {
+    approvalSeq += 1;
+    if (approvalTimer !== null) {
+      window.clearTimeout(approvalTimer);
+      approvalTimer = null;
+    }
+  }
+
+  const threadCache = createThreadCache<CachedThread>(MAX_CACHED_THREADS, 12000);
+
+  function saveStickyModel(workspace: string, agent: string, model: { id: string; label?: string; name?: string }) {
+    const all = readStickyModels();
+    all[JSON.stringify([lastSessionKey,workspace,agent])] = model;
+    writeJson(STICKY_MODEL_KEY, all);
+  }
+
+  function reportActiveThread(place: ActivePlace | null) {
+    if (lastSessionKey && place?.kind === "session" && !side) {
+      writeJson(lastSessionKey, [place.session]);
+    }
+    if (activeTarget.mode !== "mobile") return;
+    if (place?.kind === "session") {
+      const encoded = encodeURIComponent(place.session);
+      setThreadOnScreen(`/m/${activeTarget.machineId}/s/${encoded}`);
+    } else {
+      setThreadOnScreen(null);
+    }
+  }
+
+const store = create<RemoteStoreState>((set, get) => {
+  const newPreviewCache = () => previewCache(async id => {
+    const reply = await get().sendCommand({type: "image_preview", id});
+    if (reply.type !== "image_preview") throw new Error("image_preview unavailable");
+    return imagePreviewBlob(reply.bodyBase64);
+  });
   const initialTheme = readStoredTheme();
   const initialLocale = detectLocale();
 
@@ -331,6 +335,17 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
               }
             : place.workspace,
       });
+      const key = JSON.stringify([lastSessionKey, place.workspace, place.agent ?? "cursor"]);
+      const id = readStickyModels()?.[key]?.id;
+      if (typeof id === "string" && id) {
+        void get().sendCommand({type:"pick",kind:"model",id}).then(reply => {
+          if (reply.type !== "refused" || reply.code !== "no_model") return;
+          const models = readStickyModels();
+          if (models?.[key]?.id !== id) return;
+          delete models[key];
+          writeJson(STICKY_MODEL_KEY, models);
+        });
+      }
     }
   }
 
@@ -347,7 +362,19 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
     rows: [],
     loadingThread: false,
     quotesByKey: {},
+    terminalView: null,
+    terminalCommand: {},
     draftTextByKey: {},
+    terminalDrafts: {},
+    syncTerminalDraft: (key,value) => set(s => {
+      const previous = s.terminalDrafts[key];
+      if (!previous || previous === value || s.draftTextByKey[key] !== previous) return s;
+      return {draftTextByKey:{...s.draftTextByKey,[key]:value}, terminalDrafts:{...s.terminalDrafts,[key]:value || undefined}};
+    }),
+    adoptTerminalDraft: (key,value) => set(s => s.draftTextByKey[key] ? s : ({
+      draftTextByKey: {...s.draftTextByKey,[key]:value},
+      terminalDrafts: {...s.terminalDrafts,[key]:value},
+    })),
     menuCache: {},
     checkpoints: [],
     checkpointRev: -1,
@@ -376,6 +403,8 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
     checkpointDiffTarget: null,
     checkpointRevertTarget: null,
     threadFindOpen: false,
+    findResult: null,
+    requestFind: (session, query) => activeLink?.tell({ find: { session, query } }),
     threadFindQuery: "",
     threadFindIndex: 0,
 
@@ -388,6 +417,11 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
     toasts: [],
 
     toast: (text, tone = "default") => {
+      if (text === "provider error: antigravity: Authentication required") {
+        text = get().locale === "zh"
+          ? "请在运行 QueryOne 的电脑上运行 agy login，登录 Antigravity 后重试。"
+          : "Run agy login on the host running QueryOne, then retry after signing in to Antigravity.";
+      }
       if (/codex: thread [\w-]+ already has an active writer/i.test(text)) {
         text = get().locale === "zh"
           ? "此会话由另一个 Codex 客户端占用。未匹配到原终端，请关闭原会话或创建对话分支。"
@@ -487,10 +521,15 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
       activeLink?.destroy();
       activeLink = null;
       activeTarget = target;
+      lastSessionKey = "";
       pendingInitialSessionId = preferredSessionId ?? null;
-      setThreadOnScreen(null);
+      if (!side) setThreadOnScreen(null);
+      if (chatFlushRaf !== null) window.cancelAnimationFrame(chatFlushRaf);
+      chatFlushRaf = null;
+      pendingChatPayloads = [];
       threadCache.clear();
       set({
+        preview: newPreviewCache(),
         gate: "connecting",
         approvalTicket: null,
         online: false,
@@ -516,18 +555,20 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
         let shouldRefreshCheckpoints = false;
 
         for (const payload of batch) {
+          let currentRows: TranscriptRow[] | undefined;
           // Always keep background cache warm even if the user switched threads mid-flight.
           if (payload.session) {
-            const cached = getCachedThread(payload.session);
+            const cached = threadCache.get(payload.session);
             const isCurrent =
               activePlace?.kind === "session" && activePlace.session === payload.session;
             const baseRows = isCurrent ? activeRows : (cached?.rows ?? []);
             const nextCachedRows = spliceRows(baseRows, payload.from, payload.rows);
+            if (isCurrent) currentRows = nextCachedRows;
             const nextRev =
               typeof payload.checkpointRev === "number"
                 ? payload.checkpointRev
                 : (cached?.checkpointRev ?? -1);
-            cacheThread(payload.session, {
+            threadCache.set(payload.session, {
               chat: payload,
               rows: nextCachedRows,
               checkpoints: cached?.checkpoints ?? (isCurrent ? get().checkpoints : []),
@@ -551,7 +592,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
             continue;
           }
 
-          activeRows = spliceRows(
+          activeRows = currentRows ?? spliceRows(
             transitionedFromDraft ? [] : activeRows,
             payload.from,
             payload.rows,
@@ -589,20 +630,21 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
       };
 
       const enqueueChat = (payload: ChatPayload) => {
-        pendingChatPayloads.push(payload);
+        enqueueTail(pendingChatPayloads, payload);
         if (chatFlushRaf === null) {
           chatFlushRaf = window.requestAnimationFrame(flushPendingChats);
         }
       };
 
       const connectWithToken = (id: string, token: string) => {
+        lastSessionKey = "queryone.last-session." + id;
         clearApprovalPoll();
         if (chatFlushRaf !== null) {
           window.cancelAnimationFrame(chatFlushRaf);
           chatFlushRaf = null;
         }
         pendingChatPayloads = [];
-        set({ approvalTicket: null });
+        set({ approvalTicket: null, preview: newPreviewCache() });
         const link = new RemoteLink(
           id,
           token,
@@ -630,6 +672,14 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
             },
             onMessage: (raw) => {
               const type = String(raw.type ?? "");
+              if (type === "found") {
+                const {place,threadFindQuery} = get();
+                if (place?.kind === "session" && place.session === raw.session &&
+                    threadFindQuery.trim() === raw.query && Array.isArray(raw.keys)) {
+                  set({ findResult: { session: place.session, query: raw.query, keys: raw.keys } });
+                }
+                return;
+              }
               if (type === "computer") {
                 set({ computerName: String(raw.name ?? "") });
                 return;
@@ -638,7 +688,6 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
                 const overview = raw as unknown as OverviewPayload;
                 const prevPlace = get().place;
                 set({ overview, gate: "ready" });
-                const side = sideWorkspace();
                 if (side && !prevPlace) {
                   if (overview.workspaces.some(w => w.id === side)) get().startDraft(side);
                   return;
@@ -654,9 +703,11 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
                     return;
                   }
                 }
-                // Auto-select the first available thread on initial load (matches T3 Code desktop feel)
+
                 if (!prevPlace && overview.workspaces.length > 0) {
-                  const firstChat = overview.workspaces.flatMap((w) => w.chats)[0];
+                  const [last] = readJsonArray(lastSessionKey);
+                  const chats = overview.workspaces.flatMap(w => w.chats);
+                  const firstChat = chats.find(c => c.id === last) ?? chats[0];
                   if (firstChat) {
                     get().selectSession(firstChat.id);
                   }
@@ -675,7 +726,9 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
         link.connect();
       };
 
+      const seqAtBoot = approvalSeq;
       const result = await pairBrowser(target);
+      if (seqAtBoot !== approvalSeq) return;
       if (result.status === "paired") {
         connectWithToken(result.id, result.token);
         return;
@@ -710,9 +763,13 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
       activeLink?.destroy();
       activeLink = null;
       pendingInitialSessionId = null;
-      setThreadOnScreen(null);
+      if (!side) setThreadOnScreen(null);
+      if (chatFlushRaf !== null) window.cancelAnimationFrame(chatFlushRaf);
+      chatFlushRaf = null;
+      pendingChatPayloads = [];
       threadCache.clear();
       set({
+        preview: newPreviewCache(),
         gate: "connecting",
         approvalTicket: null,
         online: false,
@@ -764,7 +821,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
       }
       // Snapshot outgoing thread into LRU cache before switching.
       if (current.place?.kind === "session" && (current.rows.length > 0 || current.chat)) {
-        cacheThread(current.place.session, {
+        threadCache.set(current.place.session, {
           chat: current.chat,
           rows: current.rows,
           checkpoints: current.checkpoints,
@@ -779,7 +836,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
         workspace: ws?.id ?? source?.workspace,
         agent: summary?.agent ?? source?.agent ?? null,
       };
-      const cached = getCachedThread(sessionId);
+      const cached = threadCache.get(sessionId);
       set({
         place: nextPlace,
         chat: cached?.chat ?? null,
@@ -806,16 +863,16 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
       if(place?.kind!=="session"||!place.workspace||loadingThread||!online)return;
       const agent=chat?.agent??place.agent??"cursor";
       if(!projectAgents(overview,place.workspace).includes(agent))return;
-      const text=conversationText(rows);
-      if(!text && !commentId)return;
+      const history=conversationHistory(rows);
+      if(!history.text && !commentId)return;
       const title=workspaceOfSession(overview,place.session)?.chats.find(c=>c.id===place.session)?.label||place.session;
-      startDraft(place.workspace,agent,{source:place.session,title,text,commentId});
+      startDraft(place.workspace,agent,{source:place.session,title,...history,commentId});
     },
 
     startDraft: (workspaceId, preferredAgent, conversation) => {
       const current = get();
       if (current.place?.kind === "session" && (current.rows.length > 0 || current.chat)) {
-        cacheThread(current.place.session, {
+        threadCache.set(current.place.session, {
           chat: current.chat,
           rows: current.rows,
           checkpoints: current.checkpoints,
@@ -864,17 +921,26 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
       tellActivePlace();
     },
 
-    setDraftText: (key, text) => {
-      set((s) => ({ draftTextByKey: { ...s.draftTextByKey, [key]: text } }));
+    setDraftText: (key, text, terminal = false) => {
+      set(s => {
+        const name = text.split(/\s/,1)[0];
+        const next = terminal || s.terminalCommand[key] === name ? name : undefined;
+        return { draftTextByKey: { ...s.draftTextByKey, [key]: text },
+          terminalDrafts: !text && s.terminalDrafts[key] ? {...s.terminalDrafts,[key]:undefined} : s.terminalDrafts,
+          terminalCommand: next === s.terminalCommand[key] ? s.terminalCommand : {...s.terminalCommand,[key]:next} };
+      });
     },
 
+    preview: newPreviewCache(),
     sendCommand: async (cmd) => {
       if (!activeLink) return { type: "refused", code: "offline" };
       const reply = await activeLink.command(cmd);
       if (reply.type === "refused") {
         const copy = getCopy(get().locale);
+        if (cmd.type === "send" && !cmd.terminalDraft && reply.message?.includes("cmux") &&
+            (cmd.terminalOnly || (typeof cmd.text === "string" && cmd.text.startsWith("/")))) return reply;
         const msg = reply.message?.includes("cmux") && copy.zh
-          ? (reply.message?.includes("no unique terminal") ? "未找到与此会话对应的唯一 cmux 终端，草稿已保留。" : "未确认投递，请先查看原终端。草稿已保留。")
+          ? terminalWarning(reply.message)
           : reply.message || copy.refused[reply.code ?? "failed"] || copy.refused.failed;
         get().toast(msg, "error");
       }
@@ -883,6 +949,9 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
 
     sendPrompt: async (text, images = []) => {
       const key = placeKey(get().place);
+      const initialDraft = get().draftTextByKey[key];
+      const original = get().terminalDrafts[key];
+      const terminal = get().terminalCommand[key];
       const quotes = get().quotesByKey[key] ?? [];
       const message = [...quotes.map(q => q.replace(/^/gm, "> ")), text.trim()].filter(Boolean).join("\n\n");
       if (!message && images.length === 0) return false;
@@ -933,9 +1002,11 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
         }
       }
 
+      // Uploads can outlive edits to the caption. Only clear the draft we submitted.
+      const clearDraft = get().draftTextByKey[key] === initialDraft && (!initialDraft || initialDraft === text);
       set(s=>({
         rows:isRunning?s.rows:[...s.rows,{key:optimisticKey,kind:"human",status:"sending",text:trimmed,images:images.length||undefined}],
-        draftTextByKey:{...s.draftTextByKey,[key]:""},
+        draftTextByKey: clearDraft ? { ...s.draftTextByKey, [key]: "" } : s.draftTextByKey,
       }));
 
       const cmd: Record<string, unknown> =
@@ -943,14 +1014,23 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
           ? { type: "send", text: trimmed, images: imageIds }
           : { type: "send", text: trimmed };
       if (origin?.kind === "session" && origin.agent && origin.agent !== "cursor") cmd.session = origin.session;
+      if (original) { cmd.terminalOnly = true; cmd.terminalDraft = original; }
+      if (terminal && terminal === text.split(/\s/,1)[0]) cmd.terminalOnly = true;
       const reply = await get().sendCommand(cmd);
+      if (origin?.kind === "session" && /^\/[\w.:-]+(?:\s|$)/.test(trimmed) &&
+          ((reply.type === "done" && reply.terminal) ||
+           (reply.type === "refused" && (cmd.terminalOnly || reply.message?.includes("cmux"))))) {
+        set({terminalView:{session:origin.session, unconfirmed:reply.type==="refused", command:trimmed.split(/\s/,1)[0]}});
+      }
       if (reply.type === "refused") {
         await Promise.allSettled(
           started.map((cid) => get().sendCommand({ type: "image_cancel", id: cid })),
         );
         set((s) => ({
           rows: s.rows.filter((r) => r.key !== optimisticKey),
-          draftTextByKey: s.draftTextByKey[key] ? s.draftTextByKey : { ...s.draftTextByKey, [key]: text },
+          draftTextByKey: clearDraft && text && s.draftTextByKey[key] !== text
+            ? { ...s.draftTextByKey, [key]: [text, s.draftTextByKey[key]].filter(Boolean).join("\n\n") }
+            : s.draftTextByKey,
         }));
         return false;
       }
@@ -958,8 +1038,9 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
         set(s => ({quotesByKey: {...s.quotesByKey, [key]: (s.quotesByKey[key] ?? []).filter(q => !quotes.includes(q))}}));
       }
       if (reply.type === "done" && reply.terminal) {
-        set(s => ({rows:s.rows.filter(r=>r.key!==optimisticKey)}));
-        get().toast(get().locale==="zh"?"已交给 cmux，等待原终端接收":"Queued for the original terminal");
+        set(s => ({rows:s.rows.filter(r=>r.key!==optimisticKey),
+          terminalDrafts: original && s.terminalDrafts[key] === original ? {...s.terminalDrafts,[key]:undefined} : s.terminalDrafts}));
+        if (!trimmed.startsWith("/")) get().toast(get().locale==="zh"?"已提交到原终端":"Submitted to the original terminal");
       }
       if (origin?.kind === "draft" && reply.type === "done" && reply.session) {
         promoteDraftComments(key, reply.session);
@@ -976,7 +1057,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
           kind: "session", session: reply.session, workspace: current.workspace, agent: current.agent,
         };
         // A new session's first frame may arrive before its FIFO command reply.
-        const cached = getCachedThread(reply.session);
+        const cached = threadCache.get(reply.session);
         set({
           place, chat: cached?.chat ?? null, rows: cached?.rows ?? get().rows,
           checkpoints: [], checkpointRev: -1, checkpointDiffTarget: null, checkpointRevertTarget: null,
@@ -1049,6 +1130,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
     },
 
     pickOption: async (kind, id, label, name) => {
+      const selectedPlace = get().place;
       const prevChat = get().chat;
       if (prevChat) {
         if (kind === "mode" || kind === "model") {
@@ -1073,6 +1155,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
         }
       }
       const reply = await get().sendCommand({ type: "pick", kind, id });
+      if (get().place !== selectedPlace) return;
       if (reply.type === "refused" && prevChat) {
         set({ chat: prevChat });
       } else if (reply.type === "done" && kind === "model") {
@@ -1393,3 +1476,16 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => {
     },
   };
 });
+
+  return { store, target: () => activeTarget, token: () => activeLink?.token || null };
+}
+
+const primary = createWorkspaceStore();
+export const activeConnectionTarget = primary.target;
+export const activeDeviceToken = primary.token;
+export const WorkspaceContext = createContext(primary.store);
+export const useWorkspaceApi = () => useContext(WorkspaceContext);
+export const useRemoteStore = Object.assign(
+  <T>(select: (state: RemoteStoreState) => T) => useWorkspaceApi()(select),
+  primary.store,
+);

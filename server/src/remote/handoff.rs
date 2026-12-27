@@ -70,11 +70,16 @@ fn summarize_row(row: &Row) -> Option<String> {
                 Some(format!("**Assistant:** {text}"))
             }
         }
-        "tool" => {
+        "tool" | "todos" => {
             if !row.todos().is_empty() {
                 let mut out = String::from("**Todos:**");
                 for todo in row.todos() {
-                    let mark = if todo.state == "done" { "x" } else { " " };
+                    let mark = match todo.state {
+                        "completed" => "x",
+                        "running" | "in_progress" => "in progress",
+                        "cancelled" => "cancelled",
+                        _ => " ",
+                    };
                     let _ = write!(&mut out, "\n- [{mark}] {}", todo.text);
                 }
                 return Some(out);
@@ -107,14 +112,11 @@ fn summarize_row(row: &Row) -> Option<String> {
 
 /// Keeps the most recent transcript entries within `max_bytes` so recent context wins.
 fn summarize_transcript(rows: &[Row], max_bytes: usize) -> String {
-    let entries: Vec<String> = rows.iter().filter_map(summarize_row).collect();
-    if entries.is_empty() {
-        return String::new();
-    }
+    let entries = rows.iter().rev().filter_map(summarize_row);
     let mut kept = Vec::new();
     let mut total = 0usize;
     let mut omitted = false;
-    for entry in entries.into_iter().rev() {
+    for entry in entries {
         let len = entry.len() + 2;
         if total + len > max_bytes && !kept.is_empty() {
             omitted = true;
@@ -241,6 +243,18 @@ mod tests {
         transcript::{Todo, ToolView, Transcript},
     };
 
+    #[test]
+    fn handoff_keeps_the_external_antigravity_plan() {
+        let plan = Row::external_plan(vec![Todo {
+            text: "Verify changes".into(),
+            state: "completed",
+        }]);
+        assert_eq!(
+            summarize_transcript(&[plan], MAX_TRANSCRIPT_BYTES),
+            "**Todos:**\n- [x] Verify changes"
+        );
+    }
+
     #[tokio::test]
     async fn handoff_prompt_includes_git_state_recent_transcript_and_user_note() {
         let repo = init_temp_repo().await;
@@ -276,7 +290,19 @@ mod tests {
             vec![
                 Todo {
                     text: "Edit README".into(),
-                    state: "done",
+                    state: "completed",
+                },
+                Todo {
+                    text: "Check lint".into(),
+                    state: "running",
+                },
+                Todo {
+                    text: "Check types".into(),
+                    state: "in_progress",
+                },
+                Todo {
+                    text: "Release".into(),
+                    state: "cancelled",
                 },
                 Todo {
                     text: "Run tests".into(),
@@ -302,7 +328,7 @@ mod tests {
         assert!(prompt.contains("**User:** Add a greeting line to README"));
         assert!(prompt.contains("**Assistant:** Updated `README.md` with the greeting line."));
         assert!(prompt.contains("- [edit] README.md (+1 -0)"));
-        assert!(prompt.contains("- [x] Edit README"));
+        assert!(prompt.contains("- [x] Edit README\n- [in progress] Check lint\n- [in progress] Check types\n- [cancelled] Release"));
         assert!(prompt.contains("- [ ] Run tests"));
         assert!(!prompt.contains("Internal reasoning"));
         assert!(!prompt.contains("- [read]"));

@@ -106,7 +106,7 @@ function TracePreview({ detail }: { detail: CallDetail }) {
   const tabs: Array<{ value: Preview; label: string }> = [
     ...(request ? [{ value: "headers" as const, label: t("请求头 {count}", { count: headers.length }) }, { value: "body" as const, label: t("请求体") }] : []),
     { value: "response", label: t("响应流") },
-    ...(trace ? [{ value: "trace" as const, label: t("Grok Build 追踪") }] : []),
+    ...(trace ? [{ value: "trace" as const, label: t("Cursor 追踪") }] : []),
   ];
   const [tab, setTab] = useState<Preview>(tabs.find(item => item.value === "body") ? "body" : "response");
   const [raw, setRaw] = useState(false);

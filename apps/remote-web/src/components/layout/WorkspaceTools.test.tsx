@@ -94,7 +94,7 @@ it("allows commenting on a web element without inserting it into the draft", () 
   expect(view).toContain("Pick element");
 });
 
-it("exposes the live Artifacts preview tab and Fork, Worktree, and Side Q&A workbench actions", () => {
+it("exposes the live Artifacts preview tab and Worktree without duplicate conversation actions", () => {
   const state = useRemoteStore.getInitialState();
   const before = { ...state };
   try {
@@ -109,10 +109,19 @@ it("exposes the live Artifacts preview tab and Fork, Worktree, and Side Q&A work
     ];
     const html = renderToStaticMarkup(<WorkspaceTools />);
     expect(html).toContain('aria-label="Artifacts"');
-    expect(html).toContain('aria-label="Side Q&amp;A"');
-    expect(html).toContain('aria-label="Fork session"');
+    expect(html).not.toContain('aria-label="Side Q&amp;A"');
+    expect(html).not.toContain('aria-label="Fork session"');
     expect(html).toContain('aria-label="Git Worktrees"');
   } finally {
     Object.assign(state, before);
   }
+});
+
+it("a side draft and its messages cannot replace the main conversation", async () => {
+  const { createWorkspaceStore } = await import("~/transport/store");
+  const main = useRemoteStore.getState();
+  const side = createWorkspaceStore("/side").store;
+  side.setState({place:{kind:"draft",workspace:"/side",agent:"cursor"}, rows:[{key:"a",kind:"human",text:"side"}]});
+  expect(useRemoteStore.getState()).toBe(main);
+  expect(side.getState().rows).not.toBe(main.rows);
 });

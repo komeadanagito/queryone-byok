@@ -10,7 +10,7 @@ import {
   SquarePenIcon,
   SunIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AgentIcon } from "~/components/brand/AgentIcon";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
@@ -18,6 +18,9 @@ import { Kbd } from "~/components/ui/primitives";
 import { getCopy } from "~/lib/i18n";
 import { cn, formatRelativeTime, workspaceTitle } from "~/lib/utils";
 import { useRemoteStore } from "~/transport/store";
+
+import { nativeSearch } from "~/transport/runtime";
+import { selectedItem } from "~/transport/nativeSearch";
 
 interface PaletteItem {
   id: string;
@@ -30,6 +33,10 @@ interface PaletteItem {
 
 export function CommandPalette() {
   const open = useRemoteStore((s) => s.commandPaletteOpen);
+  return open ? <OpenPalette /> : null;
+}
+
+function OpenPalette() {
   const setOpen = useRemoteStore((s) => s.setCommandPaletteOpen);
   const overview = useRemoteStore((s) => s.overview);
   const place = useRemoteStore((s) => s.place);
@@ -48,27 +55,20 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
 
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      setSelectedIdx(0);
-    }
-  }, [open]);
-
   const items = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
     const workspaces = overview?.workspaces ?? [];
-    const defaultWs = workspaces[0]?.id;
+    const current = place ? workspaces.find(ws => ws.id === place.workspace) : workspaces[0];
 
     // Quick Actions
-    if (defaultWs) {
+    if (current) {
       out.push({
         id: "action:new-thread",
         section: copy.zh ? "快捷操作" : "Actions",
         label: copy.newThread,
-        detail: workspaceTitle(workspaces[0]),
+        detail: workspaceTitle(current),
         icon: <SquarePenIcon className="size-4 text-muted-foreground" />,
-        run: () => startDraft(defaultWs),
+        run: () => startDraft(current.id),
       });
     }
     out.push({
@@ -194,10 +194,39 @@ export function CommandPalette() {
     }
   };
 
+  const latest = useRef(items);
+  latest.current = items;
+  const [web, setWeb] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const snapshot = latest.current;
+      try {
+        const result = nativeSearch({
+          placeholder: copy.searchPlaceholder,
+          rows: snapshot.map(({section, label, detail}) => [label, section, detail].filter(Boolean).join("   ·   ")),
+        });
+        if (!result) return setWeb(true);
+        const index = await result;
+        if (!active) return;
+        const item = selectedItem(snapshot.map(row => row.id), index, latest.current);
+        setOpen(false);
+        item?.run();
+      } catch {
+        if (active) setWeb(true);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [copy.searchPlaceholder, setOpen]);
+
+  if (!web) return null;
   let lastSection = "";
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open onOpenChange={setOpen}>
       <DialogPopup size="md" className="p-0" onKeyDown={handleKeyDown}>
         <div className="flex items-center gap-2.5 border-b border-border/75 px-4 py-3">
           <SearchIcon className="size-4 shrink-0 text-muted-foreground" />

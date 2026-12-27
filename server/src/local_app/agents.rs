@@ -1,4 +1,5 @@
 //! Detects and writes live config files for Claude Code, Codex, and Antigravity (OAuth-only) using cc-switch schemas.
+mod opencode;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -17,6 +18,7 @@ const LEGACY_CODEX_PROVIDER_ID: &str = "queryone";
 pub enum AgentId {
     ClaudeCode,
     Codex,
+    Opencode,
     Antigravity,
 }
 
@@ -24,6 +26,7 @@ impl AgentId {
     pub fn parse(value: &str) -> Result<Self> {
         match value {
             "claude" | "claude_code" => Ok(Self::ClaudeCode),
+            "opencode" => Ok(Self::Opencode),
             "codex" => Ok(Self::Codex),
             "antigravity" | "agy" => Ok(Self::Antigravity),
             other => Err(Error::Config(format!("unknown agent id: {other}"))),
@@ -34,6 +37,7 @@ impl AgentId {
         match self {
             Self::ClaudeCode => "claude_code",
             Self::Codex => "codex",
+            Self::Opencode => "opencode",
             Self::Antigravity => "antigravity",
         }
     }
@@ -42,6 +46,7 @@ impl AgentId {
         match self {
             Self::ClaudeCode => "anthropic",
             Self::Codex => "responses",
+            Self::Opencode => "chat",
             Self::Antigravity => "oauth",
         }
     }
@@ -157,7 +162,9 @@ impl AgentProvider {
             ]
             .into_iter()
             .any(|value| !strip_1m_suffix(value).is_empty()),
-            AgentId::Codex | AgentId::Antigravity => !strip_1m_suffix(&self.model_id).is_empty(),
+            AgentId::Opencode | AgentId::Codex | AgentId::Antigravity => {
+                !strip_1m_suffix(&self.model_id).is_empty()
+            }
         }
     }
 
@@ -213,7 +220,7 @@ impl AgentProvider {
         }
         match agent_id {
             AgentId::ClaudeCode => self.resolve_claude_slot_model(requested),
-            AgentId::Codex | AgentId::Antigravity => {
+            AgentId::Opencode | AgentId::Codex | AgentId::Antigravity => {
                 let model = strip_1m_suffix(&self.model_id);
                 (!model.is_empty()).then(|| model.to_owned())
             }
@@ -246,6 +253,7 @@ impl StoredAgentConfig {
         let official_name = match id {
             AgentId::ClaudeCode => "Anthropic Official",
             AgentId::Codex => "OpenAI Official",
+            AgentId::Opencode => "OpenCode",
             AgentId::Antigravity => "Google Official",
         };
         Self {
@@ -291,7 +299,7 @@ pub struct AntigravitySnapshot {
     pub default_model: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct LiveTarget {
     pub provider_name: String,
     pub base_url: String,
@@ -321,6 +329,7 @@ pub fn apply_provider_in(home: &Path, id: AgentId, target: Option<&LiveTarget>) 
     match (id, target) {
         (AgentId::ClaudeCode, Some(t)) => apply_claude_in(home, t),
         (AgentId::ClaudeCode, None) => reset_claude_in(home),
+        (AgentId::Opencode, target) => opencode::apply(home, target),
         (AgentId::Codex, Some(t)) => apply_codex_in(home, t),
         (AgentId::Codex, None) => reset_codex_in(home),
         (AgentId::Antigravity, Some(t)) => apply_antigravity_in(home, t),
@@ -337,6 +346,9 @@ pub fn has_non_official_live_residue(id: AgentId) -> bool {
 
 pub fn has_non_official_live_residue_in(home: &Path, id: AgentId) -> bool {
     let status = status_of_in(home, id);
+    if id == AgentId::Opencode {
+        return opencode::managed(home);
+    }
     if status.live_base_url.is_some()
         || status
             .live_model
@@ -346,6 +358,7 @@ pub fn has_non_official_live_residue_in(home: &Path, id: AgentId) -> bool {
         return true;
     }
     match id {
+        AgentId::Opencode => false,
         AgentId::ClaudeCode => {
             let Ok(raw) = fs::read_to_string(claude_settings_path(home)) else {
                 return false;
@@ -436,6 +449,7 @@ fn status_of_in(home: &Path, id: AgentId) -> AgentStatus {
     match id {
         AgentId::ClaudeCode => claude_status_in(home),
         AgentId::Codex => codex_status_in(home),
+        AgentId::Opencode => opencode::status(home),
         AgentId::Antigravity => {
             let cli_dir = home.join(".gemini").join("antigravity-cli");
             let path = antigravity_config_path(home);

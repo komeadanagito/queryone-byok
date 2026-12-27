@@ -216,6 +216,7 @@ impl Models {
         let id = match agent {
             AgentKind::ClaudeCode => AgentId::ClaudeCode,
             AgentKind::Codex => AgentId::Codex,
+            AgentKind::Opencode => AgentId::Opencode,
             AgentKind::Antigravity => return Ok(None),
         };
         let config = self.store.agent_config(id).await?;
@@ -227,6 +228,14 @@ impl Models {
         }
         let mut models = Vec::new();
         let main = provider.model_id.trim();
+        if id == AgentId::Opencode {
+            if !main.is_empty() {
+                let mut choice = Model::named(format!("queryone/{main}"), main.into(), main.into());
+                choice.provider = Some(provider.name.clone());
+                models.push(choice);
+            }
+            return Ok(Some(models));
+        }
         let slots = &provider.claude_slots;
         if !main.is_empty()
             && (id != AgentId::ClaudeCode || slots.sonnet.model_id.trim().is_empty())

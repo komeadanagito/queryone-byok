@@ -53,8 +53,8 @@ export function AgentWindowSettingsCard() {
       setView(saved);
       message(
         mode === "glass"
-          ? t("已切换为 Glass 兼容模式，重启 Grok Build 后生效")
-          : t("已切换为 Molten 新版模式，重启 Grok Build 后生效"),
+          ? t("已切换为 Glass 兼容模式，重启 Cursor 后生效")
+          : t("已切换为 Molten 新版模式，重启 Cursor 后生效"),
         { duration: 4_000 },
       );
     } catch (cause) {
@@ -101,7 +101,7 @@ export function AgentWindowSettingsCard() {
         message(t("已写入本地 SSH 转发并复制远端配置命令，请在远端终端粘贴执行后重连 SSH"), { duration: 5_000 });
       } else {
         setActiveSnippet(null);
-        message(t("SSH 主机 {host} 已完成 Molten 代理适配，在 Grok Build 中重连该主机即可生效", { host: trimmed }), { duration: 5_000 });
+        message(t("SSH 主机 {host} 已完成 Molten 代理适配，在 Cursor 中重连该主机即可生效", { host: trimmed }), { duration: 5_000 });
       }
     } catch (cause) {
       const error = cause instanceof Error ? cause.message : String(cause);
@@ -156,7 +156,7 @@ export function AgentWindowSettingsCard() {
             <strong>{t("Agent 窗口模式")}</strong>
             <small>
               {view?.mode === "glass"
-                ? t("Glass 兼容模式通过本地客户端中继 SSH 推理，无需配置远端主机；切换后需重启 Grok Build。")
+                ? t("Glass 兼容模式通过本地客户端中继 SSH 推理，无需配置远端主机；切换后需重启 Cursor。")
                 : t("Molten 新版模式支持 Canvas、内置浏览器与多主机并行；SSH 主机需通过下方反向隧道访问本地 BYOK 代理。")}
             </small>
           </div>
@@ -185,7 +185,7 @@ export function AgentWindowSettingsCard() {
                       remote: view.ssh_remote_proxy_port,
                       local: view.local_proxy_port,
                     })
-                    : t("请先开启 Grok Build 接管以获取本地代理端口。")}
+                    : t("请先开启 Cursor 接管以获取本地代理端口。")}
                 </small>
               </div>
               <div className={styles.portControls}>
@@ -211,7 +211,7 @@ export function AgentWindowSettingsCard() {
 
             {!readyForTunnel && (
               <small className={styles.warning}>
-                {t("请先在 Grok Build 页面初始化并信任本地 CA、开启接管后再配置 SSH 主机。")}
+                {t("请先在 Cursor 页面初始化并信任本地 CA、开启接管后再配置 SSH 主机。")}
               </small>
             )}
 

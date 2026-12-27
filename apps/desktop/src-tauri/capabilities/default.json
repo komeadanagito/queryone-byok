@@ -19,6 +19,7 @@
     "core:app:allow-set-dock-visibility",
     "allow-open-terminal-with-command",
     "allow-choose-agent-folder",
+    "allow-search-workspace",
     "allow-workspace-terminal",
     "allow-workspace-browser",
     "allow-workspace-preview",
