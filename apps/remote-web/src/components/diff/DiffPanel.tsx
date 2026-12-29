@@ -65,7 +65,7 @@ export function DiffPanelBody({ desktop = false }: { desktop?: boolean }) {
   const handleCommit = async (push: boolean) => {
     if (!commitMessage.trim() || committing) return;
     setCommitting(true);
-    const ok = await commitGit(commitMessage, push);
+    const ok = await commitGit(commitMessage, push, files.map((file) => file.path));
     setCommitting(false);
     if (ok) setCommitMessage("");
   };

@@ -1,110 +1,204 @@
-//! Filters the project tree and exposes changed files in the same editor.
-import { useMemo, useState } from "react";
-import { Files, Search, GitBranch, ChevronRight } from "lucide-react";
+//! Navigates the workspace tree while retaining expanded folders across tool window switches.
+import { useCallback, useMemo, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  Crosshair,
+  Folder,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import { useRemoteStore } from "~/transport/store";
+import { Popover, PopoverOption, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Entries } from "./Files";
-import { IdeFile } from "./IdeFile";
+import { ToolButton, ToolHeader } from "./ide/ToolHeader";
+import { projectPath } from "./ide/changes";
+import { EntryDialog, NewEntry } from "./ide/EntryDialog";
+import { TreeMenu } from "./ide/TreeMenu";
+import { parentOf, replacePath, type EntryAction } from "./ide/entryPaths";
+import type { useDocuments } from "./ide/useDocuments";
+
 export function IdeExplorer({
   name,
+  entries,
+  root,
   path,
   open,
   zh,
+  hide,
+  find,
+  native,
 }: {
   name: string;
+  entries: ReturnType<typeof useDocuments>["entries"];
+  root: string;
   path: string;
   open: (file: string) => void;
   zh: boolean;
+  hide: () => void;
+  find: () => void;
+  native: boolean;
 }) {
-  const [mode, setMode] = useState(0);
-  const [query, setQuery] = useState("");
-  const [collapsed, collapse] = useState(false);
-  const changes = useRemoteStore((s) => s.gitStatus?.files);
+  const [action, setAction] = useState<EntryAction>();
+  const [folder, setFolder] = useState("");
+  const [expanded, setExpanded] = useState(new Set([""]));
+  const [epoch, setEpoch] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const [focusPath, setFocusPath] = useState<string>();
+  const status = useRemoteStore((s) => s.gitStatus);
   const modified = useMemo(() => {
-    const result = new Set<string>();
-    for (const file of changes ?? []) {
-      let key = file.path;
+    const result = new Map<string, string>();
+    for (const file of status?.files ?? []) {
+      let key = projectPath(root, status?.root, file.path);
       while (key) {
-        result.add(key);
+        result.set(key, file.path.endsWith(key) ? file.status : "M");
         const i = key.lastIndexOf("/");
         if (i < 0) break;
         key = key.slice(0, i);
       }
     }
     return result;
-  }, [changes]);
-  const labels = zh ? ["文件", "搜索", "变更"] : ["Files", "Search", "Changes"];
+  }, [root, status]);
+  function toggle(folder: string) {
+    const next = new Set(expanded);
+    if (!next.delete(folder)) next.add(folder);
+    setExpanded(next);
+  }
+  const reveal = useCallback((element: HTMLButtonElement | null) => {
+    if (!element) return;
+    element.focus({ preventScroll: true });
+    element.scrollIntoView({ block: "nearest" });
+    setFocusPath(undefined);
+  }, []);
+  function locate() {
+    if (!path) return;
+    setFocusPath(path);
+    const next = new Set(expanded);
+    next.add("");
+    const dirs = path.split("/");
+    dirs.pop();
+    for (let i = 1; i <= dirs.length; i++) next.add(dirs.slice(0, i).join("/"));
+    setExpanded(next);
+  }
+  function refresh() {
+    setEpoch((n) => n + 1);
+    void useRemoteStore.getState().refreshGit();
+  }
+  function changed(next: string, directory: boolean) {
+    setAction(undefined);
+    if (!action || useRemoteStore.getState().place?.workspace !== root) return;
+    if ("folder" in action) {
+      const folders = new Set(expanded).add("").add(action.folder);
+      if (directory) {
+        folders.add(next);
+        setFocusPath(next);
+      } else open(next);
+      setExpanded(folders);
+    } else {
+      const move = (file: string) => replacePath(file, action.path, next);
+      setExpanded(new Set([...expanded].map(move)));
+      setFolder(next ? move(folder) : parentOf(action.path));
+      if (next) setFocusPath(next);
+    }
+    refresh();
+  }
+  const title = (
+    <Popover open={menu} onOpenChange={setMenu}>
+      <PopoverTrigger className="flex items-center gap-1" aria-label={zh ? "项目操作" : "Project actions"}>
+        {zh ? "项目" : "Project"}
+        <ChevronDown size={13} />
+      </PopoverTrigger>
+      <PopoverPopup className="w-48">
+        <PopoverOption
+          label={zh ? "打开项目…" : "Open Project…"}
+          onClick={() => {
+            setMenu(false);
+            useRemoteStore.getState().setAddProjectOpen(true);
+          }}
+        />
+        <PopoverOption
+          label={zh ? "转到文件" : "Go to File"}
+          onClick={() => {
+            setMenu(false);
+            find();
+          }}
+        />
+        <PopoverOption
+          label={zh ? "刷新项目" : "Refresh project"}
+          onClick={() => {
+            setMenu(false);
+            refresh();
+          }}
+        />
+      </PopoverPopup>
+    </Popover>
+  );
   return (
-    <aside
-      data-files=""
-      className="flex shrink-0 flex-col border-r bg-muted/30"
-    >
-      <div className="flex h-9 shrink-0 items-center justify-center gap-1 text-muted-foreground">
-        {[Files, Search, GitBranch].map((Icon, i) => (
-          <button
-            key={i}
-            title={labels[i]}
-            aria-label={labels[i]}
-            aria-pressed={mode === i}
-            onClick={() => {
-              setMode(i);
-              collapse(false);
-            }}
-            className="grid size-7 place-items-center rounded-md aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
-          >
-            <Icon size={15} />
-          </button>
-        ))}
-      </div>
-      {mode === 1 && (
-        <input
-          autoFocus
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={zh ? "搜索文件名" : "Find file"}
-          className="mx-2 mb-1 rounded border bg-card px-2 py-1"
+    <>
+      <ToolHeader title={title} zh={zh} hide={hide}>
+        {native && <NewEntry zh={zh} folder={folder} start={setAction} />}
+        <ToolButton icon={Search} title={zh ? "转到文件" : "Go to File"} run={find} />
+        <ToolButton
+          icon={Crosshair}
+          title={zh ? "定位当前文件" : "Select opened file"}
+          run={locate}
+          disabled={!path}
+        />
+        <ToolButton
+          icon={ChevronsDownUp}
+          title={zh ? "全部折叠" : "Collapse all"}
+          run={() => {
+            setExpanded(new Set());
+            setFolder("");
+          }}
+        />
+        <ToolButton icon={RefreshCw} title={zh ? "刷新项目" : "Refresh project"} run={refresh} />
+      </ToolHeader>
+      <TreeMenu root={root} native={native} zh={zh} selectFolder={setFolder} start={setAction}>
+        {(context) => (
+          <div>
+            <button
+              data-entry=""
+              data-context={context === ""}
+              title={root}
+              aria-expanded={expanded.has("")}
+              onClick={() => toggle("")}
+            >
+              <ChevronRight size={13} className={expanded.has("") ? "rotate-90" : ""} />
+              <Folder size={16} />
+              <b>{name}</b>
+              <small>{root}</small>
+            </button>
+            {expanded.has("") && (
+              <div className="ide-children">
+                <Entries
+                  directory=""
+                  nav={{
+                    path,
+                    select: open,
+                    zh,
+                    tree: { modified, expanded, toggle, reveal, focusPath, context, epoch },
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </TreeMenu>
+      {action && (
+        <EntryDialog
+          root={root}
+          action={action}
+          entries={entries}
+          zh={zh}
+          dismiss={() => {
+            if ("path" in action) setFocusPath(action.path);
+            setAction(undefined);
+          }}
+          changed={changed}
         />
       )}
-      <button
-        className="flex h-6 shrink-0 items-center gap-1 px-2 text-[11px] font-semibold tracking-wide uppercase"
-        aria-expanded={!collapsed}
-        onClick={() => collapse(!collapsed)}
-      >
-        <ChevronRight size={12} className={collapsed ? "" : "rotate-90"} />
-        <span className="truncate">{name}</span>
-      </button>
-      <div hidden={collapsed} className="min-h-0 overflow-auto text-[13px]">
-        <div hidden={mode !== 0}>
-          <Entries directory="" nav={{ path, select: open, zh, modified }} />
-        </div>
-        {mode === 1 && query.trim() && (
-          <Entries
-            directory=""
-            query={query.trim()}
-            nav={{ path, select: open, zh, modified }}
-          />
-        )}
-        {mode === 2 &&
-          (changes?.length ? (
-            changes.map((file) => (
-              <button
-                key={file.path}
-                title={file.path}
-                aria-current={file.path === path}
-                className="flex w-full items-center gap-2 px-3 aria-current:bg-foreground/10"
-                onClick={() => open(file.path)}
-              >
-                <IdeFile path={file.path} />
-                <span className="truncate">{file.path}</span>
-                <span className="ml-auto text-xs">{file.status}</span>
-              </button>
-            ))
-          ) : (
-            <p className="p-3 text-muted-foreground">
-              {zh ? "暂无变更" : "No changes"}
-            </p>
-          ))}
-      </div>
-    </aside>
+    </>
   );
 }

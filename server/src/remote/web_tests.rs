@@ -196,6 +196,7 @@ impl Phone {
                 "git_status",
                 "git_diff",
                 "git_commit",
+                "git_pull_requests",
                 "worktree_list",
                 "worktree_created",
                 "worktree_removed",
@@ -1295,7 +1296,7 @@ async fn git_status_diff_and_commit_work_over_remote_websocket() {
     assert_eq!(bad_diff["code"], "failed");
 
     let committed = phone
-        .command(json!({ "type": "git_commit", "message": "feat: remote commit", "push": false }))
+        .command(json!({ "type": "git_commit", "message": "feat: remote commit", "push": false, "paths": ["README.md", "added.txt"] }))
         .await;
     assert_eq!(committed["type"], "git_commit");
     assert_eq!(committed["summary"], "feat: remote commit");
@@ -1308,6 +1309,106 @@ async fn git_status_diff_and_commit_work_over_remote_websocket() {
         .command(json!({ "type": "worktree_remove", "force": true }))
         .await;
     assert_eq!(refuse_primary["type"], "refused");
+}
+
+#[tokio::test]
+async fn a_failed_push_reports_the_local_commit_instead_of_asking_for_a_second_commit() {
+    let repo = super::super::git::tests::init_temp_repo().await;
+    std::fs::write(repo.path().join("README.md"), "local\n").unwrap();
+    let computer = Computer::start().await;
+    let mut phone = computer.phone().await;
+    phone.hear_type("overview").await;
+    phone
+        .say(json!({"draft":{"workspace":repo.path(),"agent":"claude_code"}}))
+        .await;
+    phone.hear_type("chat").await;
+    let reply = phone
+        .command(
+            json!({"type":"git_commit","paths":["README.md"],"push":true,"message":"save locally"}),
+        )
+        .await;
+    assert_eq!(reply["type"], "git_commit", "{reply}");
+    assert_eq!(reply["pushed"], false);
+    assert_eq!(
+        reply["hash"],
+        git::run_git_checked(repo.path(), &["rev-parse", "--short", "HEAD"])
+            .await
+            .unwrap()
+            .trim()
+    );
+    assert!(git::status(repo.path()).await.files.is_empty());
+}
+
+#[tokio::test]
+async fn committing_checked_files_leaves_unchecked_index_and_worktree_intact() {
+    let repo = super::super::git::tests::init_temp_repo().await;
+    let root = repo.path();
+    std::fs::write(root.join("README.md"), "staged\n").unwrap();
+    git::run_git_checked(root, &["add", "README.md"])
+        .await
+        .unwrap();
+    std::fs::write(root.join("README.md"), "later edits\n").unwrap();
+    std::fs::write(root.join("示例 [1].rs"), "chosen\n").unwrap();
+    std::fs::write(root.join("示例 1.rs"), "other\n").unwrap();
+    let computer = Computer::start().await;
+    let mut phone = computer.phone().await;
+    phone.hear_type("overview").await;
+    phone
+        .say(json!({ "draft": { "workspace": root, "agent": "claude_code" } }))
+        .await;
+    phone.hear_type("chat").await;
+
+    let commit = |paths: Value| json!({"type":"git_commit","message":"only checked","paths":paths});
+    for invalid in [
+        json!([]),
+        json!(["."]),
+        json!(["示例 [1].rs", "missing.rs"]),
+    ] {
+        let refused = phone.command(commit(invalid)).await;
+        assert_eq!(refused["type"], "refused", "{refused}");
+    }
+    let status = phone.command(json!({"type":"git_status"})).await;
+    assert!(status["status"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["path"] == "示例 [1].rs"));
+    let committed = phone.command(commit(json!(["示例 [1].rs"]))).await;
+    assert_eq!(committed["type"], "git_commit", "{committed}");
+    assert_eq!(
+        git::run_git_checked(root, &["show", "HEAD:示例 [1].rs"])
+            .await
+            .unwrap(),
+        "chosen\n"
+    );
+    assert_eq!(
+        git::run_git_checked(root, &["show", "HEAD:README.md"])
+            .await
+            .unwrap(),
+        "hello\n"
+    );
+    assert_eq!(
+        git::run_git_checked(root, &["show", ":README.md"])
+            .await
+            .unwrap(),
+        "staged\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("README.md")).unwrap(),
+        "later edits\n"
+    );
+    assert!(!git::run_git(root, &["show", "HEAD:示例 1.rs"])
+        .await
+        .unwrap()
+        .status
+        .success());
+    let pulls = phone
+        .command(json!({"type":"git_pull_requests","state":"open"}))
+        .await;
+    assert_eq!(
+        pulls["type"], "refused",
+        "the desktop GitHub account stays local"
+    );
 }
 
 #[tokio::test]

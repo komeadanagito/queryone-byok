@@ -4,6 +4,7 @@ mod comments;
 mod cursor_revert;
 mod directories;
 mod publish;
+mod pull_requests;
 mod queue;
 use queue::{Message as QueuedMessage, Queues, Settings};
 use std::{
@@ -674,6 +675,8 @@ enum Command {
     SlashCommands,
     TerminalScreen {
         session: String,
+        #[serde(default, rename = "includeOutput")]
+        include_output: bool,
     },
     ListDirectories {
         path: Option<String>,
@@ -720,7 +723,11 @@ enum Command {
         id: String,
     },
     QueueResume,
-    Stop,
+    Stop {
+        session: Option<String>,
+        #[serde(rename = "turnId")]
+        turn_id: Option<String>,
+    },
     Answer {
         id: String,
         verdict: Verdict,
@@ -733,6 +740,9 @@ enum Command {
         id: String,
     },
     GitStatus,
+    GitPullRequests {
+        state: pull_requests::State,
+    },
     GitDiff {
         #[serde(default)]
         path: Option<String>,
@@ -742,6 +752,7 @@ enum Command {
     },
     GitCommit {
         message: String,
+        paths: Vec<String>,
         #[serde(default)]
         push: bool,
     },
@@ -836,6 +847,7 @@ const MODES: [(&str, pb::AgentMode); 5] = [
 
 /// Why a command was not carried out, as a code the phone has words for.
 enum Refusal {
+    InterruptUnavailable,
     CheckpointBusy,
     CheckpointUnsupported,
     Image(ImageError),
@@ -859,6 +871,7 @@ impl From<Error> for Refusal {
 impl Refusal {
     fn code(&self) -> &'static str {
         match self {
+            Self::InterruptUnavailable => "interrupt_unavailable",
             Self::CheckpointBusy => "checkpoint_busy",
             Self::CheckpointUnsupported => "checkpoint_unsupported",
             Self::InvalidProject => "invalid_project",
@@ -1338,7 +1351,24 @@ impl<'a> Session<'a> {
                 });
                 (false, None)
             }
-            Command::GitCommit { message, push } => {
+            Command::GitPullRequests { state } => {
+                let local = self.grant.desktop && !self.grant.is_cancelled() && !read_only;
+                tokio::spawn(async move {
+                    let result = match workspace.as_deref() {
+                        Some(dir) if local => {
+                            Ok(pull_requests::list(std::path::Path::new(dir), state).await)
+                        }
+                        _ => Err(Refusal::ReadOnly),
+                    };
+                    let _ = tx.send(CommandReply { result, session });
+                });
+                (true, None)
+            }
+            Command::GitCommit {
+                message,
+                push,
+                paths,
+            } => {
                 let git_gate = Arc::clone(&self.git_gate);
                 tokio::spawn(async move {
                     let _guard = git_gate.lock().await;
@@ -1348,7 +1378,8 @@ impl<'a> Session<'a> {
                         }
                         let workspace = workspace.as_deref().ok_or(Refusal::Gone)?;
                         let res =
-                            git::commit(std::path::Path::new(workspace), &message, push).await?;
+                            git::commit(std::path::Path::new(workspace), &message, push, &paths)
+                                .await?;
                         Ok(json!({
                             "type": "git_commit",
                             "hash": res.hash,
@@ -1590,17 +1621,21 @@ impl<'a> Session<'a> {
                     });
                 }
             },
-            Command::TerminalScreen { session: requested } => {
+            Command::TerminalScreen {
+                session: requested,
+                include_output,
+            } => {
                 let agent = self.chat.as_ref().and_then(|c| c.agent);
+                let source = self
+                    .chat
+                    .as_ref()
+                    .and_then(|chat| chat.agent_session.clone());
                 let enabled = self.grant.desktop
                     && !read_only
                     && !self.grant.is_cancelled()
                     && session.as_deref() == Some(&requested)
-                    && self
-                        .chat
-                        .as_ref()
-                        .and_then(|c| c.agent_session.as_ref())
-                        .is_some_and(|state| !state.lock().rewound());
+                    && source.as_ref().is_some_and(|state| !state.lock().rewound());
+                let grant = self.grant.clone();
                 tokio::spawn(async move {
                     let screen = match AgentKind::parse_session_id(&requested) {
                         Some((kind, id)) if enabled && Some(kind) == agent => tokio::time::timeout(
@@ -1612,15 +1647,27 @@ impl<'a> Session<'a> {
                         .flatten(),
                         _ => None,
                     };
-                    let _ = tx.send(CommandReply {
-                        result: Ok(match screen {
+                    let result = if grant.is_cancelled() {
+                        Err(Refusal::Gone)
+                    } else {
+                        Ok(match screen {
                             Some((frame, images)) => {
                                 json!({"type":"done","screen":frame,"draftImages":images})
                             }
+                            None if enabled
+                                && include_output
+                                && agent == Some(AgentKind::Codex) =>
+                            {
+                                let output = source.and_then(|shared| {
+                                    super::agents::terminal::session_output(&shared, &requested)
+                                });
+                                // History is never a TUI draft, even if a line resembles its prompt.
+                                json!({"type":"done","screen":null,"sessionOutput":output})
+                            }
                             None => json!({"type":"done","screen":null}),
-                        }),
-                        session,
-                    });
+                        })
+                    };
+                    let _ = tx.send(CommandReply { result, session });
                 });
                 (true, None)
             }
@@ -2047,6 +2094,7 @@ impl<'a> Session<'a> {
             | Command::GitStatus
             | Command::GitDiff { .. }
             | Command::GitBranch { .. }
+            | Command::GitPullRequests { .. }
             | Command::GitCommit { .. }
             | Command::WorktreeList { .. }
             | Command::WorktreeCreate { .. }
@@ -2071,7 +2119,7 @@ impl<'a> Session<'a> {
                 | Command::QueueMove { .. }
                 | Command::QueueRemove { .. }
                 | Command::QueueResume
-                | Command::Stop
+                | Command::Stop { .. }
         ) {
             if self.is_read_only() {
                 return Err(Refusal::ReadOnly);
@@ -2080,7 +2128,40 @@ impl<'a> Session<'a> {
             let chat = self.chat.as_mut().ok_or(Refusal::Gone)?;
             let id = chat.session().ok_or(Refusal::Gone)?.to_owned();
             let queue = self.runtime.queues.get(&id)?;
-            if matches!(command, Command::Stop) {
+            if let Command::Stop { session, turn_id } = command {
+                if session.as_ref().is_some_and(|wanted| wanted != &id) {
+                    return Err(Refusal::Gone);
+                }
+                if let (Some((AgentKind::Codex, raw_id)), Some(shared)) = (
+                    AgentKind::parse_session_id(&id),
+                    chat.agent_session
+                        .as_ref()
+                        .filter(|s| s.lock().external_codex_running()),
+                ) {
+                    if !self.grant.desktop || self.grant.is_cancelled() {
+                        return Err(Refusal::ReadOnly);
+                    }
+                    let turn = turn_id
+                        .as_deref()
+                        .filter(|turn| !turn.is_empty())
+                        .ok_or(Refusal::InterruptUnavailable)?;
+                    if session.is_none() || shared.lock().transcript.running() != Some(turn) {
+                        return Err(Refusal::Gone);
+                    }
+                    tokio::select! {
+                        biased;
+                        _ = self.grant.session.cancelled() => return Err(Refusal::ReadOnly),
+                        result = super::agents::terminal::interrupt_codex(raw_id, turn, shared) => {
+                            result.map_err(|_| Refusal::InterruptUnavailable)?;
+                        }
+                    }
+                    queue.lock().pause();
+                    return Ok(json!({"type":"done"}));
+                }
+                // A stale click must not stop a new local turn after the original writer exits.
+                if turn_id.is_some() {
+                    return Err(Refusal::Gone);
+                }
                 let turn = {
                     let mut q = queue.lock();
                     q.pause();
@@ -2089,19 +2170,7 @@ impl<'a> Session<'a> {
                         .or_else(|| chat.transcript.running().map(str::to_owned))
                 };
                 if chat.agent.is_some() {
-                    if let (Some((AgentKind::Codex, raw_id)), Some(shared)) = (
-                        AgentKind::parse_session_id(&id),
-                        chat.agent_session
-                            .as_ref()
-                            .filter(|s| s.lock().external_codex_running()),
-                    ) {
-                        if !self.grant.desktop || self.grant.is_cancelled() {
-                            return Err(Refusal::ReadOnly);
-                        }
-                        super::agents::terminal::interrupt_codex(raw_id, shared).await?;
-                    } else {
-                        self.runtime.agents.stop(&id).await?;
-                    }
+                    self.runtime.agents.stop(&id).await?;
                 } else {
                     let turn = turn.ok_or(Refusal::Gone)?;
                     self.runtime.sessions.stop(&id, &turn).await?;
@@ -2241,6 +2310,7 @@ impl<'a> Session<'a> {
             | Command::GitStatus
             | Command::GitDiff { .. }
             | Command::GitBranch { .. }
+            | Command::GitPullRequests { .. }
             | Command::GitCommit { .. }
             | Command::WorktreeList { .. }
             | Command::WorktreeCreate { .. }
@@ -2263,7 +2333,7 @@ impl<'a> Session<'a> {
             | Command::QueueMove { .. }
             | Command::QueueRemove { .. }
             | Command::QueueResume
-            | Command::Stop
+            | Command::Stop { .. }
             | Command::ImageChunk(_)
             | Command::ImagePreview { .. }
             | Command::ImageCancel { .. }
@@ -2587,6 +2657,7 @@ impl<'a> Session<'a> {
             Command::GitStatus
             | Command::GitDiff { .. }
             | Command::GitBranch { .. }
+            | Command::GitPullRequests { .. }
             | Command::GitCommit { .. }
             | Command::WorktreeList { .. }
             | Command::WorktreeCreate { .. }
@@ -2609,7 +2680,7 @@ impl<'a> Session<'a> {
             | Command::QueueMove { .. }
             | Command::QueueRemove { .. }
             | Command::QueueResume
-            | Command::Stop
+            | Command::Stop { .. }
             | Command::ImageChunk(_)
             | Command::ImagePreview { .. }
             | Command::ImageCancel { .. }

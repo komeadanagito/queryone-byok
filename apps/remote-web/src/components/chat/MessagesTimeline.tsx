@@ -1,7 +1,7 @@
-//! T3 Code centered MessagesTimeline with tail-first windowing, memoized rows, and rAF auto-follow.
+//! Keeps the visible conversation stable during streaming, resizing and virtual row measurement.
 import { useWorkspaceApi } from "~/transport/store";
 import { visibleTimer } from "~/lib/visibleTimer";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { timelineCache } from "~/lib/timelineCache";
 import { atTimelineEnd, keepFollowing } from "./timelineScroll";
 import {contextDivider} from "~/lib/conversation";
@@ -263,7 +263,7 @@ const TimelineGroupRow = memo(function TimelineGroupRow({
   onPreviewFile: (path: string) => void;
 }) {
   const wrapClass = cn(
-    "q-timeline-item rounded-[16px] transition-[background-color,box-shadow] duration-150",
+    "rounded-[16px] transition-[background-color,box-shadow] duration-150",
     isActiveMatch
       ? "bg-warning/10 ring-1 ring-warning/50 px-2 -mx-2"
       : isMatched
@@ -351,43 +351,56 @@ export function MessagesTimeline() {
   const previousTop = useRef(0);
   const previousHeight = useRef(0);
   const followRef = useRef(true);
-  const followRafRef = useRef<number | null>(null);
   const [showJump, setShowJump] = useState(false);
   const groupRows = useMemo(timelineCache, [threadKey]);
   const groups = useMemo(() => groupRows(rows), [groupRows, rows]);
   const virtual = groups.length > 48;
   const viewport = useVirtualizer({
-    count: virtual ? groups.length : 0,
+    // Measure short threads too so switching to a windowed list keeps the reader's anchor.
+    count: groups.length,
     getScrollElement: () => scrollerRef.current,
     getItemKey: useCallback((index: number) => groups[index].key, [groups]),
     estimateSize: () => 120,
+    // A hidden IDE pane reports zero for every size. Keep the last visible layout
+    // so reopening the pane does not remove all its rows or reset the scroll offset.
+    observeElementRect: (list, update) => observeElementRect(list, (rect) => {
+      if (rect.height) update(rect);
+    }),
+    measureElement: (node, entry, list) => {
+      const height = entry?.borderBoxSize?.[0]?.blockSize ?? node.getBoundingClientRect().height;
+      if (height || list.scrollElement?.clientHeight) return height;
+      const index = list.indexFromElement(node);
+      return list.itemSizeCache.get(list.options.getItemKey(index)) ?? list.options.estimateSize(index);
+    },
     overscan: 6,
-    useAnimationFrameWithResizeObserver: true,
     gap: 4,
   });
   viewport.shouldAdjustScrollPositionOnItemSizeChange = (item, _, instance) =>
     !followRef.current && item.end < (instance.scrollOffset ?? 0);
   const items = viewport.getVirtualItems();
-  const start = items[0]?.index ?? 0;
+  const start = virtual ? (items[0]?.index ?? 0) : 0;
   const last = items.at(-1);
   const visibleGroups = virtual ? groups.slice(start, last ? last.index + 1 : 0) : groups;
+  const followTail = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el || !followRef.current || !el.clientHeight) return;
+    if (!atTimelineEnd(el)) el.scrollTop = el.scrollHeight;
+    previousTop.current = el.scrollTop;
+    previousHeight.current = el.scrollHeight;
+  }, []);
   useLayoutEffect(() => {
     previousTop.current = 0;
     followRef.current = true;
     setShowJump(false);
     const el = scrollerRef.current;
     if (!el?.firstElementChild) return;
-    const observer = new ResizeObserver(() => {
-      if (!followRef.current || followRafRef.current !== null) return;
-      followRafRef.current = requestAnimationFrame(() => {
-        followRafRef.current = null;
-        if (followRef.current && !atTimelineEnd(el)) el.scrollTop = el.scrollHeight;
-      });
-    });
+    // A deferred scroll would paint the old offset for a frame after a reflow.
+    const observer = new ResizeObserver(followTail);
     observer.observe(el);
     observer.observe(el.firstElementChild);
+    followTail();
     return () => observer.disconnect();
-  }, [threadKey]);
+  }, [threadKey, followTail]);
 
   const discussion = useComments();
   const byGroup = useMemo(() => {
@@ -483,27 +496,7 @@ export function MessagesTimeline() {
     )?.scrollIntoView({ block: "center" });
   }, [activeMatchKey, threadFindIndex, virtual, viewport]);
 
-  // Coalesce follow-bottom scrolling to one animation frame per tick.
-  useEffect(() => {
-    if (!followRef.current) return;
-    if (followRafRef.current !== null) return;
-    followRafRef.current = window.requestAnimationFrame(() => {
-      followRafRef.current = null;
-      const el = scrollerRef.current;
-      if (el && followRef.current && !atTimelineEnd(el)) {
-        el.scrollTop = el.scrollHeight;
-      }
-    });
-  }, [groups, running, viewport.getTotalSize()]);
-
-  useEffect(() => {
-    return () => {
-      if (followRafRef.current !== null) {
-        window.cancelAnimationFrame(followRafRef.current);
-        followRafRef.current = null;
-      }
-    };
-  }, []);
+  useLayoutEffect(followTail, [groups, running, items, followTail]);
 
   const handleViewDiff = useCallback(
     (cp: CheckpointItem) => {
@@ -528,14 +521,13 @@ export function MessagesTimeline() {
 
   const handleScroll = () => {
     const el = scrollerRef.current;
-    if (!el) return;
+    if (!el?.clientHeight) return;
     const layoutChanged = previousHeight.current !== el.scrollHeight;
     previousHeight.current = el.scrollHeight;
     const nearBottom = keepFollowing(followRef.current, layoutChanged ? 0 : previousTop.current, el);
     previousTop.current = el.scrollTop;
     followRef.current = nearBottom;
     setShowJump(!nearBottom && rows.length > 0);
-
   };
 
   const jumpToBottom = () => {
@@ -557,7 +549,7 @@ export function MessagesTimeline() {
           // WebKit may deliver the next animation frame before the scroll event.
           if (event.deltaY < 0) followRef.current = false;
         }}
-        className="topbar-scroll-fade h-full overflow-y-auto px-(--workspace-gutter-start) pt-5 pb-6"
+        className="topbar-scroll-fade h-full overflow-y-auto [overflow-anchor:none] px-(--workspace-gutter-start) pt-5 pb-6"
       >
         <div className="chat-content-lane space-y-1"
           onMouseDown={(e) => {
@@ -598,7 +590,7 @@ export function MessagesTimeline() {
                 {row}
               </CommentedMessage>
             ) : row;
-            return virtual ? <div key={group.key} ref={viewport.measureElement} data-index={start + offset}>{content}</div> : content;
+            return <div key={group.key} ref={viewport.measureElement} data-index={start + offset}>{content}</div>;
           })}
           {virtual && last && last.index < groups.length - 1 &&
             <div style={{height: Math.max(0, viewport.getTotalSize() - last.end - 4)}} />}

@@ -1,5 +1,5 @@
 //! Hosts the Rust remote client below the native window controls, with one-click phone QR pairing.
-import { desktopPlatform } from "../../shared/native/platform";
+import { desktop } from "../../shared/native/platform";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -33,7 +33,7 @@ export function AgentPage() {
       const requester = host.contentDocument;
       if (!requester) return;
       try {
-        const path = "__TAURI_INTERNALS__" in window
+        const path = desktop.native
           ? await invoke<string | null>("choose_agent_folder")
           : window.prompt(t("输入项目文件夹的绝对路径"));
         if (path && host.isConnected && host.contentDocument === requester) event.detail(path);
@@ -50,12 +50,12 @@ export function AgentPage() {
         if (host.isConnected && host.contentDocument === requester) resolve(index);
       }, reject);
     };
-    if ("__TAURI_INTERNALS__" in window && desktopPlatform() === "macos") {
+    if (desktop.nativeSearch) {
       host.setAttribute("data-native-search", "");
       host.addEventListener("search-workspace", search);
     }
     host.addEventListener("choose-project", receive);
-    const disconnect = "__TAURI_INTERNALS__" in window ? connectWorkspaceTools(host, message) : null;
+    const disconnect = desktop.native ? connectWorkspaceTools(host, message) : null;
     return () => {
       host.removeAttribute("data-native-search");
       host.removeEventListener("search-workspace", search);
@@ -101,8 +101,6 @@ export function AgentPage() {
   const needsSetup = Boolean(qrStatus && !qrReady && !canPair(qrStatus));
 
   return <>
-    <div data-agent-actions="" className={styles.workspaceActions} />
-    <div data-agent-switch="" className={styles.workspaceSwitch} />
     <div className={styles.controls}>
       <Link to="/remote" replace className={styles.back} title={t("手机遥控")}>
         <Icon icon={chevronLeftIcon} size="1.3em" />{t("返回")}
@@ -117,7 +115,7 @@ export function AgentPage() {
         <Icon icon={qrCodeIcon} size="1.15em" />
       </button>
     </div>
-    <iframe ref={frame} className={styles.workspace} title={t("Agent 工作区")}
+    <iframe ref={frame} className={styles.workspace} title={t("Agent 工作区")} data-native-tools={desktop.native ? "" : undefined}
       src={`/__byok-api__/api/remote/agent/index.html?lang=${document.documentElement.lang}`} />
     <Modal
       open={qrOpen}

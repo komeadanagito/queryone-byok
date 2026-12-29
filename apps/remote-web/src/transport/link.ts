@@ -35,6 +35,7 @@ const COMMAND_REPLY_TYPES = new Set([
   "refused",
   "menu",
   "git_status",
+  "git_pull_requests",
   "git_diff",
   "git_commit",
   "side_chat_reply",

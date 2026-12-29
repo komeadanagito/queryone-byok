@@ -1,4 +1,4 @@
-//! Resolves live cmux terminals, buffers bounded terminal replay output, and redacts secrets before remote transmission.
+//! Binds original terminals to their sessions and provides bounded, redacted output.
 mod draft_images;
 pub(super) mod sent_images;
 mod tmux;
@@ -417,6 +417,10 @@ fn foreground(kind: AgentKind, line: &str) -> bool {
 }
 
 pub(in crate::remote) async fn resolve(kind: AgentKind, id: &str) -> Result<Option<Target>> {
+    // Both pane resolvers require a Unix foreground process and tty.
+    if cfg!(windows) {
+        return Ok(None);
+    }
     if let Some((pid, pane)) = cmux_target(kind, id).await? {
         return Ok(Some(Target {
             pid,
@@ -553,6 +557,41 @@ pub(in crate::remote) fn commands(
         }
     }
     result
+}
+
+pub(in crate::remote) fn session_output(
+    shared: &super::SharedSession,
+    requested: &str,
+) -> Option<String> {
+    let session = shared.lock();
+    if session.id != requested || session.agent != AgentKind::Codex || session.rewound() {
+        return None;
+    }
+    let mut recent = Vec::new();
+    let mut bytes = 0;
+    for row in session.visible_rows().iter().rev() {
+        let entry = match row.kind() {
+            "human" if !row.text().is_empty() => format!("› {}", row.text()),
+            "assistant" if !row.text().is_empty() => format!("• {}", row.text()),
+            "tool" => {
+                let Some(tool) = row.tool().filter(|tool| tool.kind == "run") else {
+                    continue;
+                };
+                format!("$ {}\n{}", tool.command, tool.output)
+            }
+            _ => continue,
+        };
+        bytes += entry.len() + 2;
+        recent.push(entry);
+        if bytes >= DEFAULT_BUFFER_CAPACITY {
+            break;
+        }
+    }
+    drop(session);
+    recent.reverse();
+    let output = redact_secrets(recent.join("\n\n").trim_end());
+    let start = output.len().saturating_sub(DEFAULT_BUFFER_CAPACITY);
+    Some(output[output.ceil_char_boundary(start)..].to_owned())
 }
 
 fn screen_text(raw: &str) -> String {
@@ -696,18 +735,22 @@ async fn terminal_key(target: &Target, key: &str) -> Result<bool> {
 
 pub(in crate::remote) async fn interrupt_codex(
     id: &str,
+    turn: &str,
     shared: &super::SharedSession,
 ) -> Result<()> {
     tokio::time::timeout(Duration::from_secs(5), async {
-        let target = resolve(AgentKind::Codex, id)
-            .await?
-            .ok_or_else(|| Error::Provider("cmux no unique terminal for interrupt".into()))?;
-        // Resolving the terminal can outlast the task. Never send Escape to an idle prompt.
-        if !shared.lock().external_codex_running() {
-            return Ok(());
+        let target = resolve(AgentKind::Codex, id).await?;
+        // Resolving the terminal can outlast the task. Never send Escape to the next turn.
+        {
+            let session = shared.lock();
+            if !session.external_codex_running() || session.transcript.running() != Some(turn) {
+                return Err(Error::Cancelled);
+            }
         }
-        terminal_key(&target, "escape").await?;
-        Ok(())
+        match target {
+            Some(target) => terminal_key(&target, "escape").await.map(|_| ()),
+            None => super::codex::interrupt::through_daemon(id, turn).await,
+        }
     })
     .await
     .map_err(|_| Error::Provider("Codex terminal interrupt timed out".into()))?

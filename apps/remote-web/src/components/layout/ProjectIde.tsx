@@ -1,322 +1,81 @@
-//! Keeps project navigation and source tabs beside the active Agent conversation.
-import { MarkdownDocument } from "./MarkdownDocument";
-import { Eye, Code2 } from "lucide-react";
-import { WorkspaceSwitch } from "./WorkspaceSwitch";
-import { Divider } from "./Divider";
-import { ProjectConversations } from "./ProjectConversations";
-import { WorkspaceTools } from "./WorkspaceTools";
+//! Composes the project tool windows, source editor and optional Agent panes inside one desktop frame.
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
-  Suspense,
-  useReducer,
-  useLayoutEffect,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import {
+  ChevronRight,
+  Code2,
+  Eye,
+  Folder,
+  GitCommitHorizontal,
+  GitPullRequest,
   MessageSquare,
-  PanelRight,
+  MessageSquareText,
   Plus,
-  FileCode2,
-  GitBranch,
-  PanelLeft,
-  Terminal,
 } from "lucide-react";
-import {
-  EditorView,
-  keymap,
-  lineNumbers,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-} from "@codemirror/view";
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentWithTab,
-} from "@codemirror/commands";
 import { workspaceTitle } from "~/lib/utils";
 import { isDesktopEmbed } from "~/transport/link";
 import { useRemoteStore } from "~/transport/store";
+import { Divider } from "./Divider";
+import { Preview } from "./Files";
 import { IdeExplorer } from "./IdeExplorer";
-import { language } from "./IdeFile";
-import { parser, syntax } from "./ideSyntax";
-import { searchKeymap } from "@codemirror/search";
-import { bracketMatching, foldGutter, foldKeymap } from "@codemirror/language";
-import { Preview, preview } from "./Files";
+import { IdeFile, language } from "./IdeFile";
+import { MarkdownDocument } from "./MarkdownDocument";
+import { ProjectConversations } from "./ProjectConversations";
 import { TerminalPanel } from "./DesktopTerminal";
+import { WorkspaceTools } from "./WorkspaceTools";
+import { CommitPanel } from "./ide/CommitPanel";
+import { CursorPosition, Editor } from "./ide/Editor";
+import { FileFinder, Welcome, type Finder } from "./ide/Navigation";
+import { PullRequests } from "./ide/PullRequests";
+import { Toolbar } from "./ide/Toolbar";
+import { projectPath } from "./ide/changes";
+import { useDocuments } from "./ide/useDocuments";
+import "./ide/ide.css";
 
-import { EditorState, type Text } from "@codemirror/state";
+type Panel = "project" | "commit" | "pulls";
 
-type Draft = {
-  state: EditorState;
-  saved: Text;
-  original: string;
-  busy: boolean;
-  dirty: boolean;
-  error: string;
-  scroll: number;
-  cursor?: () => void;
-  save: () => void;
-};
-
-function createDraft(
-  root: string,
-  path: string,
-  original: string,
-  refresh: () => void,
-  grammar: Awaited<ReturnType<typeof parser>>,
-): Draft {
-  function save() {
-    if (draft.busy || !draft.dirty) return;
-    const snapshot = draft.state.doc;
-    const text = snapshot
-      .toString()
-      .replaceAll("\n", draft.original.includes("\r\n") ? "\r\n" : "\n");
-    draft.busy = true;
-    refresh();
-    window.frameElement?.dispatchEvent(
-      new CustomEvent("workspace-tool", {
-        detail: {
-          action: "save",
-          value: {
-            root,
-            path,
-            original: draft.original,
-            text,
-            resolve(ok: boolean, reason?: string) {
-              draft.busy = false;
-              draft.error = ok ? "" : reason || "unknown";
-              if (ok) {
-                draft.original = text;
-                draft.saved = snapshot;
-                draft.dirty = !draft.state.doc.eq(snapshot);
-                void useRemoteStore.getState().refreshGit();
-              }
-              refresh();
-            },
-          },
-        },
-      }),
-    );
-  }
-  const state = EditorState.create({
-    doc: original,
-    extensions: [
-      EditorView.updateListener.of((update) => {
-        draft.state = update.state;
-        if (update.selectionSet || update.docChanged) draft.cursor?.();
-        if (!update.docChanged) return;
-        const dirty = !update.state.doc.eq(draft.saved);
-        if (dirty !== draft.dirty) {
-          draft.dirty = dirty;
-          refresh();
-        }
-      }),
-      grammar,
-      syntax,
-      bracketMatching(),
-      history(),
-      lineNumbers(),
-      foldGutter(),
-      highlightActiveLine(),
-      highlightActiveLineGutter(),
-      EditorView.theme({
-        "&": { height: "100%" },
-        ".cm-scroller": { overflow: "auto" },
-        ".cm-gutters": {
-          background: "transparent",
-          color: "inherit",
-          borderRight: "none",
-        },
-      }),
-      keymap.of([
-        {
-          key: "Mod-s",
-          run: () => {
-            save();
-            return true;
-          },
-        },
-        indentWithTab,
-        ...searchKeymap,
-        ...foldKeymap,
-        ...defaultKeymap,
-        ...historyKeymap,
-      ]),
-    ],
-  });
-  const draft: Draft = {
-    original,
-    state,
-    saved: state.doc,
-    busy: false,
-    dirty: false,
-    error: "",
-    save,
-    scroll: 0,
-  };
-  return draft;
-}
-
-function Editor({ draft }: { draft: Draft }) {
-  const host = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const view = new EditorView({ parent: host.current!, state: draft.state });
-    view.scrollDOM.scrollTop = draft.scroll;
-    view.focus();
-    return () => {
-      draft.scroll = view.scrollDOM.scrollTop;
-      view.destroy();
-    };
-  }, [draft]);
-  return <div className="min-h-0 flex-1 font-mono text-[13px]" ref={host} />;
-}
-
-function CursorPosition({ draft }: { draft: Draft }) {
-  const [, refresh] = useReducer((n) => n + 1, 0);
-  useLayoutEffect(() => {
-    draft.cursor = refresh;
-    return () => {
-      draft.cursor = undefined;
-    };
-  }, [draft]);
-  const head = draft.state.selection.main.head;
-  const line = draft.state.doc.lineAt(head);
-  return (
-    <span className="shrink-0 tabular-nums">
-      Ln {line.number}, Col {head - line.from + 1}
-    </span>
-  );
-}
-
-export function ProjectIde({
-  root,
-  zh,
-  exit,
-}: {
-  root: string;
-  zh: boolean;
-  exit: () => void;
-}) {
-  const documents = useRef(new Map<string, Draft | null>());
-  const [, refresh] = useReducer((n) => n + 1, 0);
-  const [tabs, setTabs] = useState<string[]>([]);
-  const [path, select] = useState("");
-  const [tree, toggleTree] = useState(true);
-  const [terminal, toggleTerminal] = useState(false);
-  const editing = documents.current.get(path);
-  const [previewPath, setPreviewPath] = useState("");
-  const rendered = previewPath === path;
-  const label = rendered
-    ? zh
-      ? "显示源码"
-      : "Show source"
-    : zh
-      ? "预览 Markdown"
-      : "Preview Markdown";
-  const toggle =
-    editing && /\.(md|markdown)$/i.test(path) ? (
-      <button
-        className="absolute right-9 top-0 grid size-9 place-items-center border-b hover:bg-secondary"
-        aria-label={label}
-        title={label}
-        aria-pressed={rendered}
-        onClick={() => setPreviewPath(rendered ? "" : path)}
-      >
-        {rendered ? <Code2 size={16} /> : <Eye size={16} />}
-      </button>
-    ) : null;
-  const branch = useRemoteStore((s) => s.gitStatus?.branch);
-  const name = workspaceTitle({ id: root });
-  const native = isDesktopEmbed() && !!window.frameElement;
-  useEffect(() => {
-    if (!native || !path || documents.current.has(path)) return;
-    let cancelled = false;
-    async function load() {
-      let draft: Draft | null = null;
-      try {
-        const data = await preview(path);
-        if (cancelled) return;
-        if (data && !data.truncated && !data.contentType.startsWith("image/")) {
-          const text = new TextDecoder("utf-8", {
-            fatal: true,
-            ignoreBOM: true,
-          }).decode(
-            Uint8Array.from(atob(data.bodyBase64), (c) => c.charCodeAt(0)),
-          );
-          if (!text.includes("\0"))
-            draft = createDraft(
-              root,
-              path,
-              text,
-              refresh,
-              await parser(path).catch(() => []),
-            );
-        }
-      } catch {
-        /* Non-UTF-8 files remain preview-only. */
-      }
-      if (cancelled) return;
-      documents.current.set(path, draft);
-      refresh();
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [native, path, root]);
-  function canLeave(file?: string) {
-    const drafts = file
-      ? [documents.current.get(file)]
-      : [...documents.current.values()];
-    return (
-      !drafts.some((d) => d?.busy) &&
-      (!drafts.some((d) => d?.dirty) ||
-        window.confirm(zh ? "放弃未保存的修改？" : "Discard unsaved edits?"))
-    );
-  }
-  function open(file: string) {
-    window.dispatchEvent(new Event("ide-show-file"));
-    if (file.startsWith(root + "/")) file = file.slice(root.length + 1);
-    if (file && !tabs.includes(file)) setTabs([...tabs, file]);
-    select(file);
-  }
-  function close(file: string) {
-    if (!canLeave(file)) return;
-    if (file === previewPath) setPreviewPath("");
-    documents.current.delete(file);
-    const remaining = tabs.filter((t) => t !== file);
-    if (file === path) select(remaining.at(-1) ?? "");
-    setTabs(remaining);
-  }
-  const [narrow, setNarrow] = useState(false);
-  useLayoutEffect(() => {
-    const media = window.matchMedia("(width < 1024px)");
-    const resize = () => setNarrow(media.matches);
-    resize();
-    media.addEventListener("change", resize);
-    return () => media.removeEventListener("change", resize);
-  }, []);
-  const [showList, setShowList] = useState(false);
-  const [chatOpen, setChatOpen] = useState(true);
-
+export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit: () => void }) {
+  const embedded = isDesktopEmbed() && !!window.frameElement;
+  const native = embedded && !!window.frameElement?.hasAttribute("data-native-tools");
   const place = useRemoteStore((s) => s.place);
-  const chats = useRemoteStore(
-    (s) => s.overview?.workspaces.find((w) => w.id === root)?.chats,
-  );
-  const active =
-    place?.kind === "session"
-      ? chats?.find((c) => c.id === place.session)
-      : undefined;
-  const title = active?.label || (zh ? "新建对话" : "New Agent");
-  const mac =
-    native &&
-    window.frameElement?.ownerDocument.documentElement.dataset.platform ===
-      "macos";
+  const workspace = useRemoteStore((s) => s.overview?.workspaces.find((w) => w.id === root));
+  const status = useRemoteStore((s) => s.gitStatus);
+  const name = workspaceTitle(workspace ?? { id: root });
+  const active = place?.kind === "session" ? workspace?.chats.find((c) => c.id === place.session) : undefined;
+  const newChatLabel = zh ? "新建对话" : "New Agent";
+  const listLabel = zh ? "项目对话" : "Project conversations";
+  const title = active?.label || newChatLabel;
+  const [panel, setPanel] = useState<Panel | null>("project");
+  const [finder, find] = useState<Finder>();
+  const [terminal, setTerminal] = useState<"closed" | "open" | "hidden">("closed");
+  const toggleTerminal = () => setTerminal((value) => (value === "open" ? "hidden" : "open"));
+  const [chat, setChat] = useState(false);
+  const [list, setList] = useState(false);
+  const [width, setWidth] = useState(1280);
+  const { path, tabs, editing, rendered, togglePreview, dirty, recent, open, close, canLeave, entries } =
+    useDocuments(root, native, zh);
+  const changedPath = status?.files.find((file) => projectPath(root, status.root, file.path) === path)?.path;
+  const visible = chat && width < (list ? 1280 : 1024) ? null : panel;
+  const hide = () => setPanel(null);
+  function toggle(next: Panel) {
+    if (chat && width < 1024) setChat(false);
+    if (chat && width < 1280) setList(false);
+    setPanel(visible === next ? null : next);
+  }
+  const tools = [
+    { id: "project", title: zh ? "项目" : "Project", icon: Folder, shortcut: "Alt+1" },
+    { id: "commit", title: zh ? "提交" : "Commit", icon: GitCommitHorizontal, shortcut: "Alt+0" },
+    { id: "pulls", title: zh ? "拉取请求" : "Pull Requests", icon: GitPullRequest },
+  ] as const;
+
+  useLayoutEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   useLayoutEffect(() => {
     const host = window.frameElement;
-    if (!native || !host) return;
+    if (!embedded || !host) return;
     host.setAttribute("data-ide", "");
     const restore = () => host.removeAttribute("data-ide");
     window.addEventListener("pagehide", restore);
@@ -324,183 +83,246 @@ export function ProjectIde({
       window.removeEventListener("pagehide", restore);
       restore();
     };
-  }, [native]);
-  const treeVisible = tree && !(narrow && chatOpen && showList);
-  const listToggle = (
-    <button
-      className="grid size-7 place-items-center rounded-md"
-      aria-label={zh ? "项目对话" : "Project conversations"}
-      title={zh ? "项目对话" : "Project conversations"}
-      aria-expanded={showList}
-      aria-controls="ide-project-conversations"
-      onClick={() => setShowList(!showList)}
-    >
-      <PanelRight size={15} />
-    </button>
-  );
-  return (
-    <section
-      data-project-ide=""
-      data-chat={chatOpen}
-      data-list={chatOpen && showList}
-      className="flex min-w-0 flex-col border-r bg-card text-xs [&_button]:cursor-pointer [&_button:hover]:bg-secondary"
-    >
-      <header
-        data-ide-toolbar=""
-        className={`absolute inset-x-0 top-0 flex h-9 items-center gap-1 border-b bg-muted/30 px-2 ${native ? (mac ? "pl-20" : "pr-28") : ""}`}
+  }, [embedded]);
+
+  useEffect(() => {
+    const showChat = () => setChat(true);
+    window.addEventListener("ide-reveal-chat", showChat);
+    return () => window.removeEventListener("ide-reveal-chat", showChat);
+  }, []);
+
+  useEffect(() => {
+    let lastShift = -Infinity;
+    function keyboard(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        e.isComposing ||
+        finder ||
+        document.querySelector('[role="dialog"]')
+      )
+        return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.altKey && e.key === "F12" && native && !target?.closest("main")) {
+        toggleTerminal();
+        e.preventDefault();
+        return;
+      }
+      if (target?.closest("main, .xterm, textarea, input, select")) return;
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (key === "shift" && !mod && !e.altKey) {
+        if (e.timeStamp - lastShift < 400) find("everywhere");
+        lastShift = e.timeStamp;
+        return;
+      }
+      lastShift = -Infinity;
+      if (mod && e.shiftKey && key === "n") find("files");
+      else if (mod && !e.shiftKey && key === "e") find("recent");
+      else if (e.altKey && key === "1") toggle("project");
+      else if (e.altKey && key === "0") toggle("commit");
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", keyboard);
+    return () => window.removeEventListener("keydown", keyboard);
+  });
+
+  const label = rendered ? (zh ? "显示源码" : "Show source") : zh ? "预览 Markdown" : "Preview Markdown";
+  const previewButton =
+    editing && /\.(md|markdown)$/i.test(path) ? (
+      <button
+        className="ide-icon ide-md"
+        aria-label={label}
+        title={label}
+        aria-pressed={rendered}
+        onClick={togglePreview}
       >
-        <button
-          onClick={() => {
-            if (narrow && chatOpen && showList) setShowList(false);
-            toggleTree(!treeVisible);
-          }}
-          aria-pressed={treeVisible}
-          aria-label={zh ? "文件" : "Files"}
-        >
-          <PanelLeft size={15} />
-        </button>
-        <span
-          className="pointer-events-none absolute left-1/2 max-w-[26%] -translate-x-1/2 truncate font-medium text-muted-foreground"
-          title={name}
-        >
-          {name}
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          {native && (
+        {rendered ? <Code2 size={16} /> : <Eye size={16} />}
+      </button>
+    ) : null;
+  return (
+    <section data-project-ide="" data-chat={chat} data-list={chat && list}>
+      <Toolbar
+        name={name}
+        root={root}
+        zh={zh}
+        native={native}
+        terminal={terminal === "open"}
+        chat={chat}
+        toggleTerminal={toggleTerminal}
+        toggleChat={() => setChat(!chat)}
+        search={() => find("everywhere")}
+        exit={() => {
+          if (canLeave()) exit();
+        }}
+      />
+      {chat && (
+        <div data-chat-tabs="">
+          <MessageSquare size={15} className="shrink-0" />
+          <span className="mr-auto truncate" title={title}>
+            {title}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
             <button
-              aria-label={zh ? "终端" : "Terminal"}
-              aria-pressed={terminal}
-              onClick={() => toggleTerminal(!terminal)}
+              className="ide-icon"
+              title={newChatLabel}
+              aria-label={newChatLabel}
+              onClick={() => useRemoteStore.getState().startDraft(root, place?.agent ?? undefined)}
             >
-              <Terminal size={15} />
+              <Plus size={18} strokeWidth={1.8} aria-hidden />
             </button>
-          )}
-          <button
-            aria-label={zh ? "对话栏" : "Chat panel"}
-            aria-pressed={chatOpen}
-            onClick={() => setChatOpen(!chatOpen)}
-          >
-            <MessageSquare size={15} />
-          </button>
-          <WorkspaceSwitch
-            label={zh ? "返回 Agent" : "Agents Window"}
-            onClick={() => canLeave() && exit()}
-          />
-        </div>
-      </header>
-      {chatOpen && (
-        <div
-          data-chat-tabs=""
-          className="absolute right-0 top-9 z-10 flex h-9 items-center border-b bg-card"
-        >
-          <div
-            className="flex h-full min-w-0 flex-1 items-center gap-2 border-r px-3"
-            title={title}
-          >
-            <MessageSquare size={14} className="shrink-0" />
-            <span className="truncate">{title}</span>
-          </div>
-          <button
-            aria-label={zh ? "新建对话" : "New Agent"}
-            onClick={() => {
-              useRemoteStore
-                .getState()
-                .startDraft(root, place?.agent ?? undefined);
-            }}
-          >
-            <Plus size={15} />
-          </button>
-        </div>
-      )}
-      {chatOpen && showList && <ProjectConversations root={root} zh={zh} />}
-      {chatOpen && (
-        <div className="absolute top-9 right-0 z-20 grid size-9 place-items-center">
-          {listToggle}
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1">
-        {treeVisible && (
-          <IdeExplorer name={name} path={path} open={open} zh={zh} />
-        )}
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          {treeVisible && (
-            <Divider pane="files" label={zh ? "文件" : "Files"} />
-          )}
-          {chatOpen && <Divider pane="chat" label={zh ? "对话栏" : "Chat"} />}
-          <WorkspaceTools
-            ide={{
-              files: tabs,
-              path,
-              open,
-              close,
-              toggle,
-              dirty: (file) => !!documents.current.get(file)?.dirty,
-            }}
-          />
-          <div className="flex min-h-0 flex-1 flex-col">
-            {path ? (
-              <>
-                {editing?.error && (
-                  <p role="alert" className="p-2 text-destructive">
-                    {editing.error.includes("changed on disk")
-                      ? zh
-                        ? "磁盘文件已更改，未覆盖，编辑内容已保留"
-                        : "File changed on disk. Your edits are retained."
-                      : zh
-                        ? "保存失败，编辑内容已保留"
-                        : "Save failed. Your edits are retained."}{" "}
-                    {editing.error}
-                  </p>
-                )}
-                {editing ? (
-                  rendered ? (
-                    <MarkdownDocument
-                      doc={editing.state.doc}
-                      save={editing.save}
-                    />
-                  ) : (
-                    <Editor draft={editing} />
-                  )
-                ) : (
-                  (!native || editing === null) && (
-                    <Preview key={path} path={path} zh={zh} />
-                  )
-                )}
-              </>
-            ) : (
-              <div className="m-auto flex flex-col items-center gap-3 text-muted-foreground">
-                <FileCode2 size={36} strokeWidth={1.2} />
-                {zh ? "从左侧选择文件" : "Select a file to open"}
-              </div>
-            )}
-          </div>
-          {terminal && TerminalPanel && (
-            <div
-              data-ide-terminal=""
-              className="flex h-[35%] flex-col border-t"
+            <button
+              className="ide-icon"
+              title={listLabel}
+              aria-label={listLabel}
+              aria-pressed={list}
+              aria-controls={list ? "ide-project-conversations" : undefined}
+              onClick={() => setList((open) => !open)}
             >
-              <Suspense fallback={null}>
-                <TerminalPanel workspace={root} zh={zh} active />
-              </Suspense>
-            </div>
-          )}
+              <MessageSquareText size={18} strokeWidth={1.8} aria-hidden />
+            </button>
+          </div>
         </div>
+      )}
+      {chat && list && <ProjectConversations root={root} zh={zh} />}
+      <nav className="ide-rail" aria-label={zh ? "工具窗口" : "Tool windows"}>
+        {tools.map(({ id, title, icon: Icon }) => (
+          <button
+            key={id}
+            className="ide-icon"
+            aria-label={title}
+            title={title}
+            aria-pressed={visible === id}
+            onClick={() => toggle(id)}
+          >
+            <Icon size={19} strokeWidth={1.75} />
+          </button>
+        ))}
+      </nav>
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {chat && <Divider pane="chat" label={zh ? "对话栏" : "Chat"} />}
+        <div className="flex min-h-0 flex-1">
+          <aside data-files="" key={root} hidden={!visible}>
+            <div hidden={visible !== "project"}>
+              <IdeExplorer
+                entries={entries}
+                name={name}
+                root={root}
+                path={path}
+                open={open}
+                zh={zh}
+                hide={hide}
+                find={() => find("files")}
+                native={native}
+              />
+            </div>
+            <div hidden={visible !== "commit"}>
+              <CommitPanel root={root} zh={zh} hide={hide} open={open} dirty={dirty} />
+            </div>
+            {visible === "pulls" && <PullRequests name={name} zh={zh} hide={hide} native={native} />}
+          </aside>
+          <div className="ide-workbench" data-empty={!path}>
+            {visible && <Divider pane="files" label={zh ? "工具窗口" : "Tool windows"} />}
+            <WorkspaceTools
+              ide={{
+                files: tabs,
+                path,
+                open,
+                close,
+                save: editing?.save,
+                toggle: previewButton,
+                dirty,
+                openTerminal: native ? () => setTerminal("open") : undefined,
+              }}
+            />
+            <div className="flex min-h-0 flex-1 flex-col">
+              {editing?.error && (
+                <p role="alert" className="p-2 text-destructive">
+                  {editing.error.includes("changed on disk")
+                    ? zh
+                      ? "磁盘文件已更改，未覆盖，编辑内容已保留"
+                      : "File changed on disk. Your edits are retained."
+                    : zh
+                      ? "保存失败，编辑内容已保留"
+                      : "Save failed. Your edits are retained."}{" "}
+                  {editing.error}
+                </p>
+              )}
+              {!path ? (
+                <Welcome zh={zh} find={find} project={() => toggle("project")} />
+              ) : editing ? (
+                rendered ? (
+                  <MarkdownDocument doc={editing.state.doc} save={editing.save} />
+                ) : (
+                  <Editor draft={editing} changedPath={changedPath} />
+                )
+              ) : editing === null ? (
+                <Preview key={path} path={path} zh={zh} />
+              ) : (
+                <p role="status" className="m-auto text-muted-foreground">
+                  {zh ? "正在打开…" : "Opening…"}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+        {terminal !== "closed" && TerminalPanel && (
+          <div data-ide-terminal="" hidden={terminal === "hidden"}>
+            <Divider pane="terminal" label={zh ? "调整终端高度" : "Resize terminal"} />
+            <Suspense fallback={null}>
+              <TerminalPanel
+                key={root}
+                workspace={root}
+                zh={zh}
+                active={terminal === "open"}
+                onHide={() => setTerminal("hidden")}
+                onClose={() => setTerminal("closed")}
+              />
+            </Suspense>
+          </div>
+        )}
       </div>
-      <footer className="flex h-6 shrink-0 items-center gap-3 border-t bg-muted/25 px-3 text-[11px] text-muted-foreground">
-        <GitBranch size={12} />
-        <span className="truncate">{branch || name}</span>
-        <span className="ml-auto truncate" title={path}>
-          {path}
-        </span>
+      <footer className="ide-status">
+        <div className="ide-breadcrumbs" title={path || root}>
+          <Folder size={13} />
+          {name}
+          {path &&
+            path.split("/").map((part, i, parts) => (
+              <span key={i}>
+                <ChevronRight size={12} />
+                {i === parts.length - 1 ? <IdeFile path={path} /> : <Folder size={13} />}
+                {part}
+              </span>
+            ))}
+        </div>
         {editing && (
           <>
+            {editing.state.readOnly && <span>{zh ? "只读" : "Read-only"}</span>}
             {!rendered && <CursorPosition draft={editing} />}
-            <span>UTF-8</span>
             <span>{editing.original.includes("\r\n") ? "CRLF" : "LF"}</span>
-            <span className="shrink-0">{language(path)}</span>
+            <span>UTF-8</span>
+            <span>
+              {editing.indent === "\t"
+                ? "Tab"
+                : zh
+                  ? editing.indent.length + " 个空格"
+                  : editing.indent.length + " spaces"}
+            </span>
+            <span>{language(path)}</span>
           </>
         )}
       </footer>
+      {finder && (
+        <FileFinder
+          mode={finder}
+          zh={zh}
+          recent={recent}
+          open={open}
+          dismiss={() => find(undefined)}
+          actions={tools.map((tool) => ({ ...tool, run: () => toggle(tool.id) }))}
+        />
+      )}
     </section>
   );
 }

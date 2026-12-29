@@ -24,10 +24,12 @@ export function QueuedStrip({
   items,
   paused,
   readOnly,
+  heading,
 }: {
   items: QueuedItem[];
   paused?: boolean;
   readOnly?: boolean;
+  heading?: string;
 }) {
   const locale = useRemoteStore((s) => s.locale);
   const editQueued = useRemoteStore((s) => s.editQueued);
@@ -60,7 +62,7 @@ export function QueuedStrip({
       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5 font-medium text-muted-foreground">
           <LayersIcon className="size-3.5" />
-          <span className="tabular-nums">{copy.queue.heading(items.length)}</span>
+          <span className="tabular-nums">{heading ?? copy.queue.heading(items.length)}</span>
           {paused ? (
             <span className="rounded-full bg-warning-surface px-2 py-0.5 text-[10px] font-medium text-warning-foreground">
               {copy.queue.paused}

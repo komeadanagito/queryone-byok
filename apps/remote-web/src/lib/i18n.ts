@@ -1,5 +1,7 @@
 //! Bilingual Chinese / English copy catalog for the QueryOne T3 Code Agent Web UI.
 
+import { workspaceShortcut } from "./platform";
+
 export type Locale = "zh" | "en";
 
 const LOCALE_STORAGE_KEY = "cursor-byok-remote-locale";
@@ -50,8 +52,8 @@ export function getCopy(locale: Locale) {
       ? "轻点「搜索」查找对话，或打开左上角的侧边栏选择项目。"
       : "Tap Search to find a thread, or open the sidebar to choose a project.",
     selectThreadDesc: zh
-      ? "从左侧工作区选择已有会话，或按 ⌘K 快速跳转。"
-      : "Pick a conversation from the sidebar or press ⌘K to jump anywhere.",
+      ? `从左侧工作区选择已有会话，或按 ${workspaceShortcut("K")} 快速跳转。`
+      : `Pick a conversation from the sidebar or press ${workspaceShortcut("K")} to jump anywhere.`,
     draftSubtitle: zh ? "选择 Agent 与工作区设置后直接输入指令" : "Choose an agent and start typing below",
     allMachines: zh ? "所有电脑" : "All machines",
     toggleSidebar: zh ? "切换侧边栏" : "Toggle sidebar",
@@ -88,6 +90,17 @@ export function getCopy(locale: Locale) {
       sshText: zh ? "向 Cursor SSH 会话发送文字…" : "Send text to Cursor SSH…",
       send: zh ? "发送" : "Send",
       stop: zh ? "停止生成" : "Stop",
+      slash: zh ? "斜杠指令" : "Slash commands",
+      sessionStatus: zh ? "会话状态" : "Session status",
+      permissions: zh ? "审批权限" : "Permissions",
+      terminal: zh ? "查看原终端" : "View original terminal",
+      originalTerminal: zh ? "原终端" : "Terminal",
+      workspace: zh ? "工作区" : "Workspace",
+      close: zh ? "关闭" : "Close",
+      tools: zh ? "MCP 工具" : "MCP tools",
+      skills: zh ? "可用技能" : "Available skills",
+      noCatalog: zh ? "当前 Agent 暂未提供清单" : "The agent has not provided a list yet",
+      emptyCatalog: zh ? "暂无可用项" : "No items available",
       model: zh ? "模型" : "Model",
       mode: zh ? "模式" : "Mode",
       effort: zh ? "思考深度" : "Effort",
@@ -123,7 +136,7 @@ export function getCopy(locale: Locale) {
     find: {
       placeholder: zh ? "在当前对话中查找…" : "Find in thread…",
       noMatches: zh ? "无匹配" : "No matches",
-      open: zh ? "会话内查找 (⌘F)" : "Find in thread (⌘F)",
+      open: zh ? `会话内查找 (${workspaceShortcut("F")})` : `Find in thread (${workspaceShortcut("F")})`,
     },
     approval: {
       approve: zh ? "允许" : "Approve",
@@ -184,6 +197,7 @@ export function getCopy(locale: Locale) {
       truncated: zh ? "Diff 较长，已截断显示" : "Diff truncated for length",
       emptyDiff: zh ? "没有可展示的差异内容" : "No diff to display",
       committed: (hash: string) => (zh ? `已提交 ${hash}` : `Committed ${hash}`),
+      pushFailed: (hash: string) => (zh ? `已在本地提交 ${hash}，推送失败。请检查远端后重新推送。` : `Committed ${hash} locally. Push failed. Check the remote and retry the push.`),
       committedPushed: (hash: string) => (zh ? `已提交并推送 ${hash}` : `Committed & pushed ${hash}`),
       worktreeRemoved: zh ? "已移除 Worktree" : "Worktree removed",
     },
@@ -296,6 +310,7 @@ export function getCopy(locale: Locale) {
       image_too_large: zh ? "每条消息最多 4 张图片，压缩后合计不超过 4 MiB" : "Attach up to 4 images, up to 4 MiB in total after compression.",
       image_unsupported: zh ? "当前会话不支持发送图片" : "This conversation does not support image uploads.",
       gone: zh ? "该请求已在其他位置处理或失效" : "Request already handled or expired",
+      interrupt_unavailable: zh ? "无法中断原 Codex 会话，请在原窗口停止当前任务。" : "Could not interrupt the original Codex session. Stop this task in its original window.",
       no_model: zh ? "当前没有可用模型" : "No model available",
       read_only: zh ? "当前会话为只读，无法发送" : "Session is read-only",
       checkpoint_unsupported: zh ? "无法验证此检查点的对话记录，未执行回滚" : "Could not verify the conversation at this checkpoint. Nothing was reverted.",

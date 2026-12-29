@@ -4,6 +4,47 @@ use axum::{body::Body, http::Request};
 use tower::ServiceExt;
 
 #[tokio::test]
+async fn desktop_agent_loads_its_own_document_and_never_falls_through_to_the_dashboard() {
+    let router = Router::new()
+        .route("/__byok-api__/{*path}", get(|| async { "dashboard" }))
+        .nest("/__byok-api__/api/remote/agent", assets::<()>(true));
+    let get = |file: &str| {
+        router.clone().oneshot(
+            Request::get(format!("/__byok-api__/api/remote/agent/{file}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+
+    let response = get("index.html?lang=zh-CN").await.unwrap();
+    assert_eq!(response.status(), 200);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains("<title>QueryOne Remote</title>"), "{html}");
+    for (suffix, mime) in [(".js", "text/javascript"), (".css", "text/css")] {
+        let path = html
+            .split('"')
+            .filter_map(|s| s.strip_prefix("./"))
+            .find(|s| s.ends_with(suffix))
+            .expect("missing Agent entry asset");
+        let response = get(path).await.unwrap();
+        assert_eq!(response.status(), 200, "{path}");
+        assert!(
+            response.headers()["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with(mime),
+            "{path}"
+        );
+    }
+    for path in ["missing.html", "assets/missing.js"] {
+        assert_eq!(get(path).await.unwrap().status(), 404, "{path}");
+    }
+}
+
+#[tokio::test]
 async fn every_client_module_is_available_on_both_origins_without_exposing_the_api() {
     for desktop in [true, false] {
         let router = assets::<()>(desktop);
@@ -31,6 +72,10 @@ async fn every_client_module_is_available_on_both_origins_without_exposing_the_a
                 "frame-ancestors 'none'"
             }));
             assert_eq!(policy.contains("frame-src 'self'"), desktop);
+            assert!(
+                policy.contains("font-src 'self';"),
+                "the IDE loads its bundled editor font locally"
+            );
             assert!(policy.contains("img-src 'self' blob:"));
             assert_eq!(policy.contains("img-src 'self' blob: https:;"), desktop);
         }
@@ -39,6 +84,10 @@ async fn every_client_module_is_available_on_both_origins_without_exposing_the_a
         }
         assert_eq!(get("/cursor.svg").await.unwrap().status(), 200);
         assert_eq!(get("/antigravity.svg").await.unwrap().status(), 200);
+        assert_eq!(get("/jetbrains-mono-OFL.txt").await.unwrap().status(), 200);
+        assert!(
+            files().any(|(name, mime, _)| name.contains("jetbrains-mono") && mime == "font/woff2")
+        );
     }
 }
 

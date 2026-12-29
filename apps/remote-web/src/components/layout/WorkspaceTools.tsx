@@ -55,6 +55,8 @@ type EditorTabs = {
   path: string;
   open: (path: string) => void;
   close: (path: string) => void;
+  save?: () => void;
+  openTerminal?: () => void;
 };
 
 export function WorkspaceTools({ ide }: { ide?: EditorTabs } = {}) {
@@ -104,7 +106,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
   const rows = useRemoteStore((s) => s.rows);
   const artifactCount = useMemo(() => extractArtifacts(rows).length, [rows]);
   useEffect(() => {
-    if (!online || !local || !expanded || running || diffOpen) return;
+    if (!online || !local || !expanded || (running && !ide) || diffOpen) return;
     let current = true;
     void useRemoteStore
       .getState()
@@ -115,7 +117,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
     return () => {
       current = false;
     };
-  }, [online, local, expanded, running, diffOpen, place]);
+  }, [online, local, expanded, running, diffOpen, place, !!ide]);
   const labels = {
     changes: zh ? "更改" : "Changes",
     artifacts: copy.artifacts.tab,
@@ -197,6 +199,40 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
     observer.observe(list);
     return () => observer.disconnect();
   }, [current, tabs, ide?.path]);
+  function closeTab(id: string) {
+    if (id.startsWith("editor:")) return ide?.close(id.slice(7));
+    setTabs((before) => before.filter((t) => t !== id));
+    addresses.current.delete(id);
+    if (isInstance(id)) {
+      const kind = id.split(":")[0] as Instance;
+      if (recent.current[kind] === id) {
+        recent.current[kind] = tabs.filter((t) => t !== id && t.startsWith(kind + ":")).at(-1) as Panel | undefined;
+      }
+    }
+    if (path && id === "file:" + path) selectFile("");
+    if (current === id) {
+      setLarge(false);
+      setPanel(null);
+      store.setDiffPanelOpen(false);
+      setExpanded(true);
+    }
+  }
+  useEffect(() => {
+    if (!ide) return;
+    const active = current || (ide.path && "editor:" + ide.path);
+    if (!active) return;
+    function shortcut(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
+      if (document.querySelector('[role="dialog"]') || (e.target instanceof Element && e.target.closest("main, .xterm, textarea, input, select"))) return;
+      const key = e.key.toLowerCase();
+      if (key === "w") closeTab(active);
+      else if (key === "s" && !current) ide?.save?.();
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
   const tab = (id: string, editorFile?: string) => {
     const file = editorFile ?? (id.startsWith("file:") ? id.slice(5) : "");
     const selected = editorFile ? !current && ide?.path === editorFile : current === id;
@@ -208,9 +244,14 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
       <div
         key={id}
         className={ide
-          ? "flex shrink-0 items-center gap-2 border-r px-2 text-muted-foreground hover:bg-secondary data-[current=true]:bg-card data-[current=true]:text-foreground text-[13px] data-[current=true]:shadow-[0_1px_var(--card)]"
+          ? "flex shrink-0 items-center text-[13px]"
           : "group/tab flex min-w-0 shrink-0 items-center rounded-md hover:bg-secondary data-[current=true]:bg-foreground/[.07]"}
         data-current={selected}
+        onAuxClick={ide ? e => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          closeTab(id);
+        } : undefined}
       >
         <button
           role="tab"
@@ -232,22 +273,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
         <button
           aria-label={(zh ? "关闭 " : "Close ") + title}
           className={ide ? "rounded p-0.5 hover:bg-muted" : "ml-auto cursor-pointer p-1 opacity-0 group-hover/tab:opacity-80 focus:opacity-100"}
-          onClick={() => {
-            if (editorFile) return ide?.close(editorFile);
-            setTabs((before) => before.filter((t) => t !== id));
-            addresses.current.delete(id);
-            if ((kind === "browser" || kind === "terminal") && recent.current[kind] === id) {
-              recent.current[kind] = tabs.filter((t) => t !== id && t.startsWith(kind + ":")).at(-1) as
-                Panel | undefined;
-            }
-            if (file === path && file) selectFile("");
-            if (current === id) {
-              setLarge(false);
-              setPanel(null);
-              store.setDiffPanelOpen(false);
-              setExpanded(true);
-            }
-          }}
+          onClick={() => closeTab(id)}
         >
           <X size={12} />
         </button>
@@ -255,6 +281,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
     );
   };
   const choose = (tool: Tool, value?: string) => {
+    if (tool === "terminal" && ide?.openTerminal) return ide.openTerminal();
     if (tool === "terminal" || tool === "browser") return instance(tool, true, value);
     if (tool === "changes") {
       if (!diffOpen) diff("changes");
@@ -287,6 +314,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
       const {file,url} = (e as CustomEvent<{file?:string;url?:string}>).detail;
       if (url && desktop && browserAddress(url)) return instance("browser", true, url);
       if (file !== undefined && local) {
+        if (ide && file) return ide.open(file);
         open("files");
         selectFile(file);
       }
@@ -309,7 +337,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
       window.removeEventListener("workspace-open-artifacts", openArtifacts);
       window.removeEventListener(locateComment, jump);
     };
-  }, [place, zh]);
+  }, [place, zh, ide?.open]);
   const actions = (
     <>
         {expanded && session && <CommentIndex zh={zh} open={reviews} toggle={() => setReviews(!reviews)} />}
@@ -339,11 +367,11 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
           artifactCount,
         )}
         {local &&
-          desktop &&
+          desktop && (!ide || ide.openTerminal) &&
           action(
             SquareTerminal,
             zh ? "终端" : "Terminal",
-            () => instance("terminal"),
+            ide?.openTerminal ?? (() => instance("terminal")),
             visible?.startsWith("terminal:"),
           )}
         {local &&
@@ -425,18 +453,26 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
       )}
       {ide && (
         <>
-        { !current && ide.toggle }
-        <div ref={strip} role="tablist" style={{marginRight: !current && ide.toggle ? 72 : 36}} className="flex h-9 shrink-0 overflow-x-auto border-b bg-muted/25 [scrollbar-width:none]">
-          {ide.files.map(file => tab("editor:" + file, file))}
-          {tabs.map(id => tab(id))}
-        </div>
+          {!current && ide.toggle}
+          <div
+            ref={strip}
+            role="tablist"
+            className="ide-tabs"
+            style={{ marginRight: !current && ide.toggle ? 80 : 40 }}
+            onWheel={e => {
+              if (!e.deltaX && !e.ctrlKey && !e.shiftKey) e.currentTarget.scrollLeft += e.deltaY;
+            }}
+          >
+            {ide.files.map(file => tab("editor:" + file, file))}
+            {tabs.map(id => tab(id))}
+          </div>
         </>
       )}
       {(local || visible === "artifacts") && (
         <section
           className={
             active
-              ? ide ? "absolute inset-x-0 top-9 bottom-0 z-10 flex min-h-0 flex-col overflow-hidden bg-card" : "flex min-h-0 flex-col overflow-hidden border-l bg-card " +
+              ? ide ? "absolute inset-x-0 top-10 bottom-0 z-10 flex min-h-0 flex-col overflow-hidden bg-card" : "flex min-h-0 flex-col overflow-hidden border-l bg-card " +
                 (large ? "absolute inset-0 z-40" : "min-w-0 flex-1")
               : "hidden"
           }
@@ -488,7 +524,8 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
                   <BrowserPanel zh={zh} request={addresses.current.get(id)} />
                 ) : (
                   <Suspense fallback={<span className="p-2 text-xs">{labels.terminal}…</span>}>
-                    <TerminalPanel workspace={workspace} zh={zh} active={visible === id} />
+                    <TerminalPanel workspace={workspace} zh={zh} active={visible === id}
+                      onHide={() => setPanel(null)} onClose={() => closeTab(id)} />
                   </Suspense>
                 )}
               </div>
@@ -501,7 +538,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
       {ide ? <>
         <div className="invisible absolute right-0 top-0"><WorktreeQuickPopover branchLabel={null} disabled={!online}/></div>
         <Popover open={menu} onOpenChange={setMenu}>
-          <PopoverTrigger aria-label={zh?"工作区工具":"Workspace tools"} className="absolute right-0 top-0 grid size-9 place-items-center border-b bg-muted/25"><Ellipsis size={17}/></PopoverTrigger>
+          <PopoverTrigger aria-label={zh?"工作区工具":"Workspace tools"} className="ide-icon ide-more"><Ellipsis size={17}/></PopoverTrigger>
           <PopoverPopup align="end" className="max-h-[75vh] w-60 overflow-y-auto p-1 text-[13px]">{actions}</PopoverPopup>
         </Popover>
       </> : (

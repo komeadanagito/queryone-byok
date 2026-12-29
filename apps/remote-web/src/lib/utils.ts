@@ -6,11 +6,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function isMacPlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-}
-
 export function formatRelativeTime(timestampMs: number | undefined | null, zh: boolean): string {
   if (!timestampMs || !Number.isFinite(timestampMs)) return "";
   const deltaSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));

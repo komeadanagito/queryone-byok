@@ -3,7 +3,9 @@ import { ComposerPet } from "./ComposerPet";
 import { useWorkspaceApi } from "~/transport/store";
 import { codexDraft, draftThumbnail } from "./terminalDraft";
 import { TerminalScreen } from "./TerminalScreen";
-import { slashFilter } from "./slash";
+import { SlashMenu } from "./SlashMenu";
+import { SlashResult } from "./SlashResult";
+import { useSlashCommands } from "./useSlashCommands";
 import { modelGroups } from "./modelGroups";
 import { ContextMeter } from "./ContextMeter";
 import { elementPattern } from "./ElementTag";
@@ -41,6 +43,7 @@ import { Button } from "~/components/ui/button";
 import { Popover, PopoverOption, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Input, Spinner } from "~/components/ui/primitives";
 import { getCopy } from "~/lib/i18n";
+import { workspacePlatform } from "~/lib/platform";
 import { projectAgents, normalizeTuningGroup, type MenuItemOption, type ProjectFileEntry } from "~/lib/protocol";
 import { cn, workspaceTitle } from "~/lib/utils";
 import { isDesktopEmbed } from "~/transport/link";
@@ -59,7 +62,9 @@ function MenuPicker({
   icon,
   searchable,
   disabled,
+  trigger,
 }: {
+  trigger: React.Ref<HTMLButtonElement>;
   kind: "mode" | "model";
   currentLabel: string;
   icon: React.ReactNode;
@@ -98,6 +103,7 @@ function MenuPicker({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
+        ref={trigger}
         disabled={disabled}
         render={
           <Button
@@ -272,12 +278,6 @@ export function Composer() {
   const updateDraftOptions = useRemoteStore((s) => s.updateDraftOptions);
   const searchProjectFiles = useRemoteStore((s) => s.searchProjectFiles);
   const setPreviewFilePath = useRemoteStore((s) => s.setPreviewFilePath);
-  const setDiffPanelOpen = useRemoteStore((s) => s.setDiffPanelOpen);
-  const setDiffTab = useRemoteStore((s) => s.setDiffTab);
-  const setHandoffOpen = useRemoteStore((s) => s.setHandoffOpen);
-  const setThreadFindOpen = useRemoteStore((s) => s.setThreadFindOpen);
-  const setSettingsOpen = useRemoteStore((s) => s.setSettingsOpen);
-  const setAddProjectOpen = useRemoteStore((s) => s.setAddProjectOpen);
 
   const copy = getCopy(locale);
   const key = placeKey(place);
@@ -349,19 +349,17 @@ export function Composer() {
     return m ? { query: m[1], start: m.index + (m[0].startsWith("@") ? 0 : 1) } : null;
   }, [text, readOnly]);
 
-  const slashQuery = useMemo(() => {
-    if (readOnly || mentionMatch) return null;
-    return slashFilter(text);
-  }, [text, mentionMatch, readOnly]);
-
-  const [native, setNative] = useState<string[]>([]);
   const terminalSession = online && !readOnly && place?.kind === "session" && activeAgent !== "cursor" && typeof window !== "undefined" && isDesktopEmbed() ? place.session : null;
-  const slashOpen = slashQuery !== null && Boolean(terminalSession);
   const terminalView = useRemoteStore(s => s.terminalView);
   const [mirror,setMirror] = useState<{session:string;value:string;images:string[]}|null>(null);
   const adopted = useRemoteStore(s => s.terminalDrafts[key]);
 
-  const watch = activeAgent === "codex" && (!text || text === adopted) && !quotes.length && !photos.length && !sending && !terminalView ? terminalSession : null;
+  // Windows follows the Codex session without a cmux/tmux input pane.
+  const sessionOnly = !!terminalSession && activeAgent === "codex" && workspacePlatform() === "windows";
+  const watch = activeAgent === "codex" && !sessionOnly && (!text || text === adopted) &&
+    !quotes.length && !photos.length && !sending && terminalView?.session !== terminalSession
+    ? terminalSession
+    : null;
   const mirrored = !text && watch && mirror?.session === watch ? mirror.value : "";
   useEffect(() => {
     if (!watch) return;
@@ -388,41 +386,6 @@ export function Composer() {
     void sync();
     return ()=>{cancelled=true;window.clearTimeout(timer);};
   },[watch,key]);
-  useEffect(() => {
-    setNative([]);
-    if (!slashOpen) return;
-    let cancelled = false;
-    void workspaceApi.getState().sendCommand({ type: "slash_commands" }).then(reply => {
-      if (!cancelled && reply.type === "menu") setNative(reply.items.map(item => item.id));
-    });
-    return () => { cancelled = true; };
-  }, [slashOpen, key, activeAgent]);
-  useEffect(() => setTriggerIdx(0), [slashQuery]);
-
-  const slashCommands = useMemo(() => {
-    if (slashQuery === null) return [];
-    const all = [
-      { id: "diff", label: "/diff", detail: copy.diff.changesTab, run: () => { setDiffTab("changes"); setDiffPanelOpen(true); } },
-      { id: "checkpoints", label: "/checkpoints", detail: copy.diff.checkpointsTab, run: () => { setDiffTab("checkpoints"); setDiffPanelOpen(true); } },
-      { id: "find", label: "/find", detail: copy.find.open, run: () => setThreadFindOpen(true) },
-      { id: "handoff", label: "/handoff", detail: copy.handoff.title, run: () => setHandoffOpen(true) },
-      { id: "add-project", label: "/add-project", detail: copy.addProject, run: () => setAddProjectOpen(true) },
-      { id: "settings", label: "/settings", detail: copy.settings, run: () => setSettingsOpen(true) },
-    ];
-    const commands = native.map(name => {
-      const label = name.startsWith("$") ? name : "/" + name;
-      return {
-        id: "agent:" + name, label,
-        detail: copy.agents[activeAgent] + (copy.zh ? " · 原终端" : " · Terminal"),
-        run: () => {
-          setDraftText(key, label + " ", true);
-          textareaRef.current?.focus();
-        },
-      };
-    });
-    return [...commands, ...all].filter(c => c.label.toLowerCase().includes(slashQuery) || c.detail.toLowerCase().includes(slashQuery))
-      .sort((a,b) => Number(b.label.toLowerCase() === "/" + slashQuery) - Number(a.label.toLowerCase() === "/" + slashQuery));
-  }, [slashQuery, native, activeAgent, key, setDraftText, copy, setDiffTab, setDiffPanelOpen, setThreadFindOpen, setHandoffOpen, setAddProjectOpen, setSettingsOpen]);
 
   // Query project files when typing `@...`
   useEffect(() => {
@@ -543,20 +506,30 @@ export function Composer() {
   };
 
   const canInterrupt = !chat?.externalRunning || (activeAgent === "codex" && !!terminalSession);
-  const canStop = canInterrupt && running && !readOnly && !mirrored &&
-    !quotes.length && !text.trim() && photos.length === 0;
+  const canStop = canInterrupt && running && !readOnly && !mirrored;
   const externalBlocked = chat?.externalRunning && (readOnly || typeof window === "undefined" || !isDesktopEmbed());
-  const canSend =
-    online && !historyOnly && !externalBlocked && !sending && (canStop || quotes.length > 0 || text.trim().length > 0 || photos.length > 0);
+  const hasDraft = quotes.length > 0 || text.trim().length > 0 || photos.length > 0;
+  const canSend = online && !historyOnly && !externalBlocked && !sending && hasDraft;
 
-  const submit = async () => {
-    if (!canSend) return;
-    if (canStop) {
-      setSending(true);
-      await stopGeneration();
+  const stop = async () => {
+    if (!canStop || !online || sending) return;
+    setSending(true);
+    try {
+      await stopGeneration(chat);
+    } finally {
       setSending(false);
-      return;
     }
+  };
+  const slash = useSlashCommands({
+    copy, draftKey: key, text: readOnly || mentionMatch ? "" : text,
+    agent: activeAgent, workspace: workspace?.id ?? place?.workspace,
+    terminal: terminalSession, sessionOnly,
+    canPickModel: online, canPickMode: online && Boolean(chat?.mode),
+    stop: canStop && online && !sending ? stop : undefined,
+  });
+  const menuOpen = slash.matches.length > 0;
+  const submit = async () => {
+    if (slash.submit() || !canSend) return;
     setSending(true);
     const attachedFiles = readOnly ? [] : photos.map((p) => p.file);
     const ok = await sendPrompt(text, attachedFiles);
@@ -591,27 +564,10 @@ export function Composer() {
       }
     }
 
-    // Handle / slash command keyboard navigation
-    if (slashCommands.length > 0) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setTriggerIdx((i) => (i + 1) % slashCommands.length);
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setTriggerIdx((i) => (i - 1 + slashCommands.length) % slashCommands.length);
-        return;
-      }
-      if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
-        const picked = slashCommands[Math.min(triggerIdx, slashCommands.length - 1)];
-        if (picked) {
-          setDraftText(key, "");
-          picked.run();
-        }
-        return;
-      }
+    if (!e.shiftKey && slash.handleKey(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
     }
 
     if (
@@ -621,7 +577,7 @@ export function Composer() {
       window.matchMedia("(pointer: fine)").matches
     ) {
       e.preventDefault();
-      if (!canStop) void submit();
+      void submit();
     }
   };
 
@@ -672,31 +628,15 @@ export function Composer() {
           </div>
         ) : null}
 
-        {/* Floating / Slash Command Menu */}
-        {slashCommands.length > 0 ? (
-          <div className="dropdown-glass q-fade-up mb-2 rounded-[16px] p-1.5 max-h-[min(40vh,320px)] overflow-y-auto overscroll-contain">
-            {slashCommands.map((cmd, idx) => (
-              <button
-                key={cmd.id}
-                ref={el => { if (el && idx === triggerIdx && el.matches(":hover") === false) el.scrollIntoView({block:"nearest"}); }}
-                onMouseDown={e => e.preventDefault()}
-                type="button"
-                onMouseEnter={() => setTriggerIdx(idx)}
-                onClick={() => {
-                  setDraftText(key, "");
-                  cmd.run();
-                }}
-                className={cn(
-                  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] px-2.5 py-1.5 text-left text-xs transition-colors",
-                  idx === triggerIdx ? "bg-accent text-foreground" : "hover:bg-accent/70",
-                )}
-              >
-                <span className="font-mono font-semibold text-foreground">{cmd.label}</span>
-                <span className="truncate text-muted-foreground">{cmd.detail}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {menuOpen && (
+          <SlashMenu id={slash.id} label={copy.composer.slash} anchor={surface}
+            commands={slash.matches} selected={slash.selected} select={slash.select}
+            choose={slash.choose} dismiss={slash.dismiss} />
+        )}
+        {slash.view && (
+          <SlashResult view={slash.view} chat={chat} copy={copy} agent={activeAgent}
+            workspace={workspace ? workspaceTitle(workspace) : place?.workspace} close={slash.closeView} />
+        )}
 
         {/* Attached Pending Approval / Question Banner */}
         {terminalSession && terminalView?.session === terminalSession &&
@@ -704,6 +644,13 @@ export function Composer() {
         <ApprovalBanner asked={asked} agent={activeAgent} />
 
         {/* Attached Queued Messages Strip */}
+        {chat?.codexQueue?.length ? (
+          <QueuedStrip
+            items={chat.codexQueue}
+            readOnly
+            heading={copy.zh ? "等待原 Codex 会话处理" : "Queued in the original Codex thread"}
+          />
+        ) : null}
         <QueuedStrip items={queued} paused={chat?.queuePaused} readOnly={readOnly} />
 
         {/* Attached Turn Error Banner */}
@@ -761,6 +708,7 @@ export function Composer() {
             }}
             className={cn(
               "composer-glass relative mt-12 rounded-[15px] transition-[border-color,box-shadow] duration-150 focus-within:border-ring/50",
+              menuOpen && "[&>.composer-pet]:invisible",
               dragActive && "ring-2 ring-info/50",
             )}
           >
@@ -878,28 +826,34 @@ export function Composer() {
                       ? copy.composer.dropImages
                       : externalBlocked
                         ? (copy.zh ? "正在其他位置运行，可创建对话分支继续" : "Running elsewhere. Create a conversation branch to continue.")
+                      : sessionOnly && chat?.externalRunning
+                        ? (copy.zh ? "原会话运行中，可排队发送…" : "Queue a follow-up in Codex…")
                       : running
                         ? copy.composer.queuePlaceholder
                         : copy.composer.placeholder
                   }
                   aria-label={copy.composer.placeholder}
+                  aria-autocomplete="list"
+                  aria-haspopup="listbox"
+                  aria-expanded={menuOpen}
+                  aria-controls={menuOpen ? slash.id : undefined}
+                  aria-activedescendant={menuOpen ? slash.id + "-" + slash.selected : undefined}
                   className="block max-h-[210px] min-h-6 w-full resize-none bg-transparent text-[16px] leading-6 text-foreground placeholder:text-muted-foreground/75 outline-none sm:text-[14.5px]"
                 />}
               </div>
-              <Button
-                variant="ghost"
-                size="icon-pill"
-                disabled={!canSend}
-                aria-label={canStop ? copy.composer.stop : copy.composer.send}
-                onClick={() => void submit()}
-                className="size-8 shrink-0"
-              >
-                {canStop ? (
+              {canStop && (
+                <Button variant="ghost" size="icon-pill" disabled={!online || sending}
+                  aria-label={copy.composer.stop} title={copy.composer.stop}
+                  onClick={() => void stop()} className="size-8 shrink-0">
                   <SquareIcon className="size-3.5 fill-current" />
-                ) : (
+                </Button>
+              )}
+              {(!canStop || hasDraft) && (
+                <Button variant="ghost" size="icon-pill" disabled={!canSend}
+                  aria-label={copy.composer.send} onClick={() => void submit()} className="size-8 shrink-0">
                   <ArrowUpIcon className="size-5 stroke-[1.7]" />
-                )}
-              </Button>
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -907,6 +861,7 @@ export function Composer() {
           <div className="composer-settings mt-1 flex flex-wrap items-center gap-0.5 px-1">
             <MenuPicker
               kind="model"
+              trigger={slash.model}
               currentLabel={chat?.model || chat?.modelName || chat?.modelId || copy.composer.agentDefault}
               icon={
                 <ModelBrandIcon
@@ -922,6 +877,7 @@ export function Composer() {
             {chat?.mode ? (
               <MenuPicker
                 kind="mode"
+                trigger={slash.mode}
                 currentLabel={copy.modes[chat.mode] ?? chat.mode}
                 icon={<InfinityIcon className="size-3.5 opacity-75" />}
                 disabled={!online}
@@ -1057,10 +1013,15 @@ export function Composer() {
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {terminalSession && <button type="button" className="cursor-pointer rounded-md p-1 hover:bg-accent"
-              title={copy.zh ? "查看原终端" : "View original terminal"}
-              aria-label={copy.zh ? "查看原终端" : "View original terminal"}
+              title={copy.composer.terminal}
+              aria-label={copy.composer.terminal}
               aria-expanded={terminalView?.session === terminalSession}
-              onClick={() => workspaceApi.setState({terminalView:terminalView?.session === terminalSession ? null : {session:terminalSession,command:""}})}>
+              onClick={() => {
+                slash.closeView();
+                workspaceApi.setState({
+                  terminalView: terminalView?.session === terminalSession ? null : { session: terminalSession, command: "" },
+                });
+              }}>
               <TerminalIcon className="size-3.5"/>
             </button>}
             <span className="font-medium">{copy.agents[activeAgent] ?? activeAgent}</span>

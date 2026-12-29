@@ -1,5 +1,6 @@
 //! Copies one access link and reveals only that value if the clipboard rejects it.
 import { useEffect, useState } from "react";
+import { desktop } from "../../shared/native/platform";
 import { api } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
 import { TextInput } from "../../shared/ui/FormControls";
@@ -20,7 +21,7 @@ export function AccessLink({ value, label }: { value: string; label: string }) {
   // T3 Code PairingLinkListRow keeps the failed value available for a manual copy.
   const copy = async () => {
     try {
-      if ("__TAURI_INTERNALS__" in window) await api.copyCursorText(value);
+      if (desktop.native) await api.copyCursorText(value);
       else await navigator.clipboard.writeText(value);
       setManual(false);
       setCopied(true);

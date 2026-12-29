@@ -3,7 +3,6 @@
   --app-menu-width: 204px;
   --window-safe-top: var(--window-header-height);
   --window-menu-top: var(--window-safe-top);
-  --window-corner-safe-bottom: 0px;
   position: relative;
   width: 100%;
   height: 100%;
@@ -11,8 +10,10 @@
   background: var(--vscode-editor-background);
 }
 
-.windows {
-  --window-corner-safe-bottom: 6px;
+@media (min-width: 768px) {
+  .shell:has(> header [data-agent-actions]) {
+    --window-header-height: 36px;
+  }
 }
 
 .shell:has(iframe[data-agent-theme="dark"]) {

@@ -21,10 +21,10 @@ export function ProjectConversations({
     <nav
       id="ide-project-conversations"
       aria-label={zh ? "项目对话" : "Project conversations"}
-      className="absolute right-0 top-9 bottom-0 flex flex-col border-l bg-sidebar text-sidebar-foreground"
+      className="absolute right-0 top-9 bottom-[30px] flex flex-col border-l bg-sidebar text-sidebar-foreground"
     >
       <Divider pane="list" label={zh ? "项目对话" : "Project conversations"} />
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 pr-9 font-medium">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 font-medium">
         {zh ? "项目对话" : "Project conversations"}
         <span className="text-muted-foreground">
           {workspace?.chats.length ?? 0}

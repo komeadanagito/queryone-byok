@@ -10,3 +10,29 @@ test("project saves reach the native command only from the main window",()=>{
   assert.ok(main.permissions.includes("allow-workspace-save"));
   assert.ok(!JSON.parse(read("capabilities/dashboard.json")).permissions.includes("allow-workspace-save"));
 });
+
+test("creating a project file or folder is limited to the main editor window", () => {
+  assert.ok(read("build.rs").includes('"workspace_create"'));
+  const main = JSON.parse(read("capabilities/default.json"));
+  assert.deepEqual(main.webviews, ["main"]);
+  assert.ok(main.permissions.includes("allow-workspace-create"));
+  assert.ok(!JSON.parse(read("capabilities/dashboard.json")).permissions.includes("allow-workspace-create"));
+});
+
+test("renaming and recycling project entries are restricted to the main desktop window", () => {
+  const main = JSON.parse(read("capabilities/default.json"));
+  const dashboard = JSON.parse(read("capabilities/dashboard.json"));
+  assert.deepEqual(main.webviews, ["main"]);
+  for (const action of ["rename", "delete"]) {
+    assert.ok(read("build.rs").includes('"workspace_' + action + '"'), action);
+    assert.ok(main.permissions.includes("allow-workspace-" + action), action);
+    assert.ok(!dashboard.permissions.includes("allow-workspace-" + action), action);
+  }
+});
+
+test("only the main desktop window can start GitHub browser authorization", () => {
+  const main = JSON.parse(read("capabilities/default.json"));
+  assert.deepEqual(main.webviews, ["main"]);
+  assert.ok(main.permissions.includes("allow-workspace-github-login"));
+  assert.ok(!JSON.parse(read("capabilities/dashboard.json")).permissions.includes("allow-workspace-github-login"));
+});

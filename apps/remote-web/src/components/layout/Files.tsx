@@ -8,15 +8,32 @@ import { LineNumber, selectCode } from "./sourceComments";
 import { isDesktopEmbed } from "~/transport/link";
 import { code } from "../CodeLine";
 
-type Nav = { modified?: Set<string>; path: string; select: (path: string) => void; zh: boolean };
+type Nav = {
+  tree?: {
+    epoch: number;
+    focusPath?: string;
+    context?: string;
+    modified: Map<string, string>;
+    expanded: Set<string>;
+    toggle: (directory: string) => void;
+    reveal: (element: HTMLButtonElement | null) => void;
+  };
+  path: string;
+  select: (path: string) => void;
+  zh: boolean;
+};
 export function Entries({ directory, query = "", nav }: { directory: string; query?: string; nav: Nav }) {
   const [items, setItems] = useState<ProjectFileEntry[]>();
   const [more, setMore] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
+  const epoch = nav.tree?.epoch;
   useEffect(() => {
     let live = true;
-    setItems(undefined);
-    setMore(false);
+    // Keep existing tree rows mounted during disk refresh so the scroll range stays intact.
+    if (epoch === undefined) {
+      setItems(undefined);
+      setMore(false);
+    }
     const timer = setTimeout(
       async () => {
         const reply = await useRemoteStore
@@ -44,34 +61,40 @@ export function Entries({ directory, query = "", nav }: { directory: string; que
       live = false;
       clearTimeout(timer);
     };
-  }, [directory, query]);
+  }, [directory, query, epoch]);
   if (!items) return <span className="px-2">…</span>;
   return (
     <>
       {items.map((item) => {
         const dir = item.kind === "directory",
-          open = expanded.includes(item.path);
+          open = nav.tree ? nav.tree.expanded.has(item.path) : expanded.includes(item.path);
         const Icon = dir ? (open ? FolderOpen : Folder) : FileCode2;
         const label = query ? item.path : item.path.split("/").pop();
         return (
           <div key={item.path}>
             <button
               title={item.path}
+              data-entry={nav.tree ? item.path : undefined}
+              data-context={nav.tree?.context === item.path}
+              ref={nav.tree?.focusPath === item.path ? nav.tree.reveal : undefined}
+              data-status={nav.tree?.modified.get(item.path)}
               aria-expanded={dir ? open : undefined}
               aria-current={nav.path === item.path}
               className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left hover:bg-secondary aria-current:bg-foreground/10"
               onClick={() =>
                 dir
-                  ? setExpanded(open ? expanded.filter((p) => p !== item.path) : [...expanded, item.path])
+                  ? nav.tree ? nav.tree.toggle(item.path) : setExpanded(open ? expanded.filter((p) => p !== item.path) : [...expanded, item.path])
                   : nav.select(item.path)
               }
             >
-              {nav.modified ? dir ? <ChevronRight size={13} className={open?"rotate-90":""}/> : <IdeFile path={item.path}/> : <Icon size={14} className={dir ? "shrink-0 text-muted-foreground" : "shrink-0 text-sky-500"} />}
-              <span className={nav.modified?.has(item.path)?"truncate text-teal-700 dark:text-teal-400":"truncate"}>{label}</span>
-              {nav.modified?.has(item.path)&&<span className="ml-auto size-1.5 shrink-0 rounded-full bg-teal-600/40"/>}
+              {nav.tree ? dir ? <>
+                <ChevronRight size={13} className={open ? "rotate-90" : ""}/>
+                <Folder size={15} />
+              </> : <IdeFile path={item.path}/> : <Icon size={14} className={dir ? "shrink-0 text-muted-foreground" : "shrink-0 text-sky-500"} />}
+              <span className="truncate">{label}</span>
             </button>
             {dir && open && (
-              <div className="ml-2 border-l pl-1">
+              <div className={nav.tree ? "ide-children" : "ml-2 border-l pl-1"}>
                 <Entries directory={item.path} nav={nav} />
               </div>
             )}

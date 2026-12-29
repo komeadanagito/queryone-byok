@@ -1,6 +1,7 @@
 //! Inspects workspace Git status and diffs, and performs commit and push actions for remote sessions.
 use std::{
     collections::BTreeMap,
+    io::Write,
     path::{Component, Path, PathBuf},
     process::Output,
 };
@@ -17,6 +18,8 @@ const MAX_UNTRACKED_BYTES: usize = 64 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(super) struct GitFileChange {
     pub path: String,
+    #[serde(skip)]
+    renamed_from: Option<String>,
     pub status: String,
     pub additions: usize,
     pub deletions: usize,
@@ -136,8 +139,11 @@ pub(super) async fn status(workspace: &Path) -> GitStatus {
         return GitStatus::not_repo();
     };
     let is_worktree = is_linked_worktree(&root).await;
-    let Ok(porcelain) =
-        run_git_checked(&root, &["status", "--porcelain=v2", "--branch", "-uall"]).await
+    let Ok(porcelain) = run_git_checked(
+        &root,
+        &["status", "--porcelain=v2", "--branch", "-uall", "-z"],
+    )
+    .await
     else {
         return GitStatus::not_repo();
     };
@@ -147,7 +153,9 @@ pub(super) async fn status(workspace: &Path) -> GitStatus {
     let mut behind = 0usize;
     let mut files: Vec<GitFileChange> = Vec::new();
 
-    for line in porcelain.lines() {
+    // NUL separators preserve non-ASCII names and literal tabs all the way to commit.
+    let mut records = porcelain.split_terminator('\0');
+    while let Some(line) = records.next() {
         if let Some(rest) = line.strip_prefix("# branch.head ") {
             branch = Some(rest.trim().to_owned());
         } else if let Some(rest) = line.strip_prefix("# branch.ab ") {
@@ -165,6 +173,7 @@ pub(super) async fn status(workspace: &Path) -> GitStatus {
             if let Some(path) = parts.nth(6) {
                 files.push(GitFileChange {
                     path: path.to_owned(),
+                    renamed_from: None,
                     status: classify_xy(xy),
                     additions: 0,
                     deletions: 0,
@@ -172,13 +181,13 @@ pub(super) async fn status(workspace: &Path) -> GitStatus {
                 });
             }
         } else if let Some(rest) = line.strip_prefix("2 ") {
-            // `2 XY sub mH mI mW hH hI Xscore path\torigPath`
             let mut parts = rest.splitn(9, ' ');
             let xy = parts.next().unwrap_or("R.");
-            if let Some(paths) = parts.nth(7) {
-                let path = paths.split('\t').next().unwrap_or(paths);
+            if let Some(path) = parts.nth(7) {
+                let source = records.next();
                 files.push(GitFileChange {
                     path: path.to_owned(),
+                    renamed_from: source.filter(|_| xy.contains('R')).map(str::to_owned),
                     status: classify_xy(xy),
                     additions: 0,
                     deletions: 0,
@@ -191,6 +200,7 @@ pub(super) async fn status(workspace: &Path) -> GitStatus {
             if let Some(path) = parts.nth(9) {
                 files.push(GitFileChange {
                     path: path.to_owned(),
+                    renamed_from: None,
                     status: "U".into(),
                     additions: 0,
                     deletions: 0,
@@ -201,6 +211,7 @@ pub(super) async fn status(workspace: &Path) -> GitStatus {
             let additions = count_untracked_lines(&root.join(path));
             files.push(GitFileChange {
                 path: path.to_owned(),
+                renamed_from: None,
                 status: "?".into(),
                 additions,
                 deletions: 0,
@@ -249,16 +260,17 @@ fn classify_xy(xy: &str) -> String {
 
 async fn collect_numstat(root: &Path) -> BTreeMap<String, (usize, usize)> {
     let mut map = BTreeMap::new();
-    let args: &[&str] = if has_head(root).await {
-        &["diff", "--numstat", "HEAD"]
+    let head = has_head(root).await;
+    let args: &[&str] = if head {
+        &["diff", "--numstat", "-z", "HEAD"]
     } else {
-        &["diff", "--cached", "--numstat"]
+        &["diff", "--cached", "--numstat", "-z"]
     };
     if let Ok(out) = run_git_checked(root, args).await {
         parse_numstat(&out, &mut map);
     }
-    if !has_head(root).await {
-        if let Ok(out) = run_git_checked(root, &["diff", "--numstat"]).await {
+    if !head {
+        if let Ok(out) = run_git_checked(root, &["diff", "--numstat", "-z"]).await {
             parse_numstat(&out, &mut map);
         }
     }
@@ -266,11 +278,20 @@ async fn collect_numstat(root: &Path) -> BTreeMap<String, (usize, usize)> {
 }
 
 fn parse_numstat(output: &str, out: &mut BTreeMap<String, (usize, usize)>) {
-    for line in output.lines() {
+    let mut records = output.split_terminator('\0');
+    while let Some(line) = records.next() {
         let mut parts = line.splitn(3, '\t');
         let Some(add_s) = parts.next() else { continue };
         let Some(del_s) = parts.next() else { continue };
         let Some(path) = parts.next() else { continue };
+        let path = if path.is_empty() {
+            let Some(new_name) = records.nth(1) else {
+                break;
+            };
+            new_name
+        } else {
+            path
+        };
         let add = add_s.parse::<usize>().unwrap_or(0);
         let del = del_s.parse::<usize>().unwrap_or(0);
         let entry = out.entry(path.to_owned()).or_insert((0, 0));
@@ -355,18 +376,37 @@ pub(super) async fn diff(workspace: &Path, path: Option<&str>) -> Result<GitDiff
 
     let raw = if let Some(rel) = path {
         let rel = validate_rel_path(rel)?;
-        let tracked = run_git(&root, &["ls-files", "--error-unmatch", "--", rel])
-            .await
-            .is_ok_and(|o| o.status.success());
-        if !tracked {
-            format_untracked_diff(&root, rel)
-        } else if has_head_commit {
-            run_git_checked(&root, &["diff", "HEAD", "--", rel]).await?
+        let patch = if has_head_commit {
+            run_git_checked(&root, &["--literal-pathspecs", "diff", "HEAD", "--", rel]).await?
         } else {
-            let mut combined = run_git_checked(&root, &["diff", "--cached", "--", rel]).await?;
-            let unstaged = run_git_checked(&root, &["diff", "--", rel]).await?;
+            let mut combined = run_git_checked(
+                &root,
+                &["--literal-pathspecs", "diff", "--cached", "--", rel],
+            )
+            .await?;
+            let unstaged =
+                run_git_checked(&root, &["--literal-pathspecs", "diff", "--", rel]).await?;
             combined.push_str(&unstaged);
             combined
+        };
+        if patch.is_empty()
+            && !run_git(
+                &root,
+                &[
+                    "--literal-pathspecs",
+                    "ls-files",
+                    "--error-unmatch",
+                    "--",
+                    rel,
+                ],
+            )
+            .await?
+            .status
+            .success()
+        {
+            format_untracked_diff(&root, rel)
+        } else {
+            patch
         }
     } else {
         let mut combined = if has_head_commit {
@@ -408,7 +448,27 @@ pub(super) async fn create_branch(workspace: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn commit(workspace: &Path, message: &str, push: bool) -> Result<GitCommitResult> {
+// A file avoids Windows command length limits and preserves literal spaces and newlines.
+async fn selected_git(root: &Path, args: &[&str], paths: &[&str]) -> Result<()> {
+    let mut spec = tempfile::NamedTempFile::new()?;
+    for path in paths {
+        spec.write_all(path.as_bytes())?;
+        spec.write_all(&[0])?;
+    }
+    let flag = format!("--pathspec-from-file={}", spec.path().display());
+    let mut command = vec!["--literal-pathspecs"];
+    command.extend_from_slice(args);
+    command.extend([flag.as_str(), "--pathspec-file-nul"]);
+    run_git_checked(root, &command).await?;
+    Ok(())
+}
+
+pub(super) async fn commit(
+    workspace: &Path,
+    message: &str,
+    push: bool,
+    paths: &[String],
+) -> Result<GitCommitResult> {
     let message = message.trim();
     if message.is_empty() {
         return Err(Error::Config("commit message cannot be empty".into()));
@@ -417,44 +477,79 @@ pub(super) async fn commit(workspace: &Path, message: &str, push: bool) -> Resul
         .await
         .ok_or_else(|| Error::Config("workspace is not a git repository".into()))?;
 
-    run_git_checked(&root, &["add", "-A"]).await?;
-    let pending = run_git_checked(&root, &["status", "--porcelain"]).await?;
-    if pending.trim().is_empty() {
-        return Err(Error::Config("nothing to commit in workspace".into()));
+    if paths.is_empty() {
+        return Err(Error::Config(
+            "select at least one changed file to commit".into(),
+        ));
+    }
+    let changes = status(&root).await.files;
+    let by_path: BTreeMap<_, _> = changes
+        .iter()
+        .map(|file| (file.path.as_str(), file))
+        .collect();
+    let mut selected = Vec::new();
+    let mut new_files = Vec::new();
+    for path in paths {
+        let file = by_path.get(path.as_str()).ok_or_else(|| {
+            Error::Config(format!(
+                "selected Git change is no longer available: {path}"
+            ))
+        })?;
+        if file.status == "U" {
+            return Err(Error::Config(format!(
+                "resolve Git conflicts before committing: {path}"
+            )));
+        }
+        selected.push(path.as_str());
+        selected.extend(file.renamed_from.as_deref());
+        if file.untracked {
+            new_files.push(path.as_str());
+        }
     }
 
-    run_git_checked(&root, &["commit", "-m", message]).await?;
+    // --only leaves every unchecked index entry alone. New files must first be visible to Git.
+    if !new_files.is_empty() {
+        selected_git(&root, &["add", "--intent-to-add"], &new_files).await?;
+    }
+    if let Err(error) = selected_git(&root, &["commit", "--only", "-m", message], &selected).await {
+        if !new_files.is_empty() {
+            selected_git(&root, &["reset", "--quiet"], &new_files).await?;
+        }
+        return Err(error);
+    }
     let hash = run_git_checked(&root, &["rev-parse", "--short", "HEAD"])
         .await?
         .trim()
         .to_owned();
     let summary = message.lines().next().unwrap_or(message).to_owned();
 
-    let mut pushed = false;
-    if push {
-        let has_upstream = run_git(
-            &root,
-            &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-        )
-        .await
-        .is_ok_and(|o| o.status.success());
-        if has_upstream {
-            run_git_checked(&root, &["push"]).await?;
-        } else {
-            let branch = run_git_checked(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
-                .await?
-                .trim()
-                .to_owned();
-            run_git_checked(&root, &["push", "-u", "origin", &branch]).await?;
-        }
-        pushed = true;
-    }
+    // The commit is durable. A failed push must not invite a retry of the commit itself.
+    let pushed = push && push_branch(&root).await.is_ok();
 
     Ok(GitCommitResult {
         hash,
         summary,
         pushed,
     })
+}
+
+async fn push_branch(root: &Path) -> Result<()> {
+    let has_upstream = run_git(
+        root,
+        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )
+    .await
+    .is_ok_and(|o| o.status.success());
+    if has_upstream {
+        run_git_checked(root, &["push"]).await?;
+    } else {
+        let branch = run_git_checked(root, &["rev-parse", "--abbrev-ref", "HEAD"])
+            .await?
+            .trim()
+            .to_owned();
+        run_git_checked(root, &["push", "-u", "origin", &branch]).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -550,20 +645,79 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn commit_stages_changes_and_rejects_empty_or_clean_workspace() {
+    async fn commit_rejects_an_empty_message_or_unchanged_selection() {
         let repo = init_temp_repo().await;
-        assert!(commit(repo.path(), "   ", false).await.is_err());
-        assert!(commit(repo.path(), "no changes", false).await.is_err());
+        assert!(commit(repo.path(), "   ", false, &["README.md".into()])
+            .await
+            .is_err());
+        assert!(
+            commit(repo.path(), "no changes", false, &["README.md".into()])
+                .await
+                .is_err()
+        );
 
         std::fs::write(repo.path().join("feature.rs"), "fn main() {}\n").unwrap();
-        let res = commit(repo.path(), "feat: add feature", false)
-            .await
-            .unwrap();
+        let res = commit(
+            repo.path(),
+            "feat: add feature",
+            false,
+            &["feature.rs".into()],
+        )
+        .await
+        .unwrap();
         assert!(!res.hash.is_empty());
         assert_eq!(res.summary, "feat: add feature");
         assert!(!res.pushed);
 
         let st = status(repo.path()).await;
         assert!(st.files.is_empty());
+    }
+
+    #[tokio::test]
+    async fn checking_a_rename_includes_both_paths_and_handles_staged_deletions() {
+        let repo = init_temp_repo().await;
+        let root = repo.path();
+        run_git_checked(root, &["mv", "README.md", "新文件.md"])
+            .await
+            .unwrap();
+        let paths = ["新文件.md".to_string()];
+        commit(root, "rename", false, &paths).await.unwrap();
+        assert!(status(root).await.files.is_empty());
+        assert!(!run_git(root, &["show", "HEAD:README.md"])
+            .await
+            .unwrap()
+            .status
+            .success());
+        run_git_checked(root, &["rm", "新文件.md"]).await.unwrap();
+        assert!(diff(root, Some("新文件.md"))
+            .await
+            .unwrap()
+            .diff
+            .contains("-hello"));
+        commit(root, "remove", false, &paths).await.unwrap();
+        assert!(status(root).await.files.is_empty());
+    }
+
+    #[tokio::test]
+    async fn failed_commit_does_not_stage_new_files_or_lose_them_on_retry() {
+        let repo = init_temp_repo().await;
+        let root = repo.path();
+        std::fs::write(root.join("new.rs"), "test").unwrap();
+        let paths = ["new.rs".to_string()];
+        run_git_checked(root, &["config", "user.name", ""])
+            .await
+            .unwrap();
+        assert!(commit(root, "changes", false, &paths).await.is_err());
+        assert!(status(root).await.files[0].untracked);
+        run_git_checked(root, &["config", "user.name", "Test User"])
+            .await
+            .unwrap();
+        commit(root, "changes", false, &paths).await.unwrap();
+        assert_eq!(
+            run_git_checked(root, &["show", "HEAD:new.rs"])
+                .await
+                .unwrap(),
+            "test"
+        );
     }
 }

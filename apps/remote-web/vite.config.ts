@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+//! Builds the embedded Agent workspace and the standalone mobile client.
+import { readdirSync, readFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -21,11 +22,24 @@ export default defineConfig({
           source: readFileSync(path.resolve(import.meta.dirname, "manifest.webmanifest")),
         });
       },
-      transformIndexHtml() {
-        return [
-          { tag: "link", attrs: { rel: "manifest", href: "./manifest.webmanifest" } },
-          { tag: "link", attrs: { rel: "apple-touch-icon", href: "./icon-256.png" } },
-        ];
+      transformIndexHtml(html) {
+        return {
+          html: html.replace(/\r+\n/g, "\n"),
+          tags: [
+            { tag: "link", attrs: { rel: "manifest", href: "./manifest.webmanifest" } },
+            { tag: "link", attrs: { rel: "apple-touch-icon", href: "./icon-256.png" } },
+          ],
+        };
+      },
+      writeBundle({ dir }, bundle) {
+        // Cargo watches this directory. Retire old chunks only once the new page is on disk.
+        if (!dir) return;
+        const assets = path.join(dir, "assets");
+        for (const file of readdirSync(assets, { withFileTypes: true })) {
+          if (file.isFile() && !bundle[`assets/${file.name}`]) {
+            unlinkSync(path.join(assets, file.name));
+          }
+        }
       },
     },
   ],
@@ -39,7 +53,7 @@ export default defineConfig({
       import.meta.dirname,
       mobileBuild ? "dist-mobile" : "../../crates/remote-client/app",
     ),
-    emptyOutDir: true,
+    emptyOutDir: mobileBuild,
     sourcemap: false,
     target: "es2022",
     rollupOptions: {

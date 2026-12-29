@@ -143,8 +143,10 @@ export interface ChatPayload {
   tuning?: ChatTuning | null;
   running?: boolean;
   externalRunning?: boolean;
+  externalTurnId?: string;
   asked?: AskedItem[];
   queued?: QueuedItem[];
+  codexQueue?: QueuedItem[];
   queuePaused?: boolean;
   error?: string | null;
   readOnly?: boolean;
@@ -172,11 +174,22 @@ export interface GitFileStatus {
 
 export interface GitStatusInfo {
   isRepo: boolean;
+  root?: string | null;
   branch?: string | null;
   ahead?: number;
   behind?: number;
   isWorktree?: boolean;
   files: GitFileStatus[];
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  author: string;
+  state: "OPEN" | "CLOSED" | "MERGED";
+  draft: boolean;
+  review?: string;
+  labels: string[];
 }
 
 export interface CheckpointItem {
@@ -233,11 +246,18 @@ export interface DirectoryPage {
 export type CommandReply =
   | {type:"comments";revision:number;saved?:boolean;notes?:unknown[]}
   | DirectoryPage
-  | { type: "done"; screen?: string | null; draftImages?: string[] | null; terminal?: boolean; session?: string | null; workspace?: string }
+  | { type: "done"; screen?: string | null; sessionOutput?: string | null; draftImages?: string[] | null; terminal?: boolean; queued?: boolean; session?: string | null; workspace?: string }
   | { type: "refused"; code?: string; message?: string }
   | { type: "menu"; items: MenuItemOption[] }
   | { type: "image_preview"; bodyBase64: string }
   | { type: "git_status"; status: GitStatusInfo }
+  | {
+      type: "git_pull_requests";
+      provider?: "github" | "codeup";
+      repo?: string;
+      items?: PullRequest[];
+      problem?: "no_remote" | "unsupported_remote" | "missing_cli" | "login" | "failed";
+    }
   | { type: "git_diff"; path?: string | null; diff: string; truncated?: boolean }
   | { type: "git_commit"; hash: string; pushed?: boolean }
   | {

@@ -1,4 +1,6 @@
 //! Verifies desktop and phone connections share local work while keeping separate grants.
+#[path = "desktop/codex.rs"]
+mod codex;
 use super::*;
 use crate::remote::{tests::remote, RemoteControl};
 
@@ -56,6 +58,76 @@ async fn mobile(remote: &RemoteControl) -> (Server, Phone) {
     phone.say(json!({"token":token})).await;
     phone.hear_type("computer").await;
     (server, phone)
+}
+
+#[tokio::test]
+async fn pull_requests_explain_missing_github_remotes_without_contacting_a_host() {
+    let remote = remote().await;
+    let server = Server::new(remote.desktop_router()).await;
+    let mut client = server.connect().await;
+    client.hear_type("overview").await;
+    let repo = git::tests::init_temp_repo().await;
+    client
+        .say(json!({"draft":{"workspace":repo.path(),"agent":"claude_code"}}))
+        .await;
+    client.hear_type("chat").await;
+    let reply = client
+        .command(json!({"type":"git_pull_requests","state":"open"}))
+        .await;
+    assert_eq!(reply["type"], "git_pull_requests", "{reply}");
+    assert_eq!(reply["problem"], "no_remote");
+}
+
+#[tokio::test]
+async fn codeup_merge_requests_use_the_actual_remote_even_when_it_is_not_named_origin() {
+    let remote = remote().await;
+    let server = Server::new(remote.desktop_router()).await;
+    let mut client = server.connect().await;
+    client.hear_type("overview").await;
+    let repo = git::tests::init_temp_repo().await;
+    client
+        .say(json!({"draft":{"workspace":repo.path(),"agent":"claude_code"}}))
+        .await;
+    client.hear_type("chat").await;
+    let command = json!({"type":"git_pull_requests","state":"open"});
+    git::run_git_checked(
+        repo.path(),
+        &["remote", "add", "origin", "git@example.com:org/project.git"],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        client.command(command.clone()).await["problem"],
+        "unsupported_remote"
+    );
+    git::run_git_checked(
+        repo.path(),
+        &[
+            "remote",
+            "add",
+            "team",
+            "git@codeup.aliyun.com:company/team/project.git",
+        ],
+    )
+    .await
+    .unwrap();
+    let expected = json!({"type":"git_pull_requests","provider":"codeup","repo":"company/team/project","session":null});
+    assert_eq!(client.command(command.clone()).await, expected);
+    git::run_git_checked(
+        repo.path(),
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://user@codeup.aliyun.com/group/app.git",
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        client.command(command).await,
+        json!({"type":"git_pull_requests","provider":"codeup","repo":"group/app","session":null})
+    );
 }
 
 #[tokio::test]

@@ -69,7 +69,9 @@ impl Cursor {
 pub(super) fn apply(id: &str, transcript: &mut Transcript, events: Vec<Value>) {
     for mut event in events {
         match event["type"].as_str() {
-            Some("task_started") => transcript.start_turn(id.to_owned()),
+            Some("task_started") => {
+                transcript.start_turn(event["turn_id"].as_str().unwrap_or_default().to_owned())
+            }
             Some("task_complete" | "turn_aborted") => transcript.finish_turn(None),
             Some("token_count") => {
                 if let Some(used) = event.pointer("/info/last_token_usage") {
@@ -100,6 +102,15 @@ pub(super) fn apply(id: &str, transcript: &mut Transcript, events: Vec<Value>) {
                     }
                     Some("CommandExecution") => {
                         item["type"] = json!("commandExecution");
+                        // Rollouts store argv, whereas thread/read supplies a display string.
+                        if let Some(argv) = item["command"].as_array() {
+                            let command = argv
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(" ");
+                            item["command"] = Value::String(command);
+                        }
                         item["aggregatedOutput"] = item["aggregated_output"].take();
                         apply_item(transcript, &item, true);
                     }

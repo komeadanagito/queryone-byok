@@ -26,7 +26,8 @@ import { Button } from "~/components/ui/button";
 import { Kbd, Sheet } from "~/components/ui/primitives";
 import { getCopy } from "~/lib/i18n";
 import type { ChatSummary, WorkspaceSummary } from "~/lib/protocol";
-import { cn, formatRelativeTime, isMacPlatform, workspaceTitle } from "~/lib/utils";
+import { cn, formatRelativeTime, workspaceTitle } from "~/lib/utils";
+import { workspaceShortcut } from "~/lib/platform";
 import { isDesktopEmbed, isRelayMount, pickDesktopProjectFolder } from "~/transport/link";
 import { useMobileStore } from "~/transport/mobileStore";
 import { AccountAvatar, type SidebarAccount } from "./AccountAvatar";
@@ -204,7 +205,6 @@ function SidebarContent({ onCollapse, desktop = false }: { onCollapse?: () => vo
     };
   }, [desktopEmbed]);
   const relayMounted = isRelayMount();
-  const isMac = isMacPlatform();
 
   const triggerAddProject = () => {
     if (!pickDesktopProjectFolder((path) => void addProject(path))) {
@@ -318,7 +318,7 @@ function SidebarContent({ onCollapse, desktop = false }: { onCollapse?: () => vo
           <SearchIcon className="size-3.5 shrink-0 opacity-75" />
           <span className="flex-1 truncate text-left">{copy.searchShort}…</span>
           <Kbd className="pointer-coarse:hidden h-4.5 rounded-full border-border/80 bg-background/80 px-1.5 text-[10px]">
-            {isMac ? "⌘K" : "Ctrl K"}
+            {workspaceShortcut("K")}
           </Kbd>
         </button>
 

@@ -1,8 +1,8 @@
-//! Displays host quotas and reviews live approval requests from the macOS edge sidebar.
+//! Displays host quotas and reviews live approval requests from the desktop edge sidebar.
 import { tasks as projectTasks } from "../../../../agent-hud";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { applyTheme, isThemeId } from "../../shared/theme/theme";
-import { isTauri } from "@tauri-apps/api/core";
+import { desktop } from "../../shared/native/platform";
 import {
   getCurrentWindow,
   LogicalSize,
@@ -294,7 +294,7 @@ export function TrayDashboard() {
   >(null);
   const dragged = useRef(false);
   function beginMove(x: number, y: number, clientY: number) {
-    const panel = isTauri() ? getCurrentWindow() : null;
+    const panel = desktop.native ? getCurrentWindow() : null;
     const initial = panel
       ? Promise.all([panel.outerPosition(), currentMonitor()])
       : null;
@@ -404,7 +404,7 @@ export function TrayDashboard() {
     );
   }
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!desktop.native) return;
     const panel = getCurrentWindow();
     if (panel.label !== "dashboard") return;
     if (!content.current) return;

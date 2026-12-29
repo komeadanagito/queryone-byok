@@ -139,6 +139,7 @@ pub(crate) struct AgentSessionState {
     pub effort: Option<String>,
     pub open: bool,
     observing_codex: bool,
+    codex_queue: Vec<Value>,
     agy_progress: acp::progress::Progress,
     pub(super) selected_model: Option<super::models::Model>,
     pub available_models: Vec<Value>,
@@ -175,6 +176,7 @@ impl AgentSessionState {
             effort: None,
             open: false,
             observing_codex: false,
+            codex_queue: Vec::new(),
             agy_progress: Default::default(),
             selected_model: None,
             available_models: Vec::new(),
@@ -296,6 +298,13 @@ impl AgentSessionState {
         self.observing_codex && !self.rewound() && self.transcript.running().is_some()
     }
 
+    pub(super) fn ready_for_external_codex(&self) -> bool {
+        self.observing_codex
+            && !self.rewound()
+            && self.pending_responders.is_empty()
+            && !self.capturing.load(Ordering::Acquire)
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.state_label() != "idle" || self.capturing.load(Ordering::Acquire)
     }
@@ -324,6 +333,12 @@ impl AgentSessionState {
         let mut status = self.visible_status();
         if self.external_codex_running() {
             status["externalRunning"] = Value::Bool(true);
+            if let Some(turn) = self.transcript.running().filter(|turn| !turn.is_empty()) {
+                status["externalTurnId"] = json!(turn);
+            }
+        }
+        if !self.rewound() && !self.codex_queue.is_empty() {
+            status["codexQueue"] = json!(self.codex_queue);
         }
         let rows = self.visible_rows();
         let mut plan = None;
@@ -537,6 +552,7 @@ impl AgentHub {
             self.follow_agent(AgentKind::ClaudeCode),
             self.follow_agent(AgentKind::Codex),
             self.inner.codex.follow_history(),
+            self.inner.codex.follow_queues(),
             self.inner.claude.follow_history(self),
             self.follow_agent(AgentKind::Antigravity),
             self.follow_agent(AgentKind::Opencode),
@@ -794,6 +810,23 @@ impl AgentHub {
         };
         self.bump_overview();
         Ok(shared)
+    }
+
+    pub(super) async fn queue_external_codex(
+        &self,
+        session_id: &str,
+        prompt: Prompt<'_>,
+    ) -> Result<bool> {
+        let Some((AgentKind::Codex, raw_id)) = AgentKind::parse_session_id(session_id) else {
+            return Ok(false);
+        };
+        let shared = self
+            .get_session(session_id)
+            .ok_or_else(|| Error::Config(format!("session not attached: {session_id}")))?;
+        self.inner
+            .codex
+            .queue_if_external(raw_id, &shared, prompt)
+            .await
     }
 
     pub(super) async fn send(

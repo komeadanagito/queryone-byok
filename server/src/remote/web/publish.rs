@@ -204,6 +204,11 @@ impl Session<'_> {
             Place::Draft(workspace) => json!(workspace),
             Place::Session(_) => Value::Null,
         };
+        if !self.grant.desktop {
+            if let Some(status) = status.as_object_mut() {
+                status.remove("codexQueue");
+            }
+        }
         status["open"] = json!(open);
         status["agent"] = json!(agent.as_str());
         status["mode"] = json!(mode.as_deref().unwrap_or(match agent {

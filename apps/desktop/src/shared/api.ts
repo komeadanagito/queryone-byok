@@ -1,3 +1,4 @@
+import { desktop } from "./native/platform";
 import type { CommitPromptLocale, Locale } from "../i18n/runtime";
 
 export type ModelType = "openai" | "anthropic";
@@ -865,7 +866,7 @@ export interface CacheWarmupSettings {
   enabled: boolean;
 }
 
-const packagedDesktop = "__TAURI_INTERNALS__" in window
+const packagedDesktop = desktop.native
   || window.location.protocol === "tauri:"
   || window.location.hostname === "tauri.localhost";
 const API_ROOT = "/__byok-api__/api";

@@ -450,9 +450,28 @@ async fn deliver_io(
     message: &Message,
     workspace: Option<String>,
     mut guard: FlagGuard,
-) -> Result<(), Refusal> {
+) -> Result<bool, Refusal> {
     if message.grant.is_cancelled() {
         return Err(Refusal::Gone);
+    }
+    // The original client owns its turn and checkpoints. A native receipt must
+    // never also start a local turn or remain in the local queue.
+    if let Settings::Agent { images, .. } = &message.settings {
+        if message.grant.desktop
+            && runtime
+                .agents
+                .queue_external_codex(
+                    id,
+                    Prompt {
+                        text: &message.text,
+                        images,
+                        grant: &message.grant.session,
+                    },
+                )
+                .await?
+        {
+            return Ok(true);
+        }
     }
     let baseline = if let Some(path) = workspace {
         checkpoint::capture_before(std::path::Path::new(&path), id, &message.text)
@@ -560,7 +579,7 @@ async fn deliver_io(
             }
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 fn spawn_settled_work(queue: SharedQueue, runtime: Workspace, id: String, work: SettledWork) {
@@ -609,7 +628,7 @@ async fn advance(
         };
         let guard = FlagGuard::dispatching(queue.clone());
         match deliver_io(queue, runtime, id, &item, workspace.clone(), guard).await {
-            Ok(()) => return Ok(()),
+            Ok(_) => return Ok(()),
             // The network can close during a checkpoint or CLI setup. In
             // either case only still-authorized work may own the next turn.
             Err(_) if item.grant.generation.is_cancelled() => continue,
@@ -679,7 +698,10 @@ pub(super) async fn submit(
         if let Some(overview) = &overview {
             q.adopt_cursor_turn(overview, id);
         }
-        let busy = shared.is_some_and(|session| session.lock().busy());
+        let busy = shared.is_some_and(|session| {
+            let state = session.lock();
+            state.busy() && !(message.grant.desktop && state.ready_for_external_codex())
+        });
         if !busy
             && !q.dispatching
             && !q.capturing_after
@@ -698,8 +720,7 @@ pub(super) async fn submit(
     };
     if let Some(message) = immediate {
         let guard = FlagGuard::dispatching(queue.clone());
-        deliver_io(queue, runtime, id, &message, workspace, guard).await?;
-        return Ok(false);
+        return deliver_io(queue, runtime, id, &message, workspace, guard).await;
     }
     if let Some(shared) = shared {
         watch_agent(queue, runtime, id, shared);
@@ -760,9 +781,12 @@ fn watch_agent(queue: &SharedQueue, runtime: &Workspace, id: &str, shared: &Shar
                 } else {
                     let (busy, success, workspace) = {
                         let state = shared.lock();
+                        // Concurrent desktop messages can wait for the previous native
+                        // receipt. The other client's turn need not finish between them.
+                        let external = q.items[0].grant.desktop && state.ready_for_external_codex();
                         (
-                            state.busy(),
-                            state.last_outcome == Some(TurnOutcome::Completed),
+                            state.busy() && !external,
+                            external || state.last_outcome == Some(TurnOutcome::Completed),
                             state.workspace.clone(),
                         )
                     };

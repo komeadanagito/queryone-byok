@@ -3,6 +3,17 @@ import {enableUpdater} from "./enable-updater.mjs";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
+test("both Mac installers can be published without an available Apple silicon runner", () => {
+  const workflow = readFileSync(new URL("../workflows/release.yml", import.meta.url), "utf8").replaceAll("\r", "");
+  for (const arch of ["aarch64", "x86_64"]) {
+    const job = workflow.split(`- platform: macos-${arch}\n`)[1]?.split(/\n {0,10}\S/)[0];
+    assert.ok(job, `release is missing macos-${arch}`);
+    assert.match(job, /os: macos-\d+-intel\b/);
+    assert.ok(job.includes(`--bundles app,dmg --target ${arch}-apple-darwin`));
+    assert.ok(job.includes(`target: ${arch}-apple-darwin`));
+  }
+});
+
 test("all desktop update channels are prepared before publication",()=>{
  const workflow=readFileSync(new URL("../workflows/release.yml",import.meta.url),"utf8");
  const config=JSON.parse(readFileSync(new URL("../../apps/desktop/src-tauri/tauri.conf.json",import.meta.url)));

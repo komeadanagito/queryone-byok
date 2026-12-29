@@ -181,6 +181,32 @@ pub(super) struct JsonRpcProcess {
 }
 
 impl JsonRpcProcess {
+    #[cfg(test)]
+    pub(super) fn fixture(
+        mut respond: impl FnMut(&str, &Value) -> Result<Value> + Send + 'static,
+    ) -> Self {
+        let (outgoing, mut requests) = mpsc::unbounded_channel::<Value>();
+        let rpc = Self {
+            outgoing,
+            pending: Arc::default(),
+            next_id: Arc::new(AtomicU64::new(1)),
+        };
+        let pending = rpc.pending.clone();
+        tokio::spawn(async move {
+            while let Some(request) = requests.recv().await {
+                let Some(id) = request["id"].as_u64() else {
+                    continue;
+                };
+                let reply = pending.lock().remove(&id).unwrap();
+                let _ = reply.send(respond(
+                    request["method"].as_str().unwrap(),
+                    &request["params"],
+                ));
+            }
+        });
+        rpc
+    }
+
     pub fn spawn(
         mut cmd: Command,
         label: &'static str,

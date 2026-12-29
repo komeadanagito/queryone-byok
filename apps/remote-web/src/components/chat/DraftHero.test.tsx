@@ -53,8 +53,12 @@ it("offers touch instructions and large actions on phones and keeps desktop shor
     expect(mobile).not.toContain("⌘K");
     expect(mobile.match(/min-h-11/g)).toHaveLength(2);
     vi.stubEnv("VITE_MOBILE", "0");
+    vi.stubGlobal("navigator", { userAgent: "Windows NT" });
+    expect(renderToStaticMarkup(<NoProjectsHero />)).toContain("Ctrl+K");
+    vi.stubGlobal("navigator", { userAgent: "Macintosh" });
     expect(renderToStaticMarkup(<NoProjectsHero />)).toContain("⌘K");
   } finally {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     Object.assign(state,before);
   }

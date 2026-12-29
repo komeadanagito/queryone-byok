@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "dashboard",
   "description": "Move the sidebar by dragging and resize its details panel.",
-  "platforms": ["macOS"],
+  "platforms": ["macOS", "windows"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
   "webviews": ["dashboard"],
   "permissions": [

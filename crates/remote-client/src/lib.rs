@@ -2,7 +2,12 @@
 #[cfg(test)]
 mod tests;
 
-use axum::{http::header, response::IntoResponse, routing::get, Router};
+use axum::{
+    http::{header, StatusCode},
+    response::IntoResponse,
+    routing::get,
+    Router,
+};
 use include_dir::{include_dir, Dir};
 
 static APP: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/app");
@@ -33,6 +38,7 @@ fn walk(dir: &'static Dir<'static>) -> Box<dyn Iterator<Item = Asset>> {
         let mime = match path {
             "index.html" => "text/html; charset=utf-8",
             "manifest.webmanifest" => "application/manifest+json; charset=utf-8",
+            "jetbrains-mono-OFL.txt" => "text/plain; charset=utf-8",
             _ if path.ends_with(".css") => "text/css; charset=utf-8",
             _ if path.ends_with(".js") => "text/javascript; charset=utf-8",
             _ if path.ends_with(".svg") => "image/svg+xml; charset=utf-8",
@@ -57,6 +63,10 @@ pub fn assets<S: Clone + Send + Sync + 'static>(desktop: bool) -> Router<S> {
             &path,
             get(move || async move { asset(content_type, body, desktop) }),
         );
+    }
+    if desktop {
+        // The desktop's wider wildcard serves its own index.html for unknown documents.
+        router = router.route("/{*asset}", get(|| async { StatusCode::NOT_FOUND }));
     }
     router
 }
@@ -94,7 +104,7 @@ pub fn asset(content_type: &'static str, body: &'static [u8], desktop: bool) -> 
             (
                 header::CONTENT_SECURITY_POLICY,
                 format!(
-                    "default-src 'none'; script-src 'self'; manifest-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:{avatar_source}; connect-src {connect}; \
+                    "default-src 'none'; script-src 'self'; manifest-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:{avatar_source}; connect-src {connect}; \
                  frame-src {ancestors}; base-uri 'none'; form-action 'none'; frame-ancestors {ancestors}"
                 ),
             ),

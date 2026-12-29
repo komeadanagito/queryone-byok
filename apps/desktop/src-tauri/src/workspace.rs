@@ -1,5 +1,7 @@
 //! Opens native workspace tools from the desktop Agent window.
 use std::path::Path;
+pub mod entries;
+pub mod github;
 pub mod terminal;
 use tauri::{
     webview::{NewWindowResponse, WebviewBuilder},
@@ -260,7 +262,11 @@ mod tests {
     fn embedded_shell_accepts_input_in_project_and_tracks_resize() {
         use std::io::{Read, Write};
         let root = tempfile::tempdir().unwrap();
-        let (mut shell, mut reader) = super::terminal::Shell::start(root.path(), 80, 24).unwrap();
+        let profile = super::terminal::Profile::Login {
+            name: "login".into(),
+        };
+        let (mut shell, mut reader) =
+            super::terminal::Shell::start(root.path(), 80, 24, &profile).unwrap();
         shell.resize(91, 27).unwrap();
         shell.input.write_all(b"pwd; stty size; exit\n").unwrap();
         let mut bytes = Vec::new();

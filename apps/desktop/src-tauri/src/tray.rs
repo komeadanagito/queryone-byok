@@ -54,6 +54,7 @@ fn build_menu<R: Runtime, M: Manager<R>>(
     let separator = PredefinedMenuItem::separator(manager)?;
     let quit = MenuItem::with_id(manager, QUIT_MENU_ID, "退出", true, None::<&str>)?;
 
+    let menu = Menu::new(manager)?;
     if let Some(label) = pending_approval_menu_label(pending_approvals) {
         let pending = MenuItem::with_id(
             manager,
@@ -63,20 +64,19 @@ fn build_menu<R: Runtime, M: Manager<R>>(
             None::<&str>,
         )?;
         let pending_separator = PredefinedMenuItem::separator(manager)?;
-        Menu::with_items(
-            manager,
-            &[
-                &pending,
-                &pending_separator,
-                &open,
-                &reload,
-                &separator,
-                &quit,
-            ],
-        )
-    } else {
-        Menu::with_items(manager, &[&open, &reload, &separator, &quit])
+        menu.append_items(&[&pending, &pending_separator])?;
     }
+    menu.append(&open)?;
+    #[cfg(target_os = "windows")]
+    menu.append(&MenuItem::with_id(
+        manager,
+        crate::desktop::SIDEBAR_MENU_ID,
+        "显示/隐藏悬浮侧边栏",
+        true,
+        None::<&str>,
+    )?)?;
+    menu.append_items(&[&reload, &separator, &quit])?;
+    Ok(menu)
 }
 
 pub fn create(app: &mut App) -> tauri::Result<()> {
@@ -94,6 +94,12 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
             PENDING_APPROVALS_MENU_ID | OPEN_MENU_ID => {
                 if let Err(error) = open_main_window(app) {
                     tracing::error!(%error, "failed to open main window from tray menu");
+                }
+            }
+            #[cfg(target_os = "windows")]
+            crate::desktop::SIDEBAR_MENU_ID => {
+                if let Err(error) = crate::desktop::toggle_sidebar(app) {
+                    tracing::error!(%error, "failed to toggle sidebar from tray menu");
                 }
             }
             RELOAD_MENU_ID => {

@@ -23,10 +23,22 @@
   inset: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 8px;
-  padding-right: 0px;
+  --toolbar-gap: 12px;
+  --toolbar-start: 8px;
+  gap: var(--toolbar-gap);
+  padding-left: var(--toolbar-start);
   pointer-events: none;
+}
+
+.trafficLights {
+  flex: 0 0 calc(var(--window-controls-start) - var(--toolbar-start) - var(--toolbar-gap));
+}
+
+.trailing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
 }
 
 .identity {
@@ -35,7 +47,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  flex: none;
   color: var(--vscode-foreground);
   font-size: type.$font-size-base;
   font-weight: 500;
@@ -83,12 +95,74 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%);
 }
 
-// Leave the central project title draggable between the iframe's tool groups.
+// Keep the project chooser and Agent controls clickable on both sides of the drag surface.
 .root:has(~ iframe[data-ide]) {
   pointer-events: none;
   .dragLayer {
-    inset-inline: 140px 340px;
+    inset-inline: max(398px, var(--window-controls-start) + 330px) 380px;
     pointer-events: auto;
   }
-  .identity { display: none; }
+  .workspaceActions, .workspaceSwitch { display: none; }
+}
+
+.workspaceActions,
+.workspaceSwitch {
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+
+  &:empty { display: none; }
+  @media (max-width: 767.98px) { display: none; }
+}
+
+.workspaceSwitch {
+  margin-right: 8px;
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 24px;
+    min-width: 100px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: oklch(62.3% 0.214 259.815);
+    color: white;
+    font: 400 #{type.$font-size-2xs}/16px -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    cursor: pointer;
+
+    &:hover { background: oklch(54.6% 0.245 262.881); }
+  }
+}
+
+.workspaceActions {
+  > div { display: flex; gap: 4px; }
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--vscode-foreground);
+    cursor: pointer;
+
+    &:hover { background: var(--vscode-toolbar-hoverBackground, rgb(128 128 128 / 14%)); }
+  }
+
+  svg { width: 15px; height: 15px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspaceSwitch button { animation: switchReturn 380ms ease-out; }
+  @keyframes switchReturn {
+    from { scale: .96 .88; }
+    34% { scale: 1.015 1.05; }
+    68% { scale: .996 .987; }
+    to { scale: 1; }
+  }
 }

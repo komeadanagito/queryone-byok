@@ -1,0 +1,90 @@
+/* Local terminal tabs and the system-shell picker. */
+[data-terminal] {
+  --terminal-line: light-dark(#e8eaf0, #303032);
+  --terminal-ink: light-dark(#141619, #e2e2e5);
+  --terminal-paper: light-dark(#fff, #161719);
+  --terminal-icon: light-dark(#70778a, #a4a4ad);
+  --terminal-hover: light-dark(#e6e8ec, #353537);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  color: var(--terminal-ink);
+  background: var(--terminal-paper);
+  font: 13px/1.4 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+.terminal-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  padding: 0 5px 0 12px;
+  background: light-dark(#f7f8fa, #1d1d1e);
+  border-bottom: 1px solid var(--terminal-line);
+  white-space: nowrap;
+  user-select: none;
+}
+.terminal-bar b { margin-right: 15px; font-weight: 500; }
+.terminal-tabs { min-width: 0; display: flex; height: 40px; overflow-x: auto; scrollbar-width: none; }
+.terminal-tab { display: flex; align-items: center; padding: 0 4px 0 12px; position: relative; flex: none; }
+.terminal-tab [role=tab] { line-height: 40px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.terminal-tab[data-selected=true]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #afb4c3;
+  border-radius: 2px;
+}
+[data-terminal]:focus-within .terminal-tab[data-selected=true]::after { background: #3574f0; }
+[data-terminal] button, .terminal-settings button { cursor: pointer; }
+.terminal-bar .terminal-icon {
+  width: 26px;
+  height: 26px;
+  color: var(--terminal-icon);
+  border-radius: 4px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.terminal-bar .terminal-icon svg { stroke-width: 1.6; }
+.terminal-tab .terminal-icon { width: 20px; height: 20px; margin-left: 3px; opacity: .65; }
+.terminal-icon:is(:hover, [aria-expanded=true]) { background: var(--terminal-hover); opacity: 1; }
+.terminal-session:not([hidden]) { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.terminal-screen {
+  flex: 1; min-height: 0; overflow: hidden; user-select: text;
+  color: var(--terminal-ink); background: var(--terminal-paper); margin: 0 3px 3px 11px;
+}
+.terminal-screen .xterm .xterm-viewport { background: var(--terminal-paper); }
+.terminal-ended { padding: 3px 12px; border-top: 1px solid var(--terminal-line); }
+.terminal-ended button { margin-left: 10px; color: light-dark(#2456c5,#82abff); }
+.terminal-menu {
+  background: light-dark(#fff,#27282b);
+  outline: none;
+  min-width: 172px;
+  max-width: min(360px,90vw);
+  max-height: min(60vh,var(--available-height));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid light-dark(#bcc1d0,#45464a);
+  border-radius: 8px;
+  box-shadow: 0 5px 18px #12152126;
+}
+.terminal-menu [role=menuitem] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  outline: none;
+  overflow-wrap: anywhere;
+  font: 13px/18px "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+}
+.terminal-menu [data-highlighted] { background: light-dark(#d4e2ff,#2c4264); }
+.terminal-menu hr { margin: 5px 0; }
+.terminal-platform { display: inline-block; width: 15px; text-align: center; }
+.terminal-settings { padding: 16px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
+.terminal-settings label { display: grid; grid-template-columns: 90px auto; gap: 8px; align-items: center; }
+.terminal-settings :is(select,input) { min-width: 0; background: var(--card); border: 1px solid var(--input); border-radius: 5px; padding: 5px; }

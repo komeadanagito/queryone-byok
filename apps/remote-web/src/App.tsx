@@ -27,9 +27,8 @@ const ProjectIde = lazy(() => import("~/components/layout/ProjectIde").then(m =>
 
 export function App() {
   const root = useRemoteStore((s) => s.place?.workspace);
-  const [ideRoot, setIdeRoot] = useState<string>();
-  const ide = Boolean(root && root === ideRoot);
-  useEffect(() => { setIdeRoot(undefined); }, [root]);
+  const [ideOpen, setIdeOpen] = useState(false);
+  const ide = ideOpen && !!root && !root.startsWith("ssh://");
   const gate = useRemoteStore((s) => s.gate);
   const theme = useRemoteStore((s) => s.theme);
   const locale = useRemoteStore((s) => s.locale);
@@ -51,10 +50,15 @@ export function App() {
       host.history.replaceState(host.history.state, "", route);
       const store = useRemoteStore.getState();
       if (store.place?.kind !== "session" || store.place.session !== id) store.selectSession(id);
+      window.dispatchEvent(new Event("ide-reveal-chat"));
     }
     followSidebar();
-    host.addEventListener("hashchange", followSidebar);
-    return () => host.removeEventListener("hashchange", followSidebar);
+    // Removing the iframe need not unmount React. Its listener must not consume the next session.
+    const events = new AbortController();
+    const stop = () => events.abort();
+    host.addEventListener("hashchange", followSidebar, { signal: events.signal });
+    window.addEventListener("pagehide", stop, { signal: events.signal });
+    return stop;
   }, [overview]);
 
   // Update tab title with waiting-for-approval badge count
@@ -93,6 +97,7 @@ export function App() {
   // Global T3 Code keyboard shortcuts: ⌘K (Command Palette) & ⌘B (Toggle Sidebar)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (ide && !(e.target instanceof Element && e.target.closest("main")))) return;
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
@@ -114,7 +119,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [ide]);
 
   if (mobileMode && mobileView === "loading") {
     return (
@@ -150,9 +155,9 @@ export function App() {
         <>
           {!ide && <AppSidebar />}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            {!ide && <WorkspaceHeader onOpenIde={() => setIdeRoot(root || undefined)} />}
-            <div className={ide ? "relative flex min-h-0 min-w-0 flex-1 overflow-hidden pt-9" : "flex min-h-0 min-w-0 flex-1 overflow-hidden"}>
-              {ide && root && <Suspense fallback={null}><ProjectIde key={root} root={root} zh={locale === "zh"} exit={() => setIdeRoot(undefined)} /></Suspense>}
+            {!ide && <WorkspaceHeader onOpenIde={() => { useRemoteStore.getState().setDiffPanelOpen(false); setIdeOpen(true); }} />}
+            <div className={ide ? "relative flex min-h-0 min-w-0 flex-1 overflow-hidden pt-9 pb-[30px]" : "flex min-h-0 min-w-0 flex-1 overflow-hidden"}>
+              {ide && root && <Suspense fallback={null}><ProjectIde root={root} zh={locale === "zh"} exit={() => setIdeOpen(false)} /></Suspense>}
               <ChatView />
               {!ide && <DiffPanel />}
               {!ide && <WorkspaceTools />}

@@ -33,6 +33,8 @@ use crate::startup::{self, StartupDiagnostics};
 use crate::tray;
 
 pub(crate) const MAIN_WINDOW_LABEL: &str = "main";
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) const SIDEBAR_MENU_ID: &str = "sidebar-toggle";
 const AUTOSTART_ARG: &str = "--autostart";
 
 struct DesktopRuntime {
@@ -220,13 +222,13 @@ async fn set_pending_approvals_handler(
         })
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 #[derive(serde::Deserialize)]
 struct SidebarSession {
     session: String,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 async fn show_session(
     Extension(app): Extension<AppHandle>,
     Json(input): Json<SidebarSession>,
@@ -257,13 +259,22 @@ fn desktop_api_router(app: AppHandle) -> Router {
         "/__byok-api__/api/desktop/pending-approvals",
         post(set_pending_approvals_handler),
     );
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     let router = router.route("/__byok-api__/api/desktop/show-session", post(show_session));
     router.layer(Extension(app))
 }
 
-#[cfg(target_os = "macos")]
-fn open_sidebar(app: &AppHandle, address: std::net::SocketAddr) -> tauri::Result<()> {
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) fn toggle_sidebar(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window("dashboard") {
+        Some(panel) if panel.is_visible()? => panel.hide(),
+        Some(panel) => panel.show(),
+        None => open_sidebar(app),
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn open_sidebar(app: &AppHandle) -> tauri::Result<()> {
     let Some(screen) = app.primary_monitor()? else {
         return Ok(());
     };
@@ -271,12 +282,13 @@ fn open_sidebar(app: &AppHandle, address: std::net::SocketAddr) -> tauri::Result
     let scale = screen.scale_factor();
     let x = area.position.x as f64;
     let y = area.position.y as f64 + (area.size.height as f64 * 0.22).round();
+    let address = app.state::<DesktopRuntime>().server_addr;
     let url = format!("http://{address}/__byok-api__/#/tray")
         .parse()
         .expect("local sidebar URL");
     let panel = WebviewWindowBuilder::new(app, "dashboard", WebviewUrl::External(url))
         .title("QueryOne Sidebar")
-        .inner_size(44., 226.)
+        .inner_size(44., 244.)
         .max_inner_size(345., area.size.height as f64 * 0.76 / scale)
         .transparent(true)
         .decorations(false)
@@ -427,7 +439,7 @@ fn install_quit_menu(app: &AppHandle) -> tauri::Result<()> {
     )?;
     app_submenu.insert(&quit, quit_index)?;
     for (id, title) in [
-        ("sidebar-toggle", "Show / Hide Sidebar"),
+        (SIDEBAR_MENU_ID, "Show / Hide Sidebar"),
         ("app-open", "Open QueryOne"),
         ("app-rebuild", "Rebuild Window"),
     ] {
@@ -439,11 +451,7 @@ fn install_quit_menu(app: &AppHandle) -> tauri::Result<()> {
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| {
         let result = match event.id().as_ref() {
-            "sidebar-toggle" => match app.get_webview_window("dashboard") {
-                Some(panel) if panel.is_visible().unwrap_or(false) => panel.hide(),
-                Some(panel) => panel.show(),
-                None => open_sidebar(app, app.state::<DesktopRuntime>().server_addr),
-            },
+            SIDEBAR_MENU_ID => toggle_sidebar(app),
             "app-open" => open_main_window(app),
             "app-rebuild" => recreate_main_window(app),
             QUIT_MENU_ID => return app.exit(0),
@@ -494,13 +502,18 @@ pub fn run() -> ExitCode {
     let app = tauri::Builder::default()
         .manage(PendingWindowOpen::new())
         .manage(crate::workspace::terminal::Terminal::default())
+        .manage(crate::workspace::github::Login::default())
         .invoke_handler(tauri::generate_handler![
             open_terminal_with_command,
             choose_agent_folder,
             search_workspace,
             crate::workspace::terminal::workspace_terminal,
+            crate::workspace::github::workspace_github_login,
             crate::workspace::workspace_browser,
             crate::workspace::workspace_preview,
+            crate::workspace::entries::workspace_create,
+            crate::workspace::entries::workspace_rename,
+            crate::workspace::entries::workspace_delete,
             crate::workspace::workspace_save,
             crate::update::check_portable_update,
             crate::update::install_portable_update,
@@ -540,7 +553,7 @@ pub fn run() -> ExitCode {
                 .merge_router(desktop_api_router(app.handle().clone()));
             #[cfg(not(dev))]
             let server = server.merge_router(frontend::router(app.handle().clone()));
-            #[cfg(target_os="macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             app.manage(server.remote_control());
             let listener = tauri::async_runtime::block_on(server.bind())?;
             let address = listener.local_addr()?;
@@ -577,23 +590,26 @@ pub fn run() -> ExitCode {
                 exiting: AtomicBool::new(false),
                 server_addr: address,
             });
-            #[cfg(not(target_os="macos"))]
+            #[cfg(not(target_os = "macos"))]
             tray::create(app)?;
-            #[cfg(target_os="macos")]
-            {
-                crate::quota::start(app.handle())?;
-                if let Err(error)=open_sidebar(app.handle(),address){
-                    tracing::error!(%error,"failed to open sidebar");
-                }
-            }
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            crate::quota::start(app.handle())?;
             #[cfg(target_os = "macos")]
             install_quit_menu(app.handle())?;
             let requested_during_startup = app.state::<PendingWindowOpen>().take();
-            if should_open_window_on_startup(
+            let show_main = should_open_window_on_startup(
                 desktop_settings.silent_start,
                 started_by_autostart,
                 requested_during_startup,
-            ) {
+            );
+            // Windows silent startup leaves only the tray. macOS uses the sidebar as its entry point.
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            if cfg!(target_os = "macos") || show_main {
+                if let Err(error) = open_sidebar(app.handle()) {
+                    tracing::error!(%error, "failed to open sidebar");
+                }
+            }
+            if show_main {
                 // If WebView creation fails temporarily (e.g. low memory right at launch),
                 // keep the tray and server alive so reopening once memory is freed succeeds.
                 if let Err(error) = open_main_window(app.handle()) {

@@ -376,8 +376,10 @@ test("browser bounds follow the Agent panel, hiding on tool changes and restorin
   page.setDefaultTimeout(3000);
   await page.route("**/*", route => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname === "/") return route.fulfill({contentType:"text/html",body:`<iframe style="position:absolute;top:30px;left:0;width:100%;height:calc(100% - 30px);border:none"></iframe>
-      <script>window.actions=[]; const frame=document.querySelector("iframe"); frame.addEventListener("workspace-tool", e => {actions.push(e.detail); if(e.detail.action==="preview")e.detail.value.resolve({contentType:"image/png",bodyBase64:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="})}); frame.src="/__byok-api__/api/remote/agent/index.html?lang=en"</script>`});
+    if (pathname === "/") return route.fulfill({contentType:"text/html",body:`<iframe data-native-tools style="position:absolute;top:30px;left:0;width:100%;height:calc(100% - 30px);border:none"></iframe>
+      <script>window.actions=[]; const frame=document.querySelector("iframe"); frame.addEventListener("workspace-tool", e => {actions.push(e.detail);
+        if(e.detail.action==="terminal" && e.detail.value.action==="profiles") e.detail.value.resolve([{kind:"powershell"},{kind:"cmd"}]);
+        if(e.detail.action==="preview")e.detail.value.resolve({contentType:"image/png",bodyBase64:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="})}); frame.src="/__byok-api__/api/remote/agent/index.html?lang=en"</script>`});
     const file = pathname.split("/agent/")[1];
     return file ? route.fulfill({path:fileURLToPath(new URL('../../../crates/remote-client/app/'+file, import.meta.url))}) : route.fulfill({json:{}});
   });
@@ -401,6 +403,7 @@ test("browser bounds follow the Agent panel, hiding on tool changes and restorin
   const tool = name => frame.getByRole("button",{name,exact:true});
   await tool("Terminal").click();
   await frame.locator(".xterm").waitFor();
+  await page.waitForFunction(()=>actions.some(a=>a.action==="terminal" && a.value.action==="open" && a.value.profile.kind==="powershell"));
   await frame.locator(".xterm-helper-textarea").press("a");
   await page.waitForFunction(()=>actions.some(a=>a.action==="terminal" && a.value.action==="input" && a.value.data==="a"));
   await tool("Browser").click();

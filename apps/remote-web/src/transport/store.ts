@@ -231,7 +231,7 @@ interface RemoteStoreState {
   preview: (id: string) => Promise<Blob>;
   sendCommand: (cmd: Record<string, unknown>) => Promise<CommandReply>;
   sendPrompt: (text: string, images?: File[]) => Promise<boolean>;
-  stopGeneration: () => Promise<void>;
+  stopGeneration: (displayed: ChatPayload | null) => Promise<void>;
   answerAsked: (id: string, verdict: unknown) => Promise<boolean>;
   editQueued: (id: string, text: string) => Promise<boolean>;
   moveQueued: (id: string, beforeId: string | null) => Promise<boolean>;
@@ -247,7 +247,7 @@ interface RemoteStoreState {
   startScratch: () => Promise<void>;
   refreshGit: () => Promise<void>;
   loadGitDiff: (path: string | null) => Promise<void>;
-  commitGit: (message: string, push: boolean) => Promise<boolean>;
+  commitGit: (message: string, push: boolean, paths: string[]) => Promise<boolean>;
   removeWorktree: (force: boolean) => Promise<boolean>;
   refreshCheckpoints: () => Promise<void>;
   openCheckpointDiff: (cp: CheckpointItem) => Promise<void>;
@@ -268,6 +268,15 @@ export function terminalWarning(message: string) {
   if (message.includes("could not be verified")) return "未能核对粘贴后的内容，未按回车。请检查原终端，草稿已保留。";
   return "终端未确认发送结果，请先核对原会话，避免重复发送。草稿已保留。";
 }
+
+const clearedGit = {
+  gitStatus: null,
+  gitDiffPath: null,
+  gitDiffText: "",
+  gitDiffTruncated: false,
+  loadingGit: false,
+  loadingDiff: false,
+};
 
 export function createWorkspaceStore(side?: string) {
   let activeLink: RemoteLink | null = null;
@@ -378,12 +387,7 @@ const store = create<RemoteStoreState>((set, get) => {
     menuCache: {},
     checkpoints: [],
     checkpointRev: -1,
-    gitStatus: null,
-    gitDiffPath: null,
-    gitDiffText: "",
-    gitDiffTruncated: false,
-    loadingGit: false,
-    loadingDiff: false,
+    ...clearedGit,
 
     sidebarOpen: true,
     mobileSidebarOpen: false,
@@ -424,9 +428,14 @@ const store = create<RemoteStoreState>((set, get) => {
       }
       if (/codex: thread [\w-]+ already has an active writer/i.test(text)) {
         text = get().locale === "zh"
-          ? "此会话由另一个 Codex 客户端占用。未匹配到原终端，请关闭原会话或创建对话分支。"
-          : "Another Codex client owns this thread. Close it or create a conversation branch.";
+          ? "暂时无法同步到 Codex 原会话。请检查原会话状态后重试。"
+          : "Could not sync with the original Codex thread. Check its status and try again.";
         if (get().toasts.some((notice) => notice.text === text)) return;
+      }
+      if (text.includes("thread/queue/add")) {
+        text = get().locale === "zh"
+          ? "Codex 未确认接收，已保留草稿。请先核对原会话，避免重复发送。"
+          : "Codex did not confirm delivery. Your draft is saved. Check the original thread before resending.";
       }
       const id = ++toastSeq;
       set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }] }));
@@ -844,9 +853,7 @@ const store = create<RemoteStoreState>((set, get) => {
         loadingThread: !cached,
         checkpoints: cached?.checkpoints ?? [],
         checkpointRev: cached?.checkpointRev ?? -1,
-        gitStatus: null,
-        gitDiffPath: null,
-        gitDiffText: "",
+        ...clearedGit,
         checkpointDiffTarget: null,
         checkpointRevertTarget: null,
         mobileSidebarOpen: false,
@@ -899,9 +906,7 @@ const store = create<RemoteStoreState>((set, get) => {
         loadingThread: false,
         checkpoints: [],
         checkpointRev: -1,
-        gitStatus: null,
-        gitDiffPath: null,
-        gitDiffText: "",
+        ...clearedGit,
         checkpointDiffTarget: null,
         checkpointRevertTarget: null,
         mobileSidebarOpen: false,
@@ -1038,6 +1043,9 @@ const store = create<RemoteStoreState>((set, get) => {
       if (quotes.length && reply.type === "done") {
         set(s => ({quotesByKey: {...s.quotesByKey, [key]: (s.quotesByKey[key] ?? []).filter(q => !quotes.includes(q))}}));
       }
+      if (!isRunning && reply.type === "done" && reply.queued) {
+        set(s => ({ rows: s.rows.filter(row => row.key !== optimisticKey) }));
+      }
       if (reply.type === "done" && reply.terminal) {
         set(s => {
           const rows = s.rows.filter(r => r.key !== optimisticKey);
@@ -1077,8 +1085,19 @@ const store = create<RemoteStoreState>((set, get) => {
       return true;
     },
 
-    stopGeneration: async () => {
-      await get().sendCommand({ type: "stop" });
+    stopGeneration: async (displayed) => {
+      const { chat, place, sendCommand } = get();
+      if (
+        displayed?.session !== chat?.session ||
+        displayed?.externalRunning !== chat?.externalRunning ||
+        displayed?.externalTurnId !== chat?.externalTurnId
+      ) return;
+      if (chat?.externalRunning) {
+        if (place?.kind !== "session" || place.session !== chat.session) return;
+        await sendCommand({ type: "stop", session: place.session, turnId: chat.externalTurnId });
+      } else {
+        await sendCommand({ type: "stop" });
+      }
     },
 
     answerAsked: async (id, verdict) => {
@@ -1214,8 +1233,8 @@ const store = create<RemoteStoreState>((set, get) => {
         get().sendCommand({ type: "git_status" }),
         get().refreshCheckpoints(),
       ]);
-      set({ loadingGit: false });
       if (placeKey(get().place) !== key) return;
+      set({ loadingGit: false });
       if (statusReply.type === "git_status") {
         const status = statusReply.status;
         const files = status.files ?? [];
@@ -1228,29 +1247,33 @@ const store = create<RemoteStoreState>((set, get) => {
         if (status.isRepo && files.length > 0) {
           await get().loadGitDiff(nextPath);
         } else {
-          set({ gitDiffText: "", gitDiffTruncated: false });
+          set({ loadingDiff: false, gitDiffText: "", gitDiffTruncated: false });
         }
       }
     },
 
     loadGitDiff: async (path) => {
+      const key = placeKey(get().place);
       set({ gitDiffPath: path, loadingDiff: true });
       const reply = await get().sendCommand({ type: "git_diff", path });
+      if (placeKey(get().place) !== key || get().gitDiffPath !== path) return;
       set({ loadingDiff: false });
       if (reply.type === "git_diff") {
         set({ gitDiffText: reply.diff ?? "", gitDiffTruncated: Boolean(reply.truncated) });
       }
     },
 
-    commitGit: async (message, push) => {
+    commitGit: async (message, push, paths) => {
       const trimmed = message.trim();
-      if (!trimmed) return false;
-      const reply = await get().sendCommand({ type: "git_commit", message: trimmed, push });
+      if (!trimmed || !paths.length) return false;
+      const reply = await get().sendCommand({ type: "git_commit", message: trimmed, push, paths });
       if (reply.type === "git_commit") {
         const copy = getCopy(get().locale);
+        const failedPush = push && !reply.pushed;
         get().toast(
-          reply.pushed ? copy.diff.committedPushed(reply.hash) : copy.diff.committed(reply.hash),
-          "success",
+          failedPush ? copy.diff.pushFailed(reply.hash) :
+            reply.pushed ? copy.diff.committedPushed(reply.hash) : copy.diff.committed(reply.hash),
+          failedPush ? "error" : "success",
         );
         await get().refreshGit();
         return true;

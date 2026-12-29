@@ -1,15 +1,15 @@
 import { getVersion, setDockVisibility } from "@tauri-apps/api/app";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { api, type DesktopSettings } from "../api";
-import { desktopPlatform } from "./platform";
+import { desktop } from "./platform";
 
 export function hasNativeAppLifecycle(): boolean {
-  return isTauri();
+  return desktop.native;
 }
 
 export function hasDockVisibilitySetting(): boolean {
-  return hasNativeAppLifecycle() && desktopPlatform() === "macos";
+  return desktop.dockVisibility;
 }
 
 export async function currentAppVersion(): Promise<string> {

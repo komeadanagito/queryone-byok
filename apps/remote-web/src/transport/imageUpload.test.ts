@@ -60,14 +60,29 @@ it("cancels all staged uploads after a rejected chunk and leaves the draft intac
   expect(useRemoteStore.getState().draftTextByKey).toEqual(draft);
 });
 
-it("shows a single actionable warning when another Codex client owns the thread", () => {
+it("a writer error never tells the user to close or fork a synchronized Codex thread", () => {
   vi.stubGlobal("window", { setTimeout: vi.fn() });
   const store = useRemoteStore.getInitialState();
   useRemoteStore.setState({ locale: "zh", toasts: [] });
   for (let i = 0; i < 2; i++) store.toast("provider error: codex: thread abc already has an active writer", "error");
   const notices = useRemoteStore.getState().toasts;
   expect(notices).toHaveLength(1);
-  expect(notices[0].text).toContain("对话分支");
+  expect(notices[0].text).toContain("原会话");
+  expect(notices[0].text).not.toMatch(/关闭|分支/);
+});
+
+it("a native queue receipt replaces the sending preview until the original Codex echo", async () => {
+  send.mockResolvedValueOnce({type: "done", queued: true});
+  expect(await useRemoteStore.getState().sendPrompt("look")).toBe(true);
+  expect(useRemoteStore.getState().rows).toEqual([]);
+  expect(send).toHaveBeenCalledExactlyOnceWith({type:"send",session:"codex:one",text:"look"});
+});
+
+it("an uncertain queue receipt asks the user to check the original session before resending", () => {
+  vi.stubGlobal("window", { setTimeout: vi.fn() });
+  useRemoteStore.setState({ locale: "zh", toasts: [] });
+  useRemoteStore.getInitialState().toast("provider error: codex: thread/queue/add did not confirm this message", "error");
+  expect(useRemoteStore.getState().toasts[0].text).toMatch(/核对原会话/);
 });
 
 it("binds ordinary sends to the original agent session and keeps rejected drafts", async () => {
@@ -116,6 +131,29 @@ it.each(["zh", "en"] as const)("explains how to sign into Antigravity on the hos
   expect(await useRemoteStore.getState().sendPrompt("look")).toBe(false);
   expect(useRemoteStore.getState().draftTextByKey).toEqual(draft);
   expect(useRemoteStore.getState().toasts[0].text).toContain(locale === "zh" ? "电脑上运行 agy login" : "agy login on the host");
+});
+
+it("an external stop names the displayed turn without sending or discarding the draft", async () => {
+  useRemoteStore.setState({
+    chat: {type:"chat", session:"codex:one", agent:"codex", running:true, externalRunning:true, externalTurnId:"live"},
+  });
+  const { chat, stopGeneration } = useRemoteStore.getState();
+  await stopGeneration(chat);
+  expect(send).toHaveBeenCalledExactlyOnceWith({type:"stop",session:"codex:one",turnId:"live"});
+  expect(useRemoteStore.getState().draftTextByKey).toEqual(draft);
+  expect(useRemoteStore.getState().chat?.running).toBe(true);
+});
+
+it("a late stop click cannot interrupt the next turn or a newly managed session", async () => {
+  const displayed = {
+    type: "chat", session: "codex:one", agent: "codex", running: true,
+    externalRunning: true, externalTurnId: "previous",
+  } as const;
+  for (const next of [{ externalTurnId: "next" }, { externalRunning: false, externalTurnId: undefined }]) {
+    useRemoteStore.setState({ chat: { ...displayed, ...next } });
+    await useRemoteStore.getState().stopGeneration(displayed);
+    expect(send).not.toHaveBeenCalled();
+  }
 });
 
 it("never resends a terminal command as a model prompt after losing the terminal", async () => {

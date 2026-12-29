@@ -2,14 +2,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 const base = process.env.QUERYONE_TEST_CONSOLE;
+test("Windows and macOS can move and resize only the loopback dashboard", () => {
+  const capability = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/dashboard.json", import.meta.url), "utf8"));
+  assert.deepEqual(capability.platforms.sort(), ["macOS", "windows"]);
+  assert.deepEqual(capability.webviews, ["dashboard"]);
+  assert.deepEqual(capability.remote.urls, ["http://127.0.0.1:*"]);
+  assert.deepEqual(capability.permissions.sort(), [
+    "core:window:allow-current-monitor",
+    "core:window:allow-outer-position",
+    "core:window:allow-set-position",
+    "core:window:allow-set-size",
+  ]);
+});
+
+const browserEngine = process.platform === "win32" ? "chromium" : "webkit";
+const desktop = process.env.QUERYONE_TEST_DESKTOP;
+test("the desktop publishes official quota states and handles sidebar session links", { skip: !desktop }, async (t) => {
+  const browser = await createRequire(import.meta.url)("playwright")[browserEngine].launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: "zh-CN" });
+  await page.goto(desktop + "/__byok-api__/#/tray");
+  const result = await page.request.post(desktop + "/__byok-api__/api/desktop/show-session", {
+    data: { session: "" },
+  });
+  assert.equal(result.status(), 400, "invalid session must reach the desktop handler");
+  await page.locator("nav canvas[data-pet]").last().waitFor();
+  assert.equal(await page.locator("nav canvas[data-pet]").count(), 5);
+  for (const id of ["codex", "claude_code", "antigravity"]) {
+    await page.locator('nav button[data-agent="' + id + '"]').click();
+    await page.locator('aside > [data-for="' + id + '"] section').waitFor();
+    await page.getByText("查询中…").waitFor({ state: "detached", timeout: 20000 });
+  }
+});
+
 test(
   "tray shows cached official quotas above running tasks without contacting providers",
   { skip: !base },
   async (t) => {
     const browser = await createRequire(import.meta.url)(
       "playwright",
-    ).webkit.launch();
+    )[browserEngine].launch();
     t.after(() => browser.close());
     const page = await browser.newPage({
       locale: "zh-CN",
@@ -78,8 +113,7 @@ test(
         return route.fulfill({ json: [] });
       }
       return route.fulfill({
-        path: new URL("../dist/" + (path || "index.html"), import.meta.url)
-          .pathname,
+        path: fileURLToPath(new URL("../dist/" + (path || "index.html"), import.meta.url)),
       });
     });
     await page.goto(base + "/__byok-api__/#/tray");
@@ -317,7 +351,7 @@ test(
   async (t) => {
     const browser = await createRequire(import.meta.url)(
       "playwright",
-    ).webkit.launch();
+    )[browserEngine].launch();
     t.after(() => browser.close());
     const page = await browser.newPage({
       viewport: { width: 390, height: 700 },
@@ -352,12 +386,12 @@ test(
     await page.routeWebSocket("**/agent/ws", () => {});
     await page.route("**/__byok-api__/**", (r) =>
       r.fulfill({
-        path: new URL(
+        path: fileURLToPath(new URL(
           "../dist/" +
             (new URL(r.request().url()).pathname.split("/__byok-api__/")[1] ||
               "index.html"),
           import.meta.url,
-        ).pathname,
+        )),
       }),
     );
     await page.route("**/__byok-api__/api/**", (r) => r.fulfill({ json: {} }));

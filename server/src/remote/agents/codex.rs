@@ -1,5 +1,9 @@
 //! Drives Codex via `codex app-server` JSON-RPC 2.0 over stdio.
+#[cfg(test)]
+mod cli_integration;
+pub(super) mod interrupt;
 mod live;
+mod queue;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use parking_lot::Mutex;
@@ -364,6 +368,17 @@ fn last_activity(mut reader: impl std::io::BufRead) -> Option<bool> {
     live
 }
 
+fn initialize_params() -> Value {
+    json!({
+        "clientInfo": {
+            "name": "cursor-byok",
+            "title": "Cursor BYOK",
+            "version": env!("CARGO_PKG_VERSION"),
+        },
+        "capabilities": { "experimentalApi": true }
+    })
+}
+
 impl CodexDriver {
     pub fn is_available(&self) -> bool {
         resolve_executable("codex").is_some()
@@ -398,20 +413,10 @@ impl CodexDriver {
             .ok_or_else(|| Error::Config("codex CLI is not installed on PATH".into()))?;
         let cmd = build_command(&exe, &["app-server"], None);
         let (rpc, mut incoming, mut child) = JsonRpcProcess::spawn(cmd, "codex")?;
-        let init_params = json!({
-            "clientInfo": {
-                "name": "cursor-byok",
-                "title": "Cursor BYOK",
-                "version": env!("CARGO_PKG_VERSION"),
-            },
-            "capabilities": {
-                "experimentalApi": true
-            }
-        });
         let init_result = tokio::select! {
             biased;
             () = self.state.shutdown.cancelled() => Err(Error::Config("Agent workspace is shutting down".into())),
-            res = rpc.request("initialize", init_params) => res,
+            res = rpc.request("initialize", initialize_params()) => res,
         };
         if let Err(error) = init_result.and_then(|_| rpc.notify("initialized", json!({}))) {
             child.terminate().await;
@@ -600,6 +605,14 @@ impl CodexDriver {
                             observed.insert(raw_id.into(), next);
                             drop(observed);
                             if !events.is_empty() {
+                                for event in &events {
+                                    if let Some(client) = event["item"]["client_id"]
+                                        .as_str()
+                                        .filter(|_| event["item"]["type"] == "UserMessage")
+                                    {
+                                        guard.codex_queue.retain(|entry| entry["id"] != client);
+                                    }
+                                }
                                 live::apply(raw_id, &mut guard.transcript, events);
                                 guard.updated_ms = now_ms();
                                 guard.bump();
@@ -623,6 +636,13 @@ impl CodexDriver {
         let turns = thread["turns"]
             .as_array()
             .ok_or_else(|| Error::Provider("codex thread/read missing turns".into()))?;
+        let has_queue = !shared.lock().codex_queue.is_empty();
+        let confirmed = has_queue.then(|| queue::confirmed_inputs(turns));
+        let last_turn = turns
+            .last()
+            .and_then(|turn| turn["id"].as_str())
+            .unwrap_or_default()
+            .to_owned();
         let mut live = thread["status"]["type"] == "active"
             || turns
                 .last()
@@ -671,7 +691,7 @@ impl CodexDriver {
             transcript.context.codex(&used, limit);
         }
         if live {
-            transcript.start_turn(raw_id.to_owned())
+            transcript.start_turn(last_turn)
         }
         self.state
             .sessions
@@ -707,10 +727,19 @@ impl CodexDriver {
             guard.model = observed_model;
         }
         guard.observing_codex = true;
+        if let Some(confirmed) = confirmed {
+            guard.codex_queue.retain(|entry| {
+                entry["id"]
+                    .as_str()
+                    .is_some_and(|id| !confirmed.contains(id))
+            });
+        }
         guard.transcript = transcript;
         guard.bump();
         drop(guard);
         if discover {
+            let (driver, id, session) = (self.clone(), raw_id.to_owned(), shared.clone());
+            tokio::spawn(async move { driver.refresh_queue(&id, &session).await });
             discover_context(rpc, shared);
         }
         Ok(())
@@ -1620,6 +1649,34 @@ mod tests {
     }
     use super::*;
 
+    impl CodexDriver {
+        fn fixture(&self, respond: impl FnMut(&str, &Value) -> Result<Value> + Send + 'static) {
+            *self.state.client.lock() = Some(CodexConnection {
+                rpc: JsonRpcProcess::fixture(respond),
+                child: Arc::default(),
+            });
+        }
+    }
+
+    impl AgentHub {
+        pub(in crate::remote) async fn observe_test_codex(
+            &self,
+            workspace: &str,
+            respond: impl FnMut(&str, &Value) -> Result<Value> + Send + 'static,
+        ) -> SharedSession {
+            let shared = self.get_or_create_session(
+                "codex:t",
+                AgentKind::Codex,
+                workspace.into(),
+                "test thread".into(),
+            );
+            shared.lock().open = true;
+            self.inner.codex.fixture(respond);
+            self.inner.codex.attach("t", &shared).await.unwrap();
+            shared
+        }
+    }
+
     #[test]
     fn terminal_screenshot_paths_are_replaced_by_attachment_counts() {
         let dir = tempfile::tempdir().unwrap();
@@ -1761,6 +1818,149 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_live_rollout_supplies_the_exact_turn_to_interrupt_and_forgets_it_on_abort() {
+        let mut transcript = Transcript::default();
+        live::apply(
+            "thread",
+            &mut transcript,
+            vec![json!({"type":"task_started","turn_id":"turn-a"})],
+        );
+        assert_eq!(transcript.running(), Some("turn-a"));
+        live::apply(
+            "thread",
+            &mut transcript,
+            vec![json!({"type":"turn_aborted","turn_id":"turn-a"})],
+        );
+        assert_eq!(transcript.running(), None);
+        live::apply(
+            "thread",
+            &mut transcript,
+            vec![json!({"type":"task_started","turn_id":"turn-b"})],
+        );
+        assert_eq!(transcript.running(), Some("turn-b"));
+    }
+
+    #[test]
+    fn live_windows_commands_show_the_arguments_and_the_completed_output_together() {
+        let event = json!({"type":"item_completed","item":{
+            "type":"CommandExecution","id":"run","status":"completed",
+            "command":["powershell.exe","-Command","echo Hello World"],
+            "aggregated_output":"Hello World\r\n"
+        }});
+        let mut transcript = Transcript::default();
+        live::apply("t", &mut transcript, vec![event]);
+        let tool = transcript.rows()[0].tool().unwrap();
+        assert!(
+            tool.command.contains("echo Hello World"),
+            "{}",
+            tool.command
+        );
+        assert_eq!(tool.output.trim(), "Hello World");
+    }
+
+    #[tokio::test]
+    async fn an_echo_retires_only_its_own_queue_entry_in_the_same_history_update() {
+        use std::io::Write;
+        let driver = CodexDriver::default();
+        let hub = AgentHub::new();
+        let shared =
+            hub.get_or_create_session("codex:t", AgentKind::Codex, "/tmp".into(), String::new());
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        {
+            let mut session = shared.lock();
+            session.open = true;
+            session.observing_codex = true;
+            session.codex_queue = vec![
+                json!({"id":"a","text":"same"}),
+                json!({"id":"b","text":"same"}),
+            ];
+        }
+        driver.state.observed.lock().insert(
+            "t".into(),
+            live::Cursor {
+                path: file.path().into(),
+                modified: std::time::SystemTime::UNIX_EPOCH,
+                offset: 0,
+            },
+        );
+        let echo = json!({"type":"event_msg","payload":{"type":"item_completed","item":{
+            "type":"UserMessage","client_id":"a","content":[{"type":"text","text":"same"}]
+        }}});
+        writeln!(file, "{echo}").unwrap();
+        driver.state.shutdown.cancel();
+        driver.attach("t", &shared).await.unwrap();
+        let snapshot = shared.lock().snapshot();
+        assert_eq!(snapshot.rows.len(), 1);
+        assert_eq!(
+            snapshot.status["codexQueue"],
+            json!([{"id":"b","text":"same"}])
+        );
+    }
+
+    #[tokio::test]
+    async fn reconnect_reconciles_native_receipts_with_history_without_exposing_image_data() {
+        let driver = CodexDriver::default();
+        let hub = AgentHub::new();
+        let shared =
+            hub.get_or_create_session("codex:t", AgentKind::Codex, "/tmp".into(), String::new());
+        shared.lock().open = true;
+        let mut listed = false;
+        driver.fixture(move |method, _| match method {
+            "thread/queue/list" if !listed => {
+                listed = true;
+                Ok(json!({"data":[
+                    {"clientUserMessageId":"a","input":[{"type":"text","text":"same"}]},
+                    {"clientUserMessageId":"b","input":[{"type":"text","text":"same"},{"type":"image","url":"data:image/png;base64,private"}]}
+                ]}))
+            }
+            "thread/read" => Ok(json!({"thread":{"turns":[{"items":[
+                {"type":"userMessage","clientId":"a","content":[{"type":"text","text":"same"}]}
+            ]}]}})),
+            "thread/queue/list" => Ok(json!({"data":[]})),
+            _ => panic!("unexpected {method}"),
+        });
+        driver.refresh_queue("t", &shared).await;
+        assert_eq!(shared.lock().codex_queue.len(), 2);
+        driver.attach("t", &shared).await.unwrap();
+        let snapshot = shared.lock().snapshot();
+        assert_eq!(snapshot.rows[0].text(), "same");
+        assert_eq!(
+            snapshot.status["codexQueue"],
+            json!([{"id":"b","text":"same","images":1}])
+        );
+        driver.refresh_queue("t", &shared).await;
+        assert!(
+            shared.lock().codex_queue.is_empty(),
+            "the original client cancelled the remaining message"
+        );
+    }
+
+    #[tokio::test]
+    async fn losing_desktop_access_during_a_writer_conflict_prevents_native_queue_delivery() {
+        let driver = CodexDriver::default();
+        let hub = AgentHub::new();
+        let shared =
+            hub.get_or_create_session("codex:t", AgentKind::Codex, "/tmp".into(), String::new());
+        shared.lock().observing_codex = true;
+        let grant = CancellationToken::new();
+        let cancel = grant.clone();
+        driver.fixture(move |method, _| {
+            assert_eq!(method, "thread/resume");
+            cancel.cancel();
+            Err(Error::Provider(
+                "codex: thread t already has an active writer".into(),
+            ))
+        });
+        let prompt = Prompt {
+            grant: &grant,
+            ..Prompt::text("not authorized")
+        };
+        let result = driver.queue_if_external("t", &shared, prompt).await;
+        assert!(matches!(result, Err(Error::Config(_))));
+        assert!(shared.lock().codex_queue.is_empty());
+    }
+
     #[tokio::test]
     async fn terminal_appends_are_visible_once_without_rereading_the_thread() {
         use std::io::Write;
@@ -1803,16 +2003,9 @@ mod tests {
     #[tokio::test]
     async fn rotated_history_follows_the_newest_file_even_when_the_previous_file_is_unchanged() {
         let driver = CodexDriver::default();
-        let script = r#"
-            read -r line
-            echo '{"id":1,"result":{"data":[{"id":"t","path":"new","updatedAt":20},{"id":"t","path":"old","updatedAt":10}]}}'
-        "#;
-        let mut cmd = build_command(std::path::Path::new("/bin/sh"), &["-ec", script], None);
-        cmd.env_clear();
-        let (rpc, _incoming, child) = JsonRpcProcess::spawn(cmd, "fixture").unwrap();
-        *driver.state.client.lock() = Some(CodexConnection {
-            rpc,
-            child: Arc::new(AsyncMutex::new(Some(child))),
+        driver.fixture(|method, _| {
+            assert_eq!(method, "thread/list");
+            Ok(json!({"data":[{"id":"t","path":"new","updatedAt":20},{"id":"t","path":"old","updatedAt":10}]}))
         });
         driver.state.observed.lock().insert(
             "t".into(),
@@ -1831,20 +2024,12 @@ mod tests {
     #[tokio::test]
     async fn external_writer_history_refreshes_without_claiming_the_thread() {
         let driver = CodexDriver::default();
-        let script = r#"
-            for n in 1 2; do
-              read -r line
-              case "$line" in *thread/read*) ;; *) exit 1;; esac
-              if [ "$n" = 1 ]; then status=inProgress; else status=completed; fi
-              echo '{"id":'$n',"result":{"thread":{"turns":[{"status":"'$status'","items":[{"type":"agentMessage","text":"reply'$n'"}]}]}}}'
-            done
-        "#;
-        let mut cmd = build_command(std::path::Path::new("/bin/sh"), &["-ec", script], None);
-        cmd.env_clear();
-        let (rpc, _incoming, child) = JsonRpcProcess::spawn(cmd, "fixture").unwrap();
-        *driver.state.client.lock() = Some(CodexConnection {
-            rpc,
-            child: Arc::new(AsyncMutex::new(Some(child))),
+        let mut n = 0;
+        driver.fixture(move |method, _| {
+            assert_eq!(method, "thread/read");
+            n += 1;
+            let status = if n == 1 { "inProgress" } else { "completed" };
+            Ok(json!({"thread":{"turns":[{"status":status,"items":[{"type":"agentMessage","text":format!("reply{n}")}]}]}}))
         });
         let hub = AgentHub::new();
         let shared =
@@ -1870,20 +2055,13 @@ mod tests {
     #[tokio::test]
     async fn losing_access_during_thread_resume_must_not_start_the_queued_turn() {
         let driver = CodexDriver::default();
-        let script = r#"
-            read -r line
-            case "$line" in *thread/resume*) ;; *) exit 1;; esac
-            echo '{"id":1,"result":{}}'
-            read -r line
-            case "$line" in *turn/start*'"text":"desktop"'*) ;; *) exit 1;; esac
-            echo '{"id":2,"result":{"turn":{"id":"local"}}}'
-        "#;
-        let mut cmd = build_command(std::path::Path::new("/bin/sh"), &["-ec", script], None);
-        cmd.env_clear();
-        let (rpc, _incoming, child) = JsonRpcProcess::spawn(cmd, "fixture").unwrap();
-        *driver.state.client.lock() = Some(CodexConnection {
-            rpc,
-            child: Arc::new(AsyncMutex::new(Some(child))),
+        driver.fixture(|method, params| match method {
+            "thread/resume" => Ok(json!({})),
+            "turn/start" => {
+                assert_eq!(params["input"][0]["text"], "desktop");
+                Ok(json!({"turn":{"id":"local"}}))
+            }
+            _ => panic!("unexpected request {method}"),
         });
         let hub = AgentHub::new();
         let shared =

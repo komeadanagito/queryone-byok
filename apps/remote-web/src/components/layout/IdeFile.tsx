@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 export function language(path: string) {
+  if (/(^|[\\/])(?:dockerfile|containerfile)(?:\..*)?$/i.test(path)) return "Dockerfile";
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   return (
     (
@@ -35,6 +36,10 @@ export function language(path: string) {
         yaml: "YAML",
         yml: "YAML",
         sh: "Shell",
+        bash: "Shell",
+        zsh: "Shell",
+        ps1: "PowerShell",
+        go: "Go",
       } as Record<string, string>
     )[ext] ?? "Plain Text"
   );
@@ -68,5 +73,5 @@ export function IdeFile({ path }: { path: string }) {
                       YAML: [Settings, "#997fc1"],
                     } as Record<string, [typeof Info, string]>
                   )[language(path)] ?? [FileCode2, "#88919a"]);
-  return <Icon size={14} className="shrink-0" style={{ color: tint }} />;
+  return <Icon size={15} strokeWidth={1.7} className="shrink-0" style={{ color: tint }} />;
 }

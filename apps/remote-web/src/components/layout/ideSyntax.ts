@@ -1,36 +1,49 @@
 //! Loads only the parser needed by the opened file.
 import { language } from "./IdeFile";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 export const syntax = syntaxHighlighting(
   HighlightStyle.define([
     {
       tag: [tags.keyword, tags.modifier, tags.heading],
-      color: "light-dark(#964bb2,#da9aed)",
+      color: "light-dark(#0033b3,#cf8e6d)",
+      fontWeight: "600",
     },
     {
       tag: [tags.string, tags.attributeValue],
-      color: "light-dark(#a44830,#e7a78b)",
+      color: "light-dark(#067d17,#6aab73)",
     },
     {
       tag: [tags.function(tags.variableName), tags.tagName],
-      color: "light-dark(#235fa7,#85bdff)",
+      color: "light-dark(#00627a,#56a8f5)",
     },
     {
-      tag: [tags.typeName, tags.className, tags.number, tags.bool],
-      color: "light-dark(#147669,#81d5be)",
+      tag: [tags.typeName, tags.className],
+      color: "light-dark(#7a3e9d,#c77dbb)",
     },
+    { tag: [tags.number, tags.bool], color: "light-dark(#1750eb,#2aacb8)" },
     {
       tag: tags.comment,
-      color: "light-dark(#77857b,#91a392)",
-      fontStyle: "italic",
+      color: "light-dark(#818594,#858991)",
     },
-    { tag: tags.propertyName, color: "light-dark(#865225,#dcb884)" },
+    { tag: [tags.propertyName, tags.attributeName], color: "light-dark(#871094,#c77dbb)" },
   ]),
 );
 export async function parser(path: string) {
   const type = language(path);
   switch (type) {
+    case "Dockerfile":
+      return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/dockerfile")).dockerFile);
+    case "Shell":
+      return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/shell")).shell);
+    case "PowerShell":
+      return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/powershell")).powerShell);
+    case "Go":
+      return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/go")).go);
+    case "TOML":
+      return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/toml")).toml);
+    case "YAML":
+      return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/yaml")).yaml);
     case "Rust":
       return (await import("@codemirror/lang-rust")).rust();
     case "Python":
