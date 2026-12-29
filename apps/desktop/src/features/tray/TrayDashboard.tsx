@@ -1,6 +1,6 @@
 //! Displays host quotas and reviews live approval requests from the macOS edge sidebar.
 import { tasks as projectTasks } from "../../../../agent-hud";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { applyTheme, isThemeId } from "../../shared/theme/theme";
 import { isTauri } from "@tauri-apps/api/core";
 import {
@@ -15,6 +15,64 @@ import { claudeIcon, openAiIcon, openCodeIcon } from "../../shared/ui/icons";
 import cursor from "../../shared/assets/icons/cursor.svg";
 import antigravity from "../../shared/assets/icons/antigravity.svg";
 import styles from "./TrayDashboard.module.scss";
+
+import { petTheme } from "../../../../agent-avatars";
+import {
+  animatePet,
+  agents as sprites,
+  type Action,
+} from "../../../../agent-avatars/motion";
+
+function TaskPet({
+  agent,
+  task,
+}: {
+  agent: string;
+  task?: ReturnType<typeof projectTasks>[number];
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const theme = useSyncExternalStore(petTheme.subscribe, petTheme.get);
+  const activity = task?.activity;
+  const action: Action =
+    task?.state === "waiting"
+      ? "wait"
+      : task?.state === "completed"
+        ? "done"
+        : task?.state === "failed"
+          ? "error"
+          : task?.state !== "running"
+            ? "idle"
+            : activity === "edit" ||
+                activity === "search" ||
+                activity === "read" ||
+                activity === "run" ||
+                activity === "tool" ||
+                activity === "reply" ||
+                activity === "plan"
+              ? activity
+              : "think";
+  useEffect(() => {
+    if (ref.current) {
+      const sprite = sprites.indexOf(agent);
+      return animatePet(
+        ref.current,
+        sprite < 0 ? 0 : sprite,
+        action,
+        theme,
+      );
+    }
+  }, [agent, action, theme, task?.id]);
+  return (
+    <canvas
+      ref={ref}
+      width={96}
+      height={96}
+      data-pet={agent}
+      data-action={action}
+      aria-hidden="true"
+    />
+  );
+}
 
 const agents = [
   { id: "cursor", mark: { src: cursor }, name: "Grok Build" },
@@ -517,7 +575,7 @@ export function TrayDashboard() {
                   />
                 )}
               </svg>
-              <Icon {...item.mark} size="1.25em" />
+              <TaskPet agent={item.id} task={task} />
               {phase && <i data-phase={phase} />}
             </button>
           );
@@ -533,7 +591,7 @@ export function TrayDashboard() {
           }}
         >
           <header>
-            <Icon {...agent.mark} size="1.25em" />
+            <TaskPet agent={agent.id} task={lead} />
             <b>{agent.name}</b>
             {lead && <small>{labels[lead.state]}</small>}
             <button onClick={fold} aria-label={t("收起")}>
