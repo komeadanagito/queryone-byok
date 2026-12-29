@@ -1,6 +1,6 @@
 [package]
 name = "queryone-byok-desktop"
-version = "1.0.13"
+version = "1.0.4"
 edition = "2021"
 publish = false
 
