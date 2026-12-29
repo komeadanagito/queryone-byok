@@ -794,3 +794,25 @@
 @media (prefers-reduced-motion: no-preference) {
   [data-ide-toolbar] button.rounded-full { animation: settle 360ms ease-out; }
 }
+
+[data-files] button[aria-current] {
+  height: 22px;
+  padding: 0 16px;
+  border-radius: 0;
+}
+[data-project-ide] .cm-editor {
+  color-scheme: light;
+  outline: none;
+  --ide-line: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+.dark [data-project-ide] .cm-editor {color-scheme: dark;}
+[data-project-ide] .cm-editor.cm-focused {outline:none;}
+[data-project-ide] .cm-editor .cm-scroller {
+  font: 13px/1.48 "SF Mono", Menlo, Consolas, monospace;
+}
+[data-project-ide] .cm-editor .cm-content {padding-block: 10px;}
+[data-project-ide] .cm-editor .cm-gutter {color:color-mix(in srgb,currentColor 43%,transparent);}
+[data-project-ide] .cm-editor .cm-lineNumbers .cm-gutterElement {min-width:42px;padding-right:8px;}
+[data-project-ide] .cm-editor .cm-activeLine {background:var(--ide-line);}
+[data-project-ide] .cm-editor .cm-activeLineGutter {background:transparent;color:var(--foreground);}
+[data-project-ide] .cm-editor .cm-foldGutter {width:16px;}

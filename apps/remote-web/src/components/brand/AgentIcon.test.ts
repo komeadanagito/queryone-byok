@@ -43,3 +43,20 @@ it("uses WorkBuddy for its unbranded modes without hiding known models", () => {
 it("shows OpenCode branding on its own sessions", () => {
   expect(renderToStaticMarkup(createElement(AgentIcon, {agent:"opencode"}))).toContain('alt="OpenCode"');
 });
+
+it("keeps session branding independent of the composer pet", () => {
+  for (const [agent,logo] of Object.entries({cursor:"cursor",opencode:"opencode",claude_code:"claude-color",codex:"openai",antigravity:"antigravity"})) {
+    const html = renderToStaticMarkup(createElement(AgentIcon, { agent }));
+    expect(html).toContain(logo+".svg");
+    expect(html).not.toContain(".png");
+  }
+});
+
+it("keeps both composer modes and ignores unavailable themes", async () => {
+  const { petOptions, petTheme } = await import("../../../../agent-avatars");
+  expect(petOptions).toEqual(["pixel","still"]);
+  petTheme.set("still");
+  petTheme.set("missing");
+  expect(petTheme.get()).toBe("still");
+  petTheme.set("pixel");
+});

@@ -23,6 +23,7 @@
     "allow-workspace-terminal",
     "allow-workspace-browser",
     "allow-workspace-preview",
+    "allow-workspace-save",
     "allow-check-portable-update",
     "allow-install-portable-update",
     "clipboard-manager:allow-write-text",

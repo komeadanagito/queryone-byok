@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+import { petTheme, petOptions, type PetTheme } from "../../../../agent-avatars";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -29,6 +31,7 @@ import { themeOptions } from "../../shared/theme/theme";
 import styles from "./SettingsPage.module.scss";
 
 export function SettingsPage() {
+  const petStyle = useSyncExternalStore(petTheme.subscribe, petTheme.get, petTheme.get);
   const { detailed, ports, theme } = useAppStore();
   const { preference, locale } = useI18n();
   const message = useMessage();
@@ -307,6 +310,19 @@ export function SettingsPage() {
                 {id === "default-dark" ? t("暗色") : t("亮色")}
               </button>
             ))}
+          </div>
+        </div>
+        <div className={styles.settingRow}>
+          <div className={styles.settingCopy}>
+            <strong>{t("宠物主题")}</strong>
+          </div>
+          <div className={styles.languageControl}>
+            <Select value={petStyle} ariaLabel={t("宠物主题")}
+              options={petOptions.map(value => ({
+                value, label: ({ pixel: t("像素"), still: t("静态像素") } satisfies Record<PetTheme, string>)[value],
+              }))}
+              onChange={petTheme.set}
+            />
           </div>
         </div>
         <div className={styles.settingRow}>

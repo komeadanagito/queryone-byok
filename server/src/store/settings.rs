@@ -841,12 +841,30 @@ impl Store {
         Ok(settings)
     }
 
+    pub async fn desktop_service_port(url: &str) -> Result<Option<u16>> {
+        let options = url.parse::<sqlx::sqlite::SqliteConnectOptions>()?;
+        if !options.get_filename().try_exists()? {
+            return Ok(None);
+        }
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options.read_only(true))
+            .await?;
+        let port = Self::read_ports(&pool).await?.service_port;
+        pool.close().await;
+        Ok((port != 0).then_some(port))
+    }
+
     pub async fn port_settings(&self) -> Result<PortSettings> {
+        Self::read_ports(&self.pool).await
+    }
+
+    async fn read_ports(pool: &sqlx::SqlitePool) -> Result<PortSettings> {
         let value = sqlx::query_scalar::<_, String>(
             "SELECT value_json FROM service_settings WHERE setting_key = ?",
         )
         .bind(PORT_SETTINGS_KEY)
-        .fetch_optional(&self.pool)
+        .fetch_optional(pool)
         .await?;
         value
             .map(|value| serde_json::from_str(&value).map_err(Into::into))
@@ -1261,4 +1279,17 @@ mod tests {
             .unwrap();
         assert_eq!(reloaded, saved);
     }
+}
+
+#[tokio::test]
+async fn discovering_a_missing_desktop_service_never_creates_a_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("missing.sqlite");
+    assert_eq!(
+        Store::desktop_service_port(&format!("sqlite://{}", path.display()))
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(!path.exists());
 }

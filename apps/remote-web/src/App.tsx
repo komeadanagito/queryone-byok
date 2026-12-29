@@ -20,6 +20,7 @@ import { GateScreen, ToastHost } from "~/components/overlays/GateAndToasts";
 import { Spinner } from "~/components/ui/primitives";
 import { applyThemeToDom } from "~/lib/theme";
 import { useMobileStore } from "~/transport/mobileStore";
+import { isDesktopEmbed } from "~/transport/link";
 import { useRemoteStore } from "~/transport/store";
 
 const ProjectIde = lazy(() => import("~/components/layout/ProjectIde").then(m => ({ default: m.ProjectIde })));
@@ -38,6 +39,23 @@ export function App() {
   const mobileMode = useMobileStore((s) => s.mobileMode);
   const mobileView = useMobileStore((s) => s.view);
   const initMobile = useMobileStore((s) => s.initMobile);
+
+  useEffect(() => {
+    if (!overview || !isDesktopEmbed() || !window.frameElement) return;
+    const host = window.parent;
+    function followSidebar() {
+      const [route, query] = host.location.hash.split("?");
+      if (route !== "#/remote/agent") return;
+      const id = new URLSearchParams(query).get("session");
+      if (!id || !overview?.workspaces.some(w => w.chats.some(c => c.id === id))) return;
+      host.history.replaceState(host.history.state, "", route);
+      const store = useRemoteStore.getState();
+      if (store.place?.kind !== "session" || store.place.session !== id) store.selectSession(id);
+    }
+    followSidebar();
+    host.addEventListener("hashchange", followSidebar);
+    return () => host.removeEventListener("hashchange", followSidebar);
+  }, [overview]);
 
   // Update tab title with waiting-for-approval badge count
   useEffect(() => {

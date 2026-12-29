@@ -176,7 +176,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 911,
+          "line": 912,
           "column": 54
         }
       ]
@@ -190,7 +190,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 966,
+          "line": 967,
           "column": 38
         }
       ]
@@ -236,7 +236,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1092,
+          "line": 1093,
           "column": 24
         },
         {
@@ -271,7 +271,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 235,
+          "line": 238,
           "column": 51
         },
         {
@@ -305,7 +305,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 160,
+          "line": 150,
           "column": 5
         }
       ]
@@ -344,7 +344,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1201,
+          "line": 1202,
           "column": 32
         }
       ]
@@ -370,6 +370,18 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 356,
           "column": 21
+        }
+      ]
+    },
+    "07161a3bf2c5938e": {
+      "source": "工作日",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 93,
+          "column": 37
         }
       ]
     },
@@ -442,6 +454,18 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 263,
           "column": 12
+        }
+      ]
+    },
+    "08b75a8a0443554e": {
+      "source": "静态像素",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 322,
+          "column": 57
         }
       ]
     },
@@ -522,7 +546,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1154,
+          "line": 1155,
           "column": 16
         }
       ]
@@ -549,7 +573,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1022,
+          "line": 1023,
           "column": 29
         }
       ]
@@ -617,18 +641,6 @@
         }
       ]
     },
-    "0c00594c255decdf": {
-      "source": "近 12 个月",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 401,
-          "column": 21
-        }
-      ]
-    },
     "0c72229b7db0e1a9": {
       "source": "模型输出",
       "kind": "text",
@@ -670,7 +682,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1284,
+          "line": 1285,
           "column": 30
         }
       ]
@@ -793,7 +805,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 42,
+          "line": 43,
           "column": 42
         }
       ]
@@ -905,6 +917,11 @@
           "file": "features/remote/AuthorizedClients.tsx",
           "line": 48,
           "column": 119
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 615,
+          "column": 26
         }
       ]
     },
@@ -980,12 +997,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1295,
+          "line": 1296,
           "column": 42
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1474,
+          "line": 1475,
           "column": 42
         },
         {
@@ -1002,7 +1019,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1108,
+          "line": 1109,
           "column": 24
         }
       ]
@@ -1014,7 +1031,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1430,
+          "line": 1431,
           "column": 30
         }
       ]
@@ -1026,7 +1043,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 791,
+          "line": 792,
           "column": 15
         },
         {
@@ -1043,7 +1060,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 465,
+          "line": 466,
           "column": 13
         }
       ]
@@ -1055,7 +1072,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 904,
+          "line": 905,
           "column": 63
         },
         {
@@ -1111,7 +1128,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 958,
+          "line": 959,
           "column": 47
         }
       ]
@@ -1125,7 +1142,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 771,
+          "line": 772,
           "column": 17
         }
       ]
@@ -1202,7 +1219,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1384,
+          "line": 1385,
           "column": 34
         }
       ]
@@ -1271,6 +1288,35 @@
         }
       ]
     },
+    "193074a00ef47414": {
+      "source": "宠物主题",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 317,
+          "column": 22
+        },
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 320,
+          "column": 49
+        }
+      ]
+    },
+    "1940119f05716460": {
+      "source": "多",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 256,
+          "column": 14
+        }
+      ]
+    },
     "19658d9fa9aa8de4": {
       "source": "安装中…",
       "kind": "text",
@@ -1319,6 +1365,20 @@
           "file": "features/calls/CallsPage.tsx",
           "line": 101,
           "column": 115
+        }
+      ]
+    },
+    "1a009fb8a3326156": {
+      "source": "{count} 天",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 106,
+          "column": 11
         }
       ]
     },
@@ -1457,17 +1517,17 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 81,
+          "line": 84,
           "column": 42
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 240,
+          "line": 243,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 267,
+          "line": 270,
           "column": 58
         }
       ]
@@ -1527,12 +1587,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1455,
+          "line": 1456,
           "column": 37
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1459,
+          "line": 1460,
           "column": 32
         },
         {
@@ -1544,6 +1604,18 @@
           "file": "features/agents/AntigravityPage.tsx",
           "line": 453,
           "column": 31
+        }
+      ]
+    },
+    "1f0eb99b7ed094be": {
+      "source": "运行中",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 204,
+          "column": 14
         }
       ]
     },
@@ -1603,7 +1675,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 349,
+          "line": 339,
           "column": 17
         }
       ]
@@ -1615,7 +1687,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 153,
+          "line": 143,
           "column": 5
         }
       ]
@@ -1670,7 +1742,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 322,
+          "line": 338,
           "column": 43
         }
       ]
@@ -1694,7 +1766,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 150,
+          "line": 153,
           "column": 15
         }
       ]
@@ -1732,6 +1804,23 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 115,
           "column": 8
+        }
+      ]
+    },
+    "2392380adf51b472": {
+      "source": "请求已失效或无法处理",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 599,
+          "column": 17
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 645,
+          "column": 41
         }
       ]
     },
@@ -1828,6 +1917,18 @@
         }
       ]
     },
+    "24eb5e379e3faf50": {
+      "source": "按小时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 259,
+          "column": 33
+        }
+      ]
+    },
     "250d5b368d059013": {
       "source": "识图 MCP",
       "kind": "text",
@@ -1847,7 +1948,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1315,
+          "line": 1316,
           "column": 67
         }
       ]
@@ -1871,7 +1972,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 729,
+          "line": 730,
           "column": 15
         },
         {
@@ -1916,7 +2017,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1303,
+          "line": 1304,
           "column": 30
         }
       ]
@@ -1933,8 +2034,13 @@
         },
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 164,
+          "line": 154,
           "column": 7
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 206,
+          "column": 13
         }
       ]
     },
@@ -2033,7 +2139,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 307,
+          "line": 310,
           "column": 42
         }
       ]
@@ -2112,7 +2218,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1532,
+          "line": 1550,
           "column": 22
         },
         {
@@ -2132,7 +2238,7 @@
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 160,
+          "line": 161,
           "column": 105
         },
         {
@@ -2177,7 +2283,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 231,
+          "line": 234,
           "column": 81
         },
         {
@@ -2240,6 +2346,18 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 64,
           "column": 5
+        }
+      ]
+    },
+    "2d9d6090cc9fd98e": {
+      "source": "暂时不可用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 143,
+          "column": 13
         }
       ]
     },
@@ -2338,7 +2456,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 177,
+          "line": 180,
           "column": 15
         }
       ]
@@ -2381,7 +2499,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 409,
+          "line": 410,
           "column": 33
         },
         {
@@ -2410,12 +2528,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1099,
+          "line": 1100,
           "column": 35
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1533,
+          "line": 1551,
           "column": 23
         },
         {
@@ -2479,6 +2597,30 @@
         }
       ]
     },
+    "2fee4c95e27c82e4": {
+      "source": "无法读取 auth.json。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/AgentProviderPage.tsx",
+          "line": 1502,
+          "column": 27
+        }
+      ]
+    },
+    "30003ad423e4c2ec": {
+      "source": "深夜",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 94,
+          "column": 10
+        }
+      ]
+    },
     "300cb577254eaa90": {
       "source": "亮色",
       "kind": "text",
@@ -2486,7 +2628,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 307,
+          "line": 310,
           "column": 52
         }
       ]
@@ -2525,6 +2667,18 @@
         }
       ]
     },
+    "30bbca7c14899063": {
+      "source": "有用量的天数",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 97,
+          "column": 52
+        }
+      ]
+    },
     "316232a4ae1222a6": {
       "source": "余额 {amount}",
       "kind": "template",
@@ -2534,7 +2688,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1003,
+          "line": 1004,
           "column": 62
         }
       ]
@@ -2695,7 +2849,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 866,
+          "line": 867,
           "column": 76
         },
         {
@@ -2724,12 +2878,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1295,
+          "line": 1296,
           "column": 54
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1474,
+          "line": 1475,
           "column": 54
         }
       ]
@@ -2753,7 +2907,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 831,
+          "line": 832,
           "column": 9
         }
       ]
@@ -2860,12 +3014,12 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 208,
+          "line": 198,
           "column": 51
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 37,
+          "line": 38,
           "column": 29
         }
       ]
@@ -3037,20 +3191,6 @@
         }
       ]
     },
-    "3cfae5728b92b334": {
-      "source": "Token 用量：{tokens}",
-      "kind": "template",
-      "placeholders": [
-        "tokens"
-      ],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 131,
-          "column": 16
-        }
-      ]
-    },
     "3d13868593ae4eeb": {
       "source": "界面语言",
       "kind": "text",
@@ -3058,12 +3198,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 314,
+          "line": 330,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 320,
+          "line": 336,
           "column": 26
         }
       ]
@@ -3119,7 +3259,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1287,
+          "line": 1288,
           "column": 26
         }
       ]
@@ -3276,6 +3416,11 @@
           "file": "features/remote/RemoteControlPage.tsx",
           "line": 137,
           "column": 19
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 633,
+          "column": 18
         }
       ]
     },
@@ -3324,7 +3469,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1163,
+          "line": 1164,
           "column": 55
         },
         {
@@ -3343,7 +3488,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 448,
+          "line": 449,
           "column": 15
         },
         {
@@ -3394,7 +3539,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1420,
+          "line": 1421,
           "column": 30
         }
       ]
@@ -3471,12 +3616,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 295,
+          "line": 298,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 298,
+          "line": 301,
           "column": 73
         }
       ]
@@ -3528,7 +3673,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 466,
+          "line": 467,
           "column": 13
         }
       ]
@@ -3602,7 +3747,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1028,
+          "line": 1029,
           "column": 66
         }
       ]
@@ -3646,6 +3791,11 @@
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 66,
           "column": 68
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 601,
+          "column": 17
         }
       ]
     },
@@ -3683,7 +3833,7 @@
         },
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 335,
+          "line": 325,
           "column": 52
         },
         {
@@ -3954,7 +4104,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 578,
+          "line": 579,
           "column": 17
         }
       ]
@@ -3978,7 +4128,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 126,
+          "line": 127,
           "column": 9
         },
         {
@@ -4017,6 +4167,18 @@
         }
       ]
     },
+    "4f5fc08632ab95ca": {
+      "source": "活跃日平均",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 98,
+          "column": 10
+        }
+      ]
+    },
     "5061042e2053e0d7": {
       "source": "确定删除供应商「{name}」吗？若当前正在使用它，将自动切回官方默认配置。",
       "kind": "template",
@@ -4026,7 +4188,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1537,
+          "line": 1555,
           "column": 10
         }
       ]
@@ -4038,7 +4200,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1435,
+          "line": 1436,
           "column": 30
         }
       ]
@@ -4076,7 +4238,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 157,
+          "line": 158,
           "column": 70
         }
       ]
@@ -4100,7 +4262,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 262,
+          "line": 252,
           "column": 21
         }
       ]
@@ -4129,7 +4291,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 167,
+          "line": 157,
           "column": 5
         }
       ]
@@ -4155,7 +4317,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1425,
+          "line": 1426,
           "column": 30
         }
       ]
@@ -4179,7 +4341,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 229,
+          "line": 232,
           "column": 26
         }
       ]
@@ -4256,7 +4418,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1492,
+          "line": 1510,
           "column": 30
         }
       ]
@@ -4270,18 +4432,6 @@
           "file": "features/remote/AuthorizedClients.tsx",
           "line": 26,
           "column": 11
-        }
-      ]
-    },
-    "558ada6d138d4e15": {
-      "source": "按小时的分布",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 421,
-          "column": 17
         }
       ]
     },
@@ -4343,7 +4493,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1379,
+          "line": 1380,
           "column": 37
         }
       ]
@@ -4428,7 +4578,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 740,
+          "line": 741,
           "column": 17
         }
       ]
@@ -4609,8 +4759,13 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 956,
+          "line": 957,
           "column": 46
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 111,
+          "column": 27
         }
       ]
     },
@@ -4657,7 +4812,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 171,
+          "line": 161,
           "column": 7
         }
       ]
@@ -4669,7 +4824,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 873,
+          "line": 874,
           "column": 36
         }
       ]
@@ -4710,6 +4865,20 @@
         }
       ]
     },
+    "5f0b9f647313edc0": {
+      "source": "重置时间 {time}",
+      "kind": "template",
+      "placeholders": [
+        "time"
+      ],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 169,
+          "column": 21
+        }
+      ]
+    },
     "5f28be6eb12f3138": {
       "source": "释放详细记录",
       "kind": "text",
@@ -4729,7 +4898,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 911,
+          "line": 912,
           "column": 37
         }
       ]
@@ -4779,7 +4948,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 339,
+          "line": 329,
           "column": 14
         }
       ]
@@ -4844,7 +5013,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 147,
+          "line": 148,
           "column": 56
         }
       ]
@@ -4935,6 +5104,18 @@
         }
       ]
     },
+    "62f99c9a0c50d790": {
+      "source": "少",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 252,
+          "column": 14
+        }
+      ]
+    },
     "6320b4a8722a851f": {
       "source": "状态",
       "kind": "text",
@@ -4971,7 +5152,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 161,
+          "line": 162,
           "column": 109
         },
         {
@@ -5034,7 +5215,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 951,
+          "line": 952,
           "column": 43
         }
       ]
@@ -5113,7 +5294,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1208,
+          "line": 1209,
           "column": 37
         }
       ]
@@ -5252,15 +5433,15 @@
         }
       ]
     },
-    "6948efddc790f1a3": {
-      "source": "最忙",
+    "6a120f99e4f97607": {
+      "source": "最忙的时段",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 443,
-          "column": 14
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 84,
+          "column": 11
         }
       ]
     },
@@ -5283,7 +5464,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 156,
+          "line": 157,
           "column": 21
         }
       ]
@@ -5327,6 +5508,18 @@
         }
       ]
     },
+    "6af054dc8723c49a": {
+      "source": "请在会话中处理",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 625,
+          "column": 21
+        }
+      ]
+    },
     "6c639d8b8205dca7": {
       "source": "配置 JSON (settings.json)",
       "kind": "text",
@@ -5334,7 +5527,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1415,
+          "line": 1416,
           "column": 30
         }
       ]
@@ -5368,12 +5561,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 216,
+          "line": 219,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 222,
+          "line": 225,
           "column": 20
         }
       ]
@@ -5460,7 +5653,7 @@
         },
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 208,
+          "line": 198,
           "column": 35
         }
       ]
@@ -5513,7 +5706,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 192,
+          "line": 195,
           "column": 16
         }
       ]
@@ -5537,7 +5730,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 998,
+          "line": 999,
           "column": 74
         }
       ]
@@ -5674,6 +5867,30 @@
         }
       ]
     },
+    "786f2d231a9d1912": {
+      "source": "本机登录信息已脱敏，仅供查看。启用供应商时保留原文件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/AgentProviderPage.tsx",
+          "line": 1488,
+          "column": 27
+        }
+      ]
+    },
+    "78d5c1060cf0a671": {
+      "source": "5 小时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 111,
+          "column": 52
+        }
+      ]
+    },
     "78e2eb88ef3c540b": {
       "source": "本机命令自动放行",
       "kind": "text",
@@ -5683,6 +5900,18 @@
           "file": "features/settings/LocalRunSettingsCard.tsx",
           "line": 54,
           "column": 24
+        }
+      ]
+    },
+    "79818b6ea4e16b5c": {
+      "source": "连续使用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 105,
+          "column": 11
         }
       ]
     },
@@ -5705,7 +5934,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 79,
+          "line": 77,
           "column": 28
         }
       ]
@@ -5717,7 +5946,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 946,
+          "line": 947,
           "column": 43
         }
       ]
@@ -5753,7 +5982,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 868,
+          "line": 869,
           "column": 36
         }
       ]
@@ -5912,7 +6141,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 171,
+          "line": 174,
           "column": 83
         }
       ]
@@ -5994,7 +6223,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 205,
+          "line": 208,
           "column": 16
         }
       ]
@@ -6043,7 +6272,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1306,
+          "line": 1307,
           "column": 30
         }
       ]
@@ -6084,8 +6313,20 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 880,
+          "line": 881,
           "column": 21
+        }
+      ]
+    },
+    "81d9c21e4b4a7ee0": {
+      "source": "auth.json 必须是有效的 JSON 对象。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/AgentProviderPage.tsx",
+          "line": 1501,
+          "column": 27
         }
       ]
     },
@@ -6133,9 +6374,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 405,
-          "column": 14
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 97,
+          "column": 10
         }
       ]
     },
@@ -6231,7 +6472,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1267,
+          "line": 1268,
           "column": 45
         },
         {
@@ -6253,7 +6494,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 38,
+          "line": 39,
           "column": 31
         }
       ]
@@ -6265,7 +6506,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 957,
+          "line": 958,
           "column": 45
         }
       ]
@@ -6291,7 +6532,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 78,
+          "line": 76,
           "column": 28
         }
       ]
@@ -6444,7 +6685,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 828,
+          "line": 829,
           "column": 11
         }
       ]
@@ -6456,7 +6697,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1496,
+          "line": 1514,
           "column": 30
         }
       ]
@@ -6547,7 +6788,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 968,
+          "line": 969,
           "column": 36
         }
       ]
@@ -6595,7 +6836,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1061,
+          "line": 1062,
           "column": 33
         }
       ]
@@ -6710,7 +6951,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1145,
+          "line": 1146,
           "column": 41
         }
       ]
@@ -6761,6 +7002,18 @@
         }
       ]
     },
+    "8fb3a3261b438645": {
+      "source": "等待处理",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 203,
+          "column": 14
+        }
+      ]
+    },
     "904a8b48de4a201f": {
       "source": "已绑定，开启手机遥控后自动连接",
       "kind": "text",
@@ -6784,6 +7037,18 @@
           "file": "features/models/ModelWorkspace.tsx",
           "line": 466,
           "column": 87
+        }
+      ]
+    },
+    "90ba41be5e0b0757": {
+      "source": "使用节奏",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 250,
+          "column": 15
         }
       ]
     },
@@ -6904,12 +7169,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1245,
+          "line": 1246,
           "column": 39
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1247,
+          "line": 1248,
           "column": 36
         }
       ]
@@ -7078,7 +7343,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 382,
+          "line": 372,
           "column": 32
         }
       ]
@@ -7148,7 +7413,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1064,
+          "line": 1065,
           "column": 33
         }
       ]
@@ -7323,6 +7588,18 @@
         }
       ]
     },
+    "9bbb9fb2f36dd977": {
+      "source": "工作时间",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 93,
+          "column": 10
+        }
+      ]
+    },
     "9c41b3a9e12ac994": {
       "source": "思考强度",
       "kind": "text",
@@ -7429,7 +7706,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 156,
+          "line": 157,
           "column": 70
         }
       ]
@@ -7443,20 +7720,8 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 829,
+          "line": 830,
           "column": 11
-        }
-      ]
-    },
-    "9e9bead81498b898": {
-      "source": "活动",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 400,
-          "column": 17
         }
       ]
     },
@@ -7579,7 +7844,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 72,
+          "line": 75,
           "column": 34
         }
       ]
@@ -7680,6 +7945,18 @@
         }
       ]
     },
+    "a2a24d7d7c311d9e": {
+      "source": "暂无官方额度",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 139,
+          "column": 9
+        }
+      ]
+    },
     "a2c6c0e29294f728": {
       "source": "配对链接已创建",
       "kind": "text",
@@ -7699,7 +7976,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1145,
+          "line": 1146,
           "column": 54
         },
         {
@@ -7744,7 +8021,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 232,
+          "line": 235,
           "column": 133
         },
         {
@@ -7773,7 +8050,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 576,
+          "line": 577,
           "column": 17
         }
       ]
@@ -7953,18 +8230,6 @@
         }
       ]
     },
-    "a6ade3d7bfbdbe7f": {
-      "source": "当前连续天数",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 415,
-          "column": 14
-        }
-      ]
-    },
     "a6b4fcf58d88ca09": {
       "source": "隧道已连接",
       "kind": "text",
@@ -8083,7 +8348,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 904,
+          "line": 905,
           "column": 52
         },
         {
@@ -8112,7 +8377,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1304,
+          "line": 1305,
           "column": 30
         },
         {
@@ -8218,6 +8483,18 @@
         }
       ]
     },
+    "ab7e26edb09987e0": {
+      "source": "已耗尽",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 152,
+          "column": 17
+        }
+      ]
+    },
     "ab9084a640fbb864": {
       "source": "全不选",
       "kind": "text",
@@ -8310,6 +8587,18 @@
         }
       ]
     },
+    "acd04aa6691267ba": {
+      "source": "返回会话",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 641,
+          "column": 26
+        }
+      ]
+    },
     "acffbca9d286c505": {
       "source": "缓",
       "kind": "text",
@@ -8353,7 +8642,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 189,
+          "line": 179,
           "column": 31
         }
       ]
@@ -8365,8 +8654,20 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 259,
+          "line": 249,
           "column": 19
+        }
+      ]
+    },
+    "adfed1d0d8bdc346": {
+      "source": "最忙的一天",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 89,
+          "column": 11
         }
       ]
     },
@@ -8425,12 +8726,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1073,
+          "line": 1074,
           "column": 42
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1077,
+          "line": 1078,
           "column": 35
         },
         {
@@ -8445,12 +8746,12 @@
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 128,
+          "line": 129,
           "column": 28
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 128,
+          "line": 129,
           "column": 89
         },
         {
@@ -8505,6 +8806,11 @@
           "file": "features/settings/AgentWindowSettingsCard.tsx",
           "line": 310,
           "column": 24
+        },
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 589,
+          "column": 48
         }
       ]
     },
@@ -8541,7 +8847,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 846,
+          "line": 847,
           "column": 8
         },
         {
@@ -8568,7 +8874,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 775,
+          "line": 776,
           "column": 42
         },
         {
@@ -8639,8 +8945,8 @@
       "refs": [
         {
           "file": "features/tray/TrayDashboard.tsx",
-          "line": 86,
-          "column": 20
+          "line": 650,
+          "column": 26
         }
       ]
     },
@@ -8690,6 +8996,18 @@
         }
       ]
     },
+    "b2d93b64a30c00e3": {
+      "source": "仅允许一次",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 621,
+          "column": 26
+        }
+      ]
+    },
     "b2df9652ccb0bab2": {
       "source": "删除供应商？",
       "kind": "text",
@@ -8697,7 +9015,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1530,
+          "line": 1548,
           "column": 16
         }
       ]
@@ -8721,7 +9039,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 218,
+          "line": 221,
           "column": 16
         }
       ]
@@ -8737,18 +9055,6 @@
           "file": "features/remote/AuthorizedClients.tsx",
           "line": 69,
           "column": 43
-        }
-      ]
-    },
-    "b461b82b82fc9ef8": {
-      "source": "最长连续天数",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 416,
-          "column": 14
         }
       ]
     },
@@ -8802,6 +9108,18 @@
         }
       ]
     },
+    "b512acc7819880f9": {
+      "source": "像素",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 322,
+          "column": 41
+        }
+      ]
+    },
     "b5bb9f55fab1bbeb": {
       "source": "比昨天同一时间",
       "kind": "text",
@@ -8809,7 +9127,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 241,
+          "line": 231,
           "column": 22
         }
       ]
@@ -8951,6 +9269,18 @@
         }
       ]
     },
+    "b8f9bdcec26252ff": {
+      "source": "未找到 auth.json。使用自定义供应商无需创建此文件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/AgentProviderPage.tsx",
+          "line": 1499,
+          "column": 25
+        }
+      ]
+    },
     "b9086662b1df1f20": {
       "source": "在线",
       "kind": "text",
@@ -8975,7 +9305,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 859,
+          "line": 860,
           "column": 8
         },
         {
@@ -8992,7 +9322,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1250,
+          "line": 1251,
           "column": 56
         }
       ]
@@ -9210,7 +9540,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 101,
+          "line": 102,
           "column": 51
         }
       ]
@@ -9313,6 +9643,30 @@
         }
       ]
     },
+    "c1f65837307903eb": {
+      "source": "未登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 141,
+          "column": 11
+        }
+      ]
+    },
+    "c36a945ec66af298": {
+      "source": "官方剩余额度",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 148,
+          "column": 13
+        }
+      ]
+    },
     "c3760858cdb6d9f4": {
       "source": "请求体",
       "kind": "text",
@@ -9386,7 +9740,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 970,
+          "line": 971,
           "column": 20
         }
       ]
@@ -9494,12 +9848,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 203,
+          "line": 206,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 209,
+          "line": 212,
           "column": 20
         }
       ]
@@ -9511,12 +9865,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1259,
+          "line": 1260,
           "column": 28
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1264,
+          "line": 1265,
           "column": 34
         },
         {
@@ -9538,7 +9892,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 560,
+          "line": 561,
           "column": 15
         }
       ]
@@ -9562,7 +9916,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 775,
+          "line": 776,
           "column": 28
         },
         {
@@ -9591,7 +9945,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1330,
+          "line": 1331,
           "column": 38
         },
         {
@@ -9601,12 +9955,12 @@
         },
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 79,
+          "line": 77,
           "column": 19
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 158,
+          "line": 159,
           "column": 77
         }
       ]
@@ -9693,7 +10047,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1189,
+          "line": 1190,
           "column": 33
         }
       ]
@@ -9743,7 +10097,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 372,
+          "line": 362,
           "column": 22
         }
       ]
@@ -9801,7 +10155,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1440,
+          "line": 1441,
           "column": 30
         }
       ]
@@ -9813,12 +10167,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 190,
+          "line": 193,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 196,
+          "line": 199,
           "column": 20
         }
       ]
@@ -9830,7 +10184,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 254,
+          "line": 257,
           "column": 21
         }
       ]
@@ -9854,12 +10208,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1230,
+          "line": 1231,
           "column": 37
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1232,
+          "line": 1233,
           "column": 34
         }
       ]
@@ -9886,7 +10240,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1305,
+          "line": 1306,
           "column": 30
         }
       ]
@@ -9910,7 +10264,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 148,
+          "line": 149,
           "column": 95
         }
       ]
@@ -9994,7 +10348,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 748,
+          "line": 749,
           "column": 17
         },
         {
@@ -10047,6 +10401,30 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 218,
           "column": 20
+        }
+      ]
+    },
+    "d302f90b0996f256": {
+      "source": "查询中…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 144,
+          "column": 13
+        }
+      ]
+    },
+    "d368cdc6e1a74f26": {
+      "source": "单日峰值",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 100,
+          "column": 11
         }
       ]
     },
@@ -10118,6 +10496,18 @@
         }
       ]
     },
+    "d56bfdd5ce61b1f6": {
+      "source": "充足",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 157,
+          "column": 21
+        }
+      ]
+    },
     "d58c88688e1a949d": {
       "source": "常用预设",
       "kind": "text",
@@ -10149,7 +10539,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 343,
+          "line": 333,
           "column": 47
         }
       ]
@@ -10161,7 +10551,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 36,
+          "line": 37,
           "column": 30
         }
       ]
@@ -10219,7 +10609,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 292,
+          "line": 295,
           "column": 26
         }
       ]
@@ -10344,7 +10734,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 627,
+          "line": 628,
           "column": 13
         }
       ]
@@ -10457,7 +10847,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 35,
+          "line": 36,
           "column": 29
         }
       ]
@@ -10469,7 +10859,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1198,
+          "line": 1199,
           "column": 33
         },
         {
@@ -10513,18 +10903,6 @@
         }
       ]
     },
-    "dba45f363944d627": {
-      "source": "日均",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 409,
-          "column": 14
-        }
-      ]
-    },
     "dbe29c0362ef8452": {
       "source": "让 Agent 按函数名和描述找代码、查引用",
       "kind": "text",
@@ -10558,18 +10936,6 @@
           "file": "features/remote/HostRequestPanel.tsx",
           "line": 65,
           "column": 17
-        }
-      ]
-    },
-    "dc9591e56d502b43": {
-      "source": "进行中",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tray/TrayDashboard.tsx",
-          "line": 72,
-          "column": 11
         }
       ]
     },
@@ -10729,7 +11095,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 336,
+          "line": 352,
           "column": 30
         },
         {
@@ -10830,7 +11196,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1217,
+          "line": 1218,
           "column": 63
         }
       ]
@@ -10861,15 +11227,15 @@
         }
       ]
     },
-    "e14115de7f7c5795": {
-      "source": "过去一年的 Token 用量",
+    "e12978bbcbcbd843": {
+      "source": "按天",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 261,
-          "column": 60
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 259,
+          "column": 24
         }
       ]
     },
@@ -10933,7 +11299,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 296,
+          "line": 299,
           "column": 21
         }
       ]
@@ -10995,7 +11361,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 955,
+          "line": 956,
           "column": 42
         }
       ]
@@ -11087,7 +11453,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 34,
+          "line": 35,
           "column": 36
         }
       ]
@@ -11116,7 +11482,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 87,
+          "line": 90,
           "column": 17
         }
       ]
@@ -11140,7 +11506,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 344,
+          "line": 334,
           "column": 14
         }
       ]
@@ -11205,7 +11571,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 997,
+          "line": 998,
           "column": 86
         },
         {
@@ -11297,7 +11663,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 187,
+          "line": 190,
           "column": 26
         }
       ]
@@ -11417,7 +11783,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 273,
+          "line": 276,
           "column": 16
         }
       ]
@@ -11434,8 +11800,8 @@
         },
         {
           "file": "features/tray/TrayDashboard.tsx",
-          "line": 86,
-          "column": 36
+          "line": 650,
+          "column": 42
         }
       ]
     },
@@ -11446,7 +11812,7 @@
       "refs": [
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 261,
+          "line": 251,
           "column": 21
         }
       ]
@@ -11543,6 +11909,18 @@
         }
       ]
     },
+    "f28461bb49c85647": {
+      "source": "已完成",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 205,
+          "column": 16
+        }
+      ]
+    },
     "f28db3d76d46b40b": {
       "source": "已切换到 {name}（已同步 Claude Desktop，请重启使其生效）",
       "kind": "template",
@@ -11552,7 +11930,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 447,
+          "line": 448,
           "column": 15
         }
       ]
@@ -11593,7 +11971,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1122,
+          "line": 1123,
           "column": 24
         },
         {
@@ -11608,18 +11986,6 @@
         }
       ]
     },
-    "f4fa9f31ea2ae58d": {
-      "source": "过去一年的 Token 用量日历",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 267,
-          "column": 23
-        }
-      ]
-    },
     "f50276449943286c": {
       "source": "结束时间",
       "kind": "text",
@@ -11627,7 +11993,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 157,
+          "line": 158,
           "column": 21
         }
       ]
@@ -11690,18 +12056,6 @@
         }
       ]
     },
-    "f729bb3d3f7ef33c": {
-      "source": "近 30 天",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/Dashboard.tsx",
-          "line": 422,
-          "column": 21
-        }
-      ]
-    },
     "f78265089144369a": {
       "source": "插件配置",
       "kind": "text",
@@ -11728,7 +12082,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 315,
+          "line": 331,
           "column": 21
         }
       ]
@@ -11740,7 +12094,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 41,
+          "line": 42,
           "column": 35
         }
       ]
@@ -11757,6 +12111,20 @@
         }
       ]
     },
+    "f84a31bcd093e378": {
+      "source": "最长 {count} 天",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/home/overview/Rhythm.tsx",
+          "line": 107,
+          "column": 11
+        }
+      ]
+    },
     "f85537d1fd2ef6f6": {
       "source": "自定义概览筛选",
       "kind": "text",
@@ -11764,7 +12132,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 136,
+          "line": 137,
           "column": 19
         }
       ]
@@ -11831,7 +12199,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1113,
+          "line": 1114,
           "column": 24
         },
         {
@@ -11848,7 +12216,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 241,
+          "line": 244,
           "column": 21
         }
       ]
@@ -11906,7 +12274,7 @@
         },
         {
           "file": "features/home/overview/Dashboard.tsx",
-          "line": 157,
+          "line": 147,
           "column": 7
         }
       ]
@@ -12015,7 +12383,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 773,
+          "line": 774,
           "column": 17
         }
       ]
@@ -12039,17 +12407,17 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 832,
+          "line": 833,
           "column": 9
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 880,
+          "line": 881,
           "column": 32
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 884,
+          "line": 885,
           "column": 25
         }
       ]
@@ -12124,12 +12492,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 916,
+          "line": 917,
           "column": 36
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 920,
+          "line": 921,
           "column": 24
         }
       ]
@@ -12155,7 +12523,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1027,
+          "line": 1028,
           "column": 29
         }
       ]
@@ -12177,6 +12545,18 @@
         }
       ]
     },
+    "fd9b72d8dec6c20e": {
+      "source": "偏低",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 154,
+          "column": 19
+        }
+      ]
+    },
     "fdc4cabc370fa3f7": {
       "source": "暂无选项",
       "kind": "text",
@@ -12186,6 +12566,18 @@
           "file": "shared/ui/ModelSelect.tsx",
           "line": 196,
           "column": 49
+        }
+      ]
+    },
+    "fe4e7b3d04416dba": {
+      "source": "适中",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tray/TrayDashboard.tsx",
+          "line": 156,
+          "column": 21
         }
       ]
     },
@@ -12208,8 +12600,8 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 144,
-          "column": 25
+          "line": 272,
+          "column": 27
         }
       ]
     },
@@ -12266,7 +12658,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 232,
+          "line": 235,
           "column": 121
         },
         {
@@ -12295,17 +12687,17 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 82,
+          "line": 85,
           "column": 46
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 253,
+          "line": 256,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 268,
+          "line": 271,
           "column": 58
         }
       ]

@@ -1,4 +1,4 @@
-import{r as Ve,j as ht}from"./index-BkNjKex7.js";/**
+import{r as Ve,j as ht}from"./index-B4YUyyDM.js";/**
  * Copyright (c) 2014-2024 The xterm.js authors. All rights reserved.
  * @license MIT
  *

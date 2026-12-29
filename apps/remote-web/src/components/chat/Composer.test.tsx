@@ -94,3 +94,50 @@ it("renders a branch with structured messages and keeps prompt labels out of the
     expect(html).toMatch(/<code[^>]*>reply/);
   } finally {Object.assign(state,before);}
 });
+
+it("perches the selected pet on the composer and follows live operations, not old tools", () => {
+  const state = useRemoteStore.getInitialState();
+  const previous = { ...state };
+  try {
+    state.place = { kind: "session", workspace: "/tmp", session: "pet" };
+    state.chat = { type: "chat", session: "pet", agent: "codex" };
+    const render = () => renderToStaticMarkup(<Composer />);
+    expect(render()).toContain('data-pet="codex"');
+    expect(render()).toContain('data-action="idle"');
+    state.chat.running = true;
+    for (const kind of ["read", "search", "edit", "run"]) {
+      state.rows = [{ key: kind, kind: "tool", status: "loading", tool: { kind } }];
+      expect(render()).toContain('data-action="' + kind + '"');
+    }
+    state.rows[0].status = "done";
+    expect(render()).toContain('data-action="think"');
+    state.chat.asked = [{ id: "approval", kind: "approval" }];
+    expect(render()).toContain('data-action="wait"');
+    state.chat = { type: "chat", agent: "claude_code" };
+    expect(render()).toContain('data-pet="claude_code"');
+    expect(render()).toContain('data-action="idle"');
+  } finally {
+    Object.assign(state, previous);
+  }
+});
+
+it("offers stop for a running desktop Codex terminal only while it is writable", () => {
+  const state = useRemoteStore.getInitialState();
+  const previous = { ...state };
+  vi.stubGlobal("window", { location: { pathname: "/__byok-api__/api/remote/agent/index.html" } });
+  try {
+    state.locale = "zh";
+    state.online = true;
+    state.place = { kind: "session", workspace: "/repo", session: "codex:t" };
+    const render = (readOnly: boolean, running: boolean) => {
+      state.chat = {agent:"codex", running, externalRunning:running, readOnly} as typeof state.chat;
+      return renderToStaticMarkup(<Composer />);
+    };
+    expect(render(false,true)).toContain('aria-label="停止生成"');
+    expect(render(true,true)).not.toContain('aria-label="停止生成"');
+    expect(render(false,false)).not.toContain('aria-label="停止生成"');
+  } finally {
+    vi.unstubAllGlobals();
+    Object.assign(state, previous);
+  }
+});

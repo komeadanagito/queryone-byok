@@ -1,4 +1,5 @@
 //! Drives Codex via `codex app-server` JSON-RPC 2.0 over stdio.
+mod live;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use parking_lot::Mutex;
@@ -77,7 +78,7 @@ struct CodexState {
     client: Mutex<Option<CodexConnection>>,
     sessions: Mutex<HashMap<String, SharedSession>>,
     active_turns: Mutex<HashMap<String, String>>,
-    observed: Mutex<HashMap<String, (PathBuf, std::time::SystemTime)>>,
+    observed: Mutex<HashMap<String, live::Cursor>>,
     resumed: Mutex<std::collections::HashSet<String>>,
 }
 
@@ -482,6 +483,27 @@ impl CodexDriver {
             .cloned()
             .unwrap_or_default();
 
+        // Codex lists the newest segment first and may repeat an id for older files.
+        let mut seen = std::collections::HashSet::new();
+        let mut items = items;
+        items.retain(|item| {
+            let Some(id) = item["id"].as_str() else {
+                return false;
+            };
+            if !seen.insert(id.to_owned()) {
+                return false;
+            }
+            if let Some(path) = item["path"].as_str() {
+                let mut observed = self.state.observed.lock();
+                if observed
+                    .get(id)
+                    .is_some_and(|cursor| cursor.path != std::path::Path::new(path))
+                {
+                    observed.remove(id);
+                }
+            }
+            true
+        });
         tokio::task::spawn_blocking(move || {
             items
                 .into_iter()
@@ -547,29 +569,55 @@ impl CodexDriver {
             return Ok(());
         }
         let last = self.state.observed.lock().get(raw_id).cloned();
-        if let Some((path, time)) = last {
-            if tokio::fs::metadata(path)
-                .await
-                .and_then(|m| m.modified())
-                .ok()
-                == Some(time)
-                && {
+        if let Some(cursor) = last.as_ref() {
+            if let Ok(meta) = tokio::fs::metadata(&cursor.path).await {
+                if meta.len() == cursor.offset && meta.modified().ok() == Some(cursor.modified) {
                     let guard = shared.lock();
-                    guard.open
-                        && !(time.elapsed().is_ok_and(|age| age.as_secs() >= 600)
+                    if guard.open
+                        && !(cursor
+                            .modified
+                            .elapsed()
+                            .is_ok_and(|age| age.as_secs() >= 600)
                             && guard.transcript.running().is_some())
+                    {
+                        return Ok(());
+                    }
                 }
-            {
-                return Ok(());
+                if meta.len() > cursor.offset {
+                    let previous = cursor.clone();
+                    if let Ok(Some((next, events))) =
+                        tokio::task::spawn_blocking(move || previous.read()).await
+                    {
+                        let mut guard = shared.lock();
+                        if guard.observing_codex
+                            && !guard.rewound()
+                            && !self.state.resumed.lock().contains(raw_id)
+                        {
+                            let mut observed = self.state.observed.lock();
+                            if observed.get(raw_id) != Some(cursor) {
+                                return Ok(());
+                            }
+                            observed.insert(raw_id.into(), next);
+                            drop(observed);
+                            if !events.is_empty() {
+                                live::apply(raw_id, &mut guard.transcript, events);
+                                guard.updated_ms = now_ms();
+                                guard.bump();
+                            }
+                            return Ok(());
+                        }
+                    }
+                }
             }
         }
         let rpc = self.ensure_connected().await?;
         let started = std::time::SystemTime::now();
         let mut res = rpc
-            .request(
+            .begin_request(
                 "thread/read",
                 json!({"threadId":raw_id,"includeTurns":true}),
-            )
+                std::time::Duration::from_secs(120),
+            )?
             .await?;
         let thread = &mut res["thread"];
         let turns = thread["turns"]
@@ -581,8 +629,12 @@ impl CodexDriver {
                 .is_some_and(|turn| turn["status"] == "inProgress");
         let mut context = None;
         let mut observed_model = None;
+        let mut snapshot = None;
         if let Some(path) = thread["path"].as_str().map(PathBuf::from) {
-            if let Ok(time) = tokio::fs::metadata(&path).await.and_then(|m| m.modified()) {
+            if let Ok((time, offset)) = tokio::fs::metadata(&path)
+                .await
+                .and_then(|m| Ok((m.modified()?, m.len())))
+            {
                 let source = path.clone();
                 let initial = !shared.lock().open;
                 let (running, usage, model) = tokio::task::spawn_blocking(move || {
@@ -606,10 +658,11 @@ impl CodexDriver {
                 observed_model = model;
                 // A write racing the RPC must trigger another read on the next tick.
                 if time < started {
-                    self.state
-                        .observed
-                        .lock()
-                        .insert(raw_id.into(), (path, time));
+                    snapshot = Some(live::Cursor {
+                        path,
+                        modified: time,
+                        offset,
+                    });
                 }
             }
         }
@@ -627,6 +680,17 @@ impl CodexDriver {
         let mut guard = shared.lock();
         if self.state.resumed.lock().contains(raw_id) || guard.rewound() {
             return Ok(());
+        }
+        {
+            let mut observed = self.state.observed.lock();
+            if observed.get(raw_id) != last.as_ref() {
+                return Ok(());
+            }
+            if let Some(cursor) = snapshot {
+                observed.insert(raw_id.into(), cursor);
+            } else {
+                observed.remove(raw_id);
+            }
         }
         if let Some(cwd) = thread["cwd"].as_str().filter(|s| !s.is_empty()) {
             guard.workspace = cwd.into()
@@ -1695,6 +1759,73 @@ mod tests {
             writeln!(file, "{}", "x".repeat(300_000)).unwrap();
             assert_eq!(rollout_running(file.path()), active);
         }
+    }
+
+    #[tokio::test]
+    async fn terminal_appends_are_visible_once_without_rereading_the_thread() {
+        use std::io::Write;
+        let driver = CodexDriver::default();
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        let hub = AgentHub::new();
+        let shared =
+            hub.get_or_create_session("codex:t", AgentKind::Codex, "/tmp".into(), String::new());
+        shared.lock().open = true;
+        shared.lock().observing_codex = true;
+        driver.state.observed.lock().insert(
+            "t".into(),
+            live::Cursor {
+                path: file.path().to_owned(),
+                modified: std::time::SystemTime::UNIX_EPOCH,
+                offset: 0,
+            },
+        );
+        let user = json!({"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"question"}]}}});
+        let answer = json!({"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"answer"}]}}});
+        write!(file, "{user}\n{answer}").unwrap();
+        driver.state.shutdown.cancel();
+        driver.attach("t", &shared).await.unwrap();
+        assert_eq!(shared.lock().transcript.rows().len(), 1);
+        writeln!(file).unwrap();
+        driver.attach("t", &shared).await.unwrap();
+        driver.attach("t", &shared).await.unwrap();
+        let guard = shared.lock();
+        assert_eq!(
+            guard
+                .transcript
+                .rows()
+                .iter()
+                .map(|r| r.text())
+                .collect::<Vec<_>>(),
+            vec!["question", "answer"]
+        );
+    }
+
+    #[tokio::test]
+    async fn rotated_history_follows_the_newest_file_even_when_the_previous_file_is_unchanged() {
+        let driver = CodexDriver::default();
+        let script = r#"
+            read -r line
+            echo '{"id":1,"result":{"data":[{"id":"t","path":"new","updatedAt":20},{"id":"t","path":"old","updatedAt":10}]}}'
+        "#;
+        let mut cmd = build_command(std::path::Path::new("/bin/sh"), &["-ec", script], None);
+        cmd.env_clear();
+        let (rpc, _incoming, child) = JsonRpcProcess::spawn(cmd, "fixture").unwrap();
+        *driver.state.client.lock() = Some(CodexConnection {
+            rpc,
+            child: Arc::new(AsyncMutex::new(Some(child))),
+        });
+        driver.state.observed.lock().insert(
+            "t".into(),
+            live::Cursor {
+                path: "old".into(),
+                modified: std::time::SystemTime::now(),
+                offset: 0,
+            },
+        );
+        let rows = driver.list_sessions().await;
+        assert!(!driver.state.observed.lock().contains_key("t"));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].updated_ms, 20000);
     }
 
     #[tokio::test]

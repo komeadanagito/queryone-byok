@@ -1,4 +1,5 @@
 //! T3 Code floating Liquid Glass Composer with Model/Mode/Tuning pickers, @ file mentions, / commands, image attachments, and QueuedStrip.
+import { ComposerPet } from "./ComposerPet";
 import { useWorkspaceApi } from "~/transport/store";
 import { codexDraft, draftThumbnail } from "./terminalDraft";
 import { TerminalScreen } from "./TerminalScreen";
@@ -541,7 +542,9 @@ export function Composer() {
     textareaRef.current?.focus();
   };
 
-  const canStop = !mirrored && !chat?.externalRunning && !readOnly && running && !quotes.length && !text.trim() && photos.length === 0;
+  const canInterrupt = !chat?.externalRunning || (activeAgent === "codex" && !!terminalSession);
+  const canStop = canInterrupt && running && !readOnly && !mirrored &&
+    !quotes.length && !text.trim() && photos.length === 0;
   const externalBlocked = chat?.externalRunning && (readOnly || typeof window === "undefined" || !isDesktopEmbed());
   const canSend =
     online && !historyOnly && !externalBlocked && !sending && (canStop || quotes.length > 0 || text.trim().length > 0 || photos.length > 0);
@@ -618,7 +621,7 @@ export function Composer() {
       window.matchMedia("(pointer: fine)").matches
     ) {
       e.preventDefault();
-      void submit();
+      if (!canStop) void submit();
     }
   };
 
@@ -732,7 +735,8 @@ export function Composer() {
         {/* Main Liquid Glass Composer Card */}
         {historyOnly && <p role="status" className="mb-2 px-2 text-xs text-muted-foreground">{copy.composer.sshHistory}</p>}
         {readOnly ? (
-          <div ref={surface} className="composer-glass flex items-center gap-2 rounded-[15px] px-3 py-1.5">
+          <div ref={surface} className="composer-glass relative mt-12 flex items-center gap-2 rounded-[15px] px-3 py-1.5">
+            <ComposerPet agent={activeAgent} />
             <textarea ref={textareaRef} rows={1} className="max-h-[210px] min-w-0 flex-1 resize-none bg-transparent outline-none"
               value={text} onChange={(e) => setDraftText(key, e.target.value)} onKeyDown={handleKeyDown}
               readOnly={historyOnly} placeholder={historyOnly ? "" : copy.composer.sshText} aria-label={historyOnly ? copy.composer.sshHistory : copy.composer.sshText} />
@@ -756,10 +760,11 @@ export function Composer() {
               if (e.dataTransfer.files?.length) addImageFiles(e.dataTransfer.files);
             }}
             className={cn(
-              "composer-glass rounded-[15px] transition-[border-color,box-shadow] duration-150 focus-within:border-ring/50",
+              "composer-glass relative mt-12 rounded-[15px] transition-[border-color,box-shadow] duration-150 focus-within:border-ring/50",
               dragActive && "ring-2 ring-info/50",
             )}
           >
+            <ComposerPet agent={activeAgent} />
             {(mirrored || adopted) && /\[Image #\d+\]/.test(mirrored || text) && (
               <div className="flex flex-wrap gap-2 px-3.5 pt-3">
                 {Array.from((mirrored || text).matchAll(/\[Image #(\d+)\]/g), (match,i) => (

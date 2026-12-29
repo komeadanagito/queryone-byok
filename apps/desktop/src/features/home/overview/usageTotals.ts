@@ -30,3 +30,49 @@ export function hours(rows: OverviewBucket[], metric: Metric) {
     totals[new Date(row.bucket_start_ms).getHours()] += amount(row, metric);
   return totals;
 }
+
+export function weekUsage(rows: OverviewBucket[], metric: Metric) {
+  const cells: number[] = Array(168).fill(0),
+    days: number[] = Array(7).fill(0);
+  let work = 0,
+    night = 0,
+    total = 0;
+  for (const row of rows) {
+    const d = new Date(row.bucket_start_ms),
+      day = (d.getDay() + 6) % 7,
+      h = d.getHours(),
+      v = amount(row, metric);
+    cells[day * 24 + h] += v;
+    days[day] += v;
+    total += v;
+    if (day < 5 && h >= 9 && h < 18) work += v;
+    if (h < 6) night += v;
+  }
+  return { cells, days, work, night, total };
+}
+
+export function dailyUsage(values: number[]) {
+  let current = 0,
+    longest = 0,
+    active = 0,
+    total = 0,
+    best = -1,
+    span = 0;
+  values.forEach((v, i) => {
+    current = v ? current + 1 : 0;
+    longest = Math.max(current, longest);
+    if (!v) return;
+    if (!active) span = values.length - i;
+    if (best < 0 || v > values[best]) best = i;
+    active++;
+    total += v;
+  });
+  return {
+    active,
+    span,
+    average: total / (active || 1),
+    best,
+    longest,
+    current,
+  };
+}

@@ -10,6 +10,8 @@ impl Session<'_> {
             message["alerts"] = self
                 .alerts
                 .sample(&overview, &self.runtime.agents, reachable);
+            message["phases"] = self.alerts.phases();
+            message["quotas"] = json!(self.runtime.agents.quotas());
             (message, reachable)
         };
         message["discovering"] = json!(self.runtime.agents.discovering());
@@ -41,13 +43,18 @@ impl Session<'_> {
             } else {
                 summary.workspace.clone()
             };
-            let chat_val = json!({
+            let mut chat_val = json!({
                 "id": summary.id,
                 "label": summary.title,
                 "state": summary.state,
                 "updatedAt": summary.updated_ms,
                 "agent": summary.agent.as_str(),
             });
+            if summary.state == "running" {
+                if let Some(session) = self.runtime.agents.get_session(&summary.id) {
+                    chat_val["activity"] = json!(session.lock().activity());
+                }
+            }
             if let Some(existing) = workspaces
                 .iter_mut()
                 .find(|w| w.get("id").and_then(Value::as_str) == Some(ws_id.as_str()))

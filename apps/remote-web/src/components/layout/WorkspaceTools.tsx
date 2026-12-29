@@ -1,4 +1,5 @@
 //! Provides collapsible workspace actions and project file search on wide screens.
+import { IdeFile } from "./IdeFile";
 import { WorktreeQuickPopover } from "./WorkspaceHeader";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { SourceEditor, revealCode } from "./sourceComments";
@@ -48,6 +49,8 @@ function isInstance(id: string): id is `${Instance}:${number}` {
 }
 
 type EditorTabs = {
+  toggle: React.ReactNode;
+  dirty: (file: string) => boolean;
   files: string[];
   path: string;
   open: (path: string) => void;
@@ -205,7 +208,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
       <div
         key={id}
         className={ide
-          ? "flex shrink-0 items-center gap-2 border-r px-2 text-muted-foreground hover:bg-secondary data-[current=true]:bg-card data-[current=true]:text-foreground data-[current=true]:shadow-[inset_0_2px_var(--primary)]"
+          ? "flex shrink-0 items-center gap-2 border-r px-2 text-muted-foreground hover:bg-secondary data-[current=true]:bg-card data-[current=true]:text-foreground text-[13px] data-[current=true]:shadow-[0_1px_var(--card)]"
           : "group/tab flex min-w-0 shrink-0 items-center rounded-md hover:bg-secondary data-[current=true]:bg-foreground/[.07]"}
         data-current={selected}
       >
@@ -222,8 +225,9 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
             else choose(kind, kind === "files" ? filter : undefined);
           }}
         >
-          <Icon className="shrink-0" size={14} />
+          {editorFile ? <IdeFile path={editorFile}/> : <Icon className="shrink-0" size={14} />}
           <span className="max-w-32 truncate">{title}</span>
+          {editorFile && ide?.dirty(editorFile) && <span className="text-blue-500">●</span>}
         </button>
         <button
           aria-label={(zh ? "关闭 " : "Close ") + title}
@@ -420,10 +424,13 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
         />
       )}
       {ide && (
-        <div ref={strip} role="tablist" className="mr-9 flex h-9 shrink-0 overflow-x-auto border-b bg-muted/25 [scrollbar-width:none]">
+        <>
+        { !current && ide.toggle }
+        <div ref={strip} role="tablist" style={{marginRight: !current && ide.toggle ? 72 : 36}} className="flex h-9 shrink-0 overflow-x-auto border-b bg-muted/25 [scrollbar-width:none]">
           {ide.files.map(file => tab("editor:" + file, file))}
           {tabs.map(id => tab(id))}
         </div>
+        </>
       )}
       {(local || visible === "artifacts") && (
         <section

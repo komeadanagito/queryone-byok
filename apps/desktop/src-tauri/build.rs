@@ -14,6 +14,7 @@ fn main() {
         "workspace_terminal",
         "workspace_browser",
         "workspace_preview",
+        "workspace_save",
         "check_portable_update",
         "install_portable_update",
     ]);

@@ -1,0 +1,11 @@
+/* Keep the hands on the rim without intercepting composer clicks. */
+.composer-pet {
+  position: absolute;
+  right: clamp(34px, 10%, 64px);
+  bottom: calc(100% - 9px);
+  width: 64px;
+  height: 64px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}

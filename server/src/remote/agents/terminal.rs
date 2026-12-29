@@ -238,18 +238,146 @@ fn surface(kind: AgentKind, id: &str, tree: &str) -> Option<(u32, String)> {
         AgentKind::Opencode => "opencode",
     };
     let tag = format!(":tag:{agent}.{id}");
-    let rows = tree.lines().filter_map(|line| {
-        let mut columns = line.split('\t').skip(3);
-        if columns.next()? != "process" {
-            return None;
-        }
-        Some((columns.next()?.parse::<u32>().ok()?, columns.next()?))
-    });
+    let rows = process_rows(tree);
     let mut owners = rows.clone().filter(|(_, parent)| parent.ends_with(&tag));
     let (pid, _) = owners.next()?;
     if owners.next().is_some() {
         return None;
     }
+    unique_surface(pid, tree)
+}
+
+fn process_rows(tree: &str) -> impl Iterator<Item = (u32, &str)> + Clone {
+    tree.lines().filter_map(|line| {
+        let mut columns = line.split('\t').skip(3);
+        if columns.next()? != "process" {
+            return None;
+        }
+        Some((columns.next()?.parse::<u32>().ok()?, columns.next()?))
+    })
+}
+
+fn rollout_pid(id: &str, files: &str, writer: Option<u32>) -> Option<u32> {
+    uuid::Uuid::parse_str(id).ok()?;
+    let mut pid = None;
+    let mut found = None;
+    for line in files.lines() {
+        if let Some(value) = line.strip_prefix('p') {
+            pid = value.parse::<u32>().ok();
+            continue;
+        }
+        let Some(path) = line.strip_prefix('n') else {
+            continue;
+        };
+        let Some(name) = path
+            .rsplit('/')
+            .next()?
+            .strip_prefix("rollout-")
+            .and_then(|s| s.strip_suffix(".jsonl"))
+        else {
+            continue;
+        };
+        if !path.contains("/sessions/") || !name.split('_').next()?.ends_with(&format!("-{id}")) {
+            continue;
+        }
+        if writer.is_some() && writer != pid {
+            continue;
+        }
+        if found.replace(pid?).is_some() {
+            return None;
+        }
+    }
+    found
+}
+
+fn writer_pid(id: &str, files: &str) -> Option<u32> {
+    let expected = format!("/thread-writer-locks/{id}.lock");
+    let mut current = None;
+    let mut owner = None;
+    let mut locks = Vec::new();
+    for line in files.lines() {
+        if let Some(value) = line.strip_prefix('p') {
+            current = value.parse::<u32>().ok();
+        }
+        if line.starts_with('n')
+            && line.contains("/thread-writer-locks/")
+            && line.ends_with(".lock")
+        {
+            locks.push(current?);
+            if line.ends_with(&expected) && owner.replace(current?).is_some() {
+                return None;
+            }
+        }
+    }
+    let pid = owner?;
+    if locks.iter().filter(|p| **p == pid).count() != 1 {
+        return None;
+    }
+    rollout_pid(id, files, owner)
+}
+
+// cmux top sometimes omits all process rows under load. The terminal tree
+// still maps the foreground writer's controlling tty to its surface.
+fn tty_surface(tree: &serde_json::Value, tty: &str) -> Option<String> {
+    if !tty.starts_with("tty") {
+        return None;
+    }
+    let mut result = None;
+    for window in tree["windows"].as_array()? {
+        for workspace in window["workspaces"].as_array()? {
+            for pane in workspace["panes"].as_array()? {
+                for surface in pane["surfaces"].as_array()? {
+                    if surface["type"] == "terminal" && surface["tty"] == tty {
+                        let id = surface["id"].as_str()?;
+                        uuid::Uuid::parse_str(id).ok()?;
+                        if result.replace(id.to_owned()).is_some() {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    result
+}
+
+async fn codex_writer_target(id: &str) -> Option<(u32, String)> {
+    let files = Command::new("/usr/sbin/lsof")
+        .args(["-nP", "-a", "-c", "codex", "-Fpn"])
+        .kill_on_drop(true)
+        .output()
+        .await
+        .ok()?;
+    if !files.status.success() {
+        return None;
+    }
+    let pid = writer_pid(id, &String::from_utf8_lossy(&files.stdout))?;
+    let tree = Command::new(CMUX)
+        .args(["--json", "--id-format", "uuids", "tree", "--all"])
+        .kill_on_drop(true)
+        .output()
+        .await
+        .ok()?;
+    if !tree.status.success() {
+        return None;
+    }
+    let tree = serde_json::from_slice(&tree.stdout).ok()?;
+    let ps = Command::new("/bin/ps")
+        .args(["-p", &pid.to_string(), "-o", "tty=,pgid=,tpgid=,comm="])
+        .kill_on_drop(true)
+        .output()
+        .await
+        .ok()?;
+    let line = std::str::from_utf8(&ps.stdout).ok()?.trim();
+    let (tty, fields) = line.split_once(char::is_whitespace)?;
+    if !ps.status.success() || !foreground(AgentKind::Codex, fields) {
+        return None;
+    }
+    Some((pid, tty_surface(&tree, tty)?))
+}
+
+fn unique_surface(pid: u32, tree: &str) -> Option<(u32, String)> {
+    let rows = process_rows(tree);
     let mut targets = rows.filter(|(p, parent)| *p == pid && uuid::Uuid::parse_str(parent).is_ok());
     let (_, target) = targets.next()?;
     targets.next().is_none().then(|| (pid, target.to_owned()))
@@ -307,6 +435,11 @@ pub(in crate::remote) async fn resolve(kind: AgentKind, id: &str) -> Result<Opti
 }
 
 async fn cmux_target(kind: AgentKind, id: &str) -> Result<Option<(u32, String)>> {
+    if kind == AgentKind::Codex {
+        if let Some(owner) = codex_writer_target(id).await {
+            return Ok(Some(owner));
+        }
+    }
     let Ok(top) = Command::new(CMUX)
         .args([
             "--id-format",
@@ -543,7 +676,12 @@ async fn terminal_key(target: &Target, key: &str) -> Result<bool> {
             "send-keys",
             "-t",
             &target.pane,
-            if key == "end" { "End" } else { "Enter" },
+            match key {
+                "end" => "End",
+                "escape" => "Escape",
+                "enter" => "Enter",
+                _ => return Err(Error::Provider(format!("unsupported terminal key: {key}"))),
+            },
         ]);
     } else {
         cmd.args(["send-key", "--surface", &target.pane, key]);
@@ -554,6 +692,25 @@ async fn terminal_key(target: &Target, key: &str) -> Result<bool> {
     } else {
         Err(Error::Provider("cmux did not confirm terminal key".into()))
     }
+}
+
+pub(in crate::remote) async fn interrupt_codex(
+    id: &str,
+    shared: &super::SharedSession,
+) -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let target = resolve(AgentKind::Codex, id)
+            .await?
+            .ok_or_else(|| Error::Provider("cmux no unique terminal for interrupt".into()))?;
+        // Resolving the terminal can outlast the task. Never send Escape to an idle prompt.
+        if !shared.lock().external_codex_running() {
+            return Ok(());
+        }
+        terminal_key(&target, "escape").await?;
+        Ok(())
+    })
+    .await
+    .map_err(|_| Error::Provider("Codex terminal interrupt timed out".into()))?
 }
 
 pub(in crate::remote) async fn send(
@@ -707,7 +864,7 @@ mod tests {
 
     #[test]
     fn terminal_messages_require_a_unique_live_process_for_the_exact_thread() {
-        let target = "07E5160E-2539-4E43-9D0B-4F86758BFED0";
+        let target = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
         let tree = format!(
             "0\t1\t1\tprocess\t42\tw:tag:codex.abc\tcodex\n0\t1\t1\tprocess\t42\t{target}\tcodex"
         );
@@ -875,7 +1032,7 @@ fn codex_keeps_a_space_after_an_image_only_draft() {
 
 #[test]
 fn tmux_requires_one_foreground_owner_and_the_exact_rollout() {
-    let id = "01a2a2fb-e5f0-77f3-a711-1b45b5761430";
+    let id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     let files =
         format!("p42\nfn1\nn/home/test/.codex/sessions/2026/12/23/rollout-date-{id}_other.jsonl");
     let panes = "%1 /dev/ttys001\n%2 /dev/ttys002";
@@ -920,4 +1077,71 @@ fn verified_image_draft_can_be_submitted_again_without_appending_twice() {
         draft_suffix(frame, "[Image #2]", "[Image #1] 帮我把这个放到前面"),
         None
     );
+}
+
+#[test]
+fn untagged_codex_requires_one_writer_and_matching_rollout() {
+    let id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    let files = format!("p42\nn/home/.codex/thread-writer-locks/{id}.lock\nn/home/.codex/sessions/2026/rollout-date-{id}_other.jsonl");
+    assert_eq!(writer_pid(id, &files), Some(42));
+    let reader = format!("{files}\np43\nn/home/.codex/sessions/2026/rollout-date-{id}_other.jsonl");
+    assert_eq!(writer_pid(id, &reader), Some(42));
+    assert_eq!(
+        writer_pid(
+            id,
+            &format!("{reader}\nn/home/.codex/thread-writer-locks/{id}.lock")
+        ),
+        None
+    );
+    assert_eq!(writer_pid(id, &files.replace("_other", "0_other")), None);
+    assert_eq!(
+        writer_pid(id, &files.replace("sessions", "elsewhere")),
+        None
+    );
+    assert_eq!(
+        writer_pid(
+            id,
+            &format!("{files}\nn/home/.codex/thread-writer-locks/other.lock")
+        ),
+        None
+    );
+    assert_eq!(
+        writer_pid(id, &files.replace("lock\nn", "lock\np43\nn")),
+        None
+    );
+}
+
+#[test]
+fn codex_matches_only_a_unique_terminal_even_when_process_stats_are_empty() {
+    let id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    let terminal = serde_json::json!({"type":"terminal","id":id,"tty":"ttys001"});
+    let tree = |surfaces: serde_json::Value| serde_json::json!({"windows":[{"workspaces":[{"panes":[{"surfaces":surfaces}]}]}]});
+    assert_eq!(
+        tty_surface(&tree(serde_json::json!([terminal])), "ttys001"),
+        Some(id.to_owned())
+    );
+    assert_eq!(
+        tty_surface(&tree(serde_json::json!([terminal, terminal])), "ttys001"),
+        None
+    );
+    assert_eq!(
+        tty_surface(&tree(serde_json::json!([terminal])), "ttys002"),
+        None
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn stopping_codex_sends_escape_to_the_selected_pane_and_never_submits_a_draft() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("tmux");
+    std::fs::write(&exe, "#!/bin/sh\n[ \"$*\" = 'send-keys -t %7 Escape' ]\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let target = Target {
+        pid: 1,
+        pane: "%7".into(),
+        tmux: Some(exe),
+    };
+    assert!(terminal_key(&target, "escape").await.is_ok());
 }

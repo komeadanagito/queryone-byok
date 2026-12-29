@@ -7,8 +7,26 @@ import UIKit
 final class QueryOneNativePlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "QueryOneNativePlugin"
     let jsName = "QueryOneNative"
-    let pluginMethods = ["secureGet", "secureSet", "secureRemove", "scanQrCode", "getInitialDeepLink"]
+    let pluginMethods = ["searchWorkspace", "secureGet", "secureSet", "secureRemove", "scanQrCode", "getInitialDeepLink"]
         .compactMap { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+
+    @objc func searchWorkspace(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController, host.presentedViewController == nil,
+                  let rows = call.getArray("rows", String.self) else {
+                call.reject("Workspace search unavailable")
+                return
+            }
+            let list = WorkspaceSearch()
+            list.rows = rows
+            list.placeholder = call.getString("placeholder") ?? ""
+            list.complete = { call.resolve(["index": $0]) }
+            let nav = UINavigationController(rootViewController: list)
+            host.present(nav, animated: true) {
+                nav.presentationController?.delegate = list
+            }
+        }
+    }
 
     private var initialLinkRead = false
 

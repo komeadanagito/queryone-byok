@@ -2089,7 +2089,19 @@ impl<'a> Session<'a> {
                         .or_else(|| chat.transcript.running().map(str::to_owned))
                 };
                 if chat.agent.is_some() {
-                    self.runtime.agents.stop(&id).await?;
+                    if let (Some((AgentKind::Codex, raw_id)), Some(shared)) = (
+                        AgentKind::parse_session_id(&id),
+                        chat.agent_session
+                            .as_ref()
+                            .filter(|s| s.lock().external_codex_running()),
+                    ) {
+                        if !self.grant.desktop || self.grant.is_cancelled() {
+                            return Err(Refusal::ReadOnly);
+                        }
+                        super::agents::terminal::interrupt_codex(raw_id, shared).await?;
+                    } else {
+                        self.runtime.agents.stop(&id).await?;
+                    }
                 } else {
                     let turn = turn.ok_or(Refusal::Gone)?;
                     self.runtime.sessions.stop(&id, &turn).await?;

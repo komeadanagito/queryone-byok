@@ -1,4 +1,6 @@
 //! Liquid Glass workspace dialogs: AddProject, Handoff, Checkpoints, FilePreview, and Settings.
+import { useSyncExternalStore } from "react";
+import { petTheme, petOptions, type PetTheme } from "../../../../agent-avatars";
 import {
   GlobeIcon,
   MoonIcon,
@@ -363,6 +365,7 @@ export function SettingsDialog() {
   const online = useRemoteStore((s) => s.online);
   const computerName = useRemoteStore((s) => s.computerName);
 
+  const petStyle = useSyncExternalStore(petTheme.subscribe, petTheme.get, petTheme.get);
   const setTheme = useRemoteStore((s) => s.setTheme);
   const setLocale = useRemoteStore((s) => s.setLocale);
   const reconnect = useRemoteStore((s) => s.reconnect);
@@ -417,6 +420,16 @@ export function SettingsDialog() {
             </div>
           </div>
 
+          <label className="flex items-center justify-between text-sm">
+            {locale === "zh" ? "宠物主题" : "Pet theme"}
+            <select className="rounded-lg border bg-background px-3 py-1.5" value={petStyle} onChange={event => petTheme.set(event.target.value)}>
+              {petOptions.map(id => (
+                <option key={id} value={id}>
+                  {({ pixel: locale === "zh" ? "像素" : "Pixel", still: locale === "zh" ? "静态像素" : "Static pixel" } satisfies Record<PetTheme, string>)[id]}
+                </option>
+              ))}
+            </select>
+          </label>
           {/* Language */}
           <div className="space-y-2">
             <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">

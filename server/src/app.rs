@@ -165,6 +165,10 @@ impl App {
         Ok(AppListeners { local, inference })
     }
 
+    pub fn remote_control(&self) -> crate::remote::RemoteControl {
+        self.remote.clone()
+    }
+
     pub fn harness(&self) -> CursorHarness {
         self.harness.clone()
     }

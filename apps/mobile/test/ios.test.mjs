@@ -16,3 +16,15 @@ test("iOS uses the relay-approved origin and accepts QueryOne deep links", () =>
   assert.match(read("capacitor.config.ts"), /iosScheme: "capacitor"/);
   assert.match(read("ios/App/App/Info.plist"), /<key>CFBundleURLSchemes<\/key>\s*<array>\s*<string>queryone<\/string>/);
 });
+
+test("iOS explains why pairing needs access to a local computer", () => {
+  assert.match(read("ios/App/App/Info.plist"), /<key>NSLocalNetworkUsageDescription<\/key>\s*<string>[^<]+<\/string>/);
+});
+
+test("iOS workspace search settles when its sheet is dismissed", () => {
+  const source = read("ios/App/App/QueryOneNativePlugin.swift");
+  assert.match(
+    source,
+    /host\.present\(nav, animated: true\) \{\s*nav\.presentationController\?\.delegate = list/s,
+  );
+});

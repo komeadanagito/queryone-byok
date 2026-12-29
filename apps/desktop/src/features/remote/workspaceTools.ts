@@ -47,7 +47,7 @@ export function connectWorkspaceTools(host: HTMLIFrameElement, message: (value: 
       if (typeof resolve !== "function") return;
       void invoke("workspace_save", { root, path, original, text }).then(
         () => resolve(true),
-        () => resolve(false),
+        (error) => resolve(false, String(error)),
       );
       return;
     }

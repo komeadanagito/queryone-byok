@@ -24,6 +24,8 @@ export interface WorkspaceSummary {
 }
 
 export interface OverviewPayload {
+  phases?: Record<string,string>;
+  quotas?: Record<string,{windows:{label:string; remaining:number; reset_at?:string|null}[]}>;
   type: "overview";
   reachable: boolean;
   cursor?: boolean;
@@ -313,8 +315,18 @@ export function spliceRows(
 ): TranscriptRow[] {
   if (!incoming || (!incoming.length && from === existing.length)) return existing;
   const start = typeof from === "number" && from >= 0 ? from : 0;
-  if (start === 0) return [...incoming];
-  return existing.slice(0, start).concat(incoming);
+  // Server offsets never count terminal submissions awaiting their history echo.
+  let end = existing.length;
+  while (end && existing[end - 1].status === "terminal-pending") end--;
+  const rows = existing.slice(0, Math.min(start, end)).concat(incoming);
+  if (end === existing.length) return rows;
+  const echoes = rows.slice(end).filter(r => r.kind === "human");
+  for (const pending of existing.slice(end)) {
+    const match = echoes.findIndex(r => (r.text ?? "").trim() === pending.text);
+    if (match >= 0) echoes.splice(match, 1);
+    else rows.push(pending);
+  }
+  return rows;
 }
 
 export interface GroupedTimelineItem {

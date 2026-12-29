@@ -24,6 +24,9 @@ fn terminal(phase: Phase) -> bool {
 }
 
 impl Alerts {
+    pub(super) fn phases(&self) -> Value {
+        json!(self.previous)
+    }
     pub(super) fn sample(
         &mut self,
         overview: &Overview,
@@ -112,6 +115,10 @@ mod tests {
         let mut alerts = Alerts::default();
         let active = snapshot(&[("a", WaitingForApproval, 1000), ("b", Running, 0)]);
         assert!(alerts.update(active, NOW).is_empty());
+        assert_eq!(
+            alerts.phases(),
+            serde_json::json!({"a":"waiting_for_approval","b":"running"})
+        );
         let waiting = snapshot(&[("a", WaitingForInput, 0), ("b", WaitingForInput, 0)]);
         assert_eq!(
             alerts.update(waiting.clone(), NOW),

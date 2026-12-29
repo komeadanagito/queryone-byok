@@ -8,7 +8,7 @@ use tauri::{
     App, AppHandle, Manager, Runtime,
 };
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 
 use crate::desktop::{open_main_window, recreate_main_window};
@@ -37,12 +37,6 @@ pub(crate) fn tray_tooltip(pending_approvals: usize) -> String {
 /// Returns `None` when no approvals are pending so the normal menu stays uncluttered.
 pub(crate) fn pending_approval_menu_label(pending_approvals: usize) -> Option<String> {
     (pending_approvals > 0).then(|| format!("待审批请求 ({pending_approvals})"))
-}
-
-/// Formats the compact menu-bar badge title shown beside the macOS tray icon.
-#[cfg(any(target_os = "macos", test))]
-fn tray_title(pending_approvals: usize) -> Option<String> {
-    (pending_approvals > 0).then(|| pending_approvals.to_string())
 }
 
 fn build_menu<R: Runtime, M: Manager<R>>(
@@ -89,14 +83,6 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
     app.manage(PendingApprovalTrayState(Mutex::new(0)));
     let menu = build_menu(app, 0)?;
 
-    // macOS draws template images in the menu bar's own ink (white on a dark
-    // bar, black on a light one); Windows and Linux trays have no such mode and
-    // keep the colored app icon.
-    #[cfg(target_os = "macos")]
-    let builder = TrayIconBuilder::with_id(TRAY_ID)
-        .icon(tauri::include_image!("./icons/tray-template.png"))
-        .icon_as_template(true);
-    #[cfg(not(target_os = "macos"))]
     let builder =
         TrayIconBuilder::with_id(TRAY_ID).icon(tauri::include_image!("./icons/32x32.png"));
 
@@ -131,30 +117,15 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
                 }
             }
 
-            #[cfg(target_os = "macos")]
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                position,
-                rect,
-                ..
-            } = event
-            {
-                if let Err(error) =
-                    crate::desktop::toggle_dashboard(tray.app_handle(), position, rect)
-                {
-                    tracing::error!(%error, "failed to open menu bar dashboard");
-                    let _ = open_main_window(tray.app_handle());
-                }
-            }
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             let _ = (tray, event);
         })
         .build(app)?;
+
     Ok(())
 }
 
-/// Updates the tray tooltip, macOS badge title, and quick-open menu item for pending approvals.
+/// Updates the tray tooltip and quick-open menu item for pending approvals.
 pub(crate) fn set_pending_approvals(app: &AppHandle, count: usize) -> tauri::Result<()> {
     let state = app.try_state::<PendingApprovalTrayState>();
     let mut last_count = state.as_ref().map(|state| {
@@ -176,8 +147,6 @@ pub(crate) fn set_pending_approvals(app: &AppHandle, count: usize) -> tauri::Res
     let menu = build_menu(app, count)?;
     tray.set_menu(Some(menu))?;
     tray.set_tooltip(Some(tray_tooltip(count)))?;
-    #[cfg(target_os = "macos")]
-    tray.set_title(tray_title(count))?;
 
     if let Some(ref mut current) = last_count {
         **current = count;
@@ -193,7 +162,6 @@ mod tests {
     fn zero_pending_approvals_uses_base_tooltip_and_omits_quick_open_item() {
         assert_eq!(tray_tooltip(0), "QueryOne-Byok");
         assert_eq!(pending_approval_menu_label(0), None);
-        assert_eq!(tray_title(0), None);
     }
 
     #[test]
@@ -208,7 +176,5 @@ mod tests {
             pending_approval_menu_label(3).as_deref(),
             Some("待审批请求 (3)")
         );
-        assert_eq!(tray_title(1).as_deref(), Some("1"));
-        assert_eq!(tray_title(3).as_deref(), Some("3"));
     }
 }

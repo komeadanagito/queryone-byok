@@ -81,7 +81,7 @@
     background: var(--tile);
     border-radius: 10px;
     box-shadow: 0 1px 4px #16284720;
-    transition: transform 340ms var(--q-ease-spring);
+    transition: transform 410ms cubic-bezier(.22,1.19,.34,1);
   }
   button {
     position: relative;
@@ -171,8 +171,7 @@
   font-size: type.$font-size-2xs;
   margin: -7px 0;
 }
-.plot,
-.hours {
+.plot {
   position: relative;
   flex: 1;
   display: flex;
@@ -290,13 +289,6 @@
     color: var(--vscode-foreground);
   }
 }
-.hours {
-  min-height: 115px;
-  margin: 6px 0 22px;
-  .stack {
-    width: 82%;
-  }
-}
 @container (max-width:960px) {
   .root section {
     padding: 12px;
@@ -332,7 +324,7 @@
   }
 }
 
-.tools .tabs {
+.tabs:has(> button:nth-child(3):last-child) {
   grid-template-columns: repeat(2, 1fr);
   i {
     width: calc((100% - 6px) / 2);
@@ -357,9 +349,7 @@
   .chart {
     min-height: clamp(128px, 19vh, 195px);
   }
-  .hours {
-    min-height: 70px;
-  }
+
   .donut {
     max-width: 56px;
   }
@@ -437,7 +427,7 @@
   }
   .grid {
     height: max(420px, calc(100dvh - 307px));
-    grid-template-rows: minmax(0, 3fr) minmax(175px, 2fr);
+    grid-template-rows: minmax(0, 3fr) minmax(185px, 2fr);
     > section {
       min-height: 0;
     }
@@ -445,8 +435,7 @@
       flex: 1;
       min-height: 0;
     }
-    .chart,
-    .hours {
+    .chart {
       min-height: 0;
     }
     .donut {
@@ -470,4 +459,11 @@
       height: max(422px, calc(100dvh - 261px));
     }
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .table { animation: detail-in 255ms var(--q-ease-spring); }
+}
+@keyframes detail-in {
+  from { opacity: .68; transform: translateY(4px); }
 }

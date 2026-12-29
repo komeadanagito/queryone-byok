@@ -1,3 +1,4 @@
+import { springSelection } from "./selectorMotion";
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -99,7 +100,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   const parsedEnd = parseTimeInput(customEnd);
   const customValid = parsedStart !== null && parsedEnd !== null && parsedStart < parsedEnd;
   return <div className={styles.root} aria-label={t("概览时间范围")}>
-    <div className={styles.presets} ref={presetsRef}>
+    <div className={styles.presets} onClickCapture={springSelection} ref={presetsRef}>
       <span
         className={styles.presetsThumb}
         aria-hidden="true"

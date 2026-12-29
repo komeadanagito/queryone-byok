@@ -54,6 +54,7 @@ dependencies {
     implementation 'androidx.security:security-crypto:1.1.0-alpha06'
     implementation 'com.google.firebase:firebase-messaging:25.0.1'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation project(':native')
     implementation project(':capacitor-android')
     implementation project(':capacitor-cordova-android-plugins')
 

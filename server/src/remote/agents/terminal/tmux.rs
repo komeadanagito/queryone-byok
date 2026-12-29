@@ -3,33 +3,7 @@ use super::{foreground, AgentKind, Command};
 use std::path::PathBuf;
 
 pub(super) fn owner(id: &str, files: &str, panes: &str, processes: &str) -> Option<(u32, String)> {
-    uuid::Uuid::parse_str(id).ok()?;
-    let mut pid = None;
-    let mut found = None;
-    for line in files.lines() {
-        if let Some(value) = line.strip_prefix('p') {
-            pid = value.parse::<u32>().ok();
-            continue;
-        }
-        let Some(path) = line.strip_prefix('n') else {
-            continue;
-        };
-        let Some(name) = path
-            .rsplit('/')
-            .next()?
-            .strip_prefix("rollout-")
-            .and_then(|s| s.strip_suffix(".jsonl"))
-        else {
-            continue;
-        };
-        if !path.contains("/sessions/") || !name.split('_').next()?.ends_with(&format!("-{id}")) {
-            continue;
-        }
-        if found.replace(pid?).is_some() {
-            return None;
-        }
-    }
-    let pid = found?;
+    let pid = super::rollout_pid(id, files, None)?;
     let line = processes
         .lines()
         .find(|s| s.split_whitespace().next() == Some(pid.to_string().as_str()))?;

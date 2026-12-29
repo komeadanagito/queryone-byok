@@ -14,6 +14,7 @@ pub(super) fn status(home: &Path) -> AgentStatus {
     let root = read_json_object(&file).unwrap_or_default();
     AgentStatus {
         id: AgentId::Opencode,
+        auth_preview: None,
         installed: file.exists()
             || crate::local_app::cli_tools::resolve_executable("opencode").is_some(),
         config_path: Some(file.display().to_string()),

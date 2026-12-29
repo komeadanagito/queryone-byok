@@ -959,6 +959,7 @@ const store = create<RemoteStoreState>((set, get) => {
       const context=origin?.kind==="draft"?origin.conversation?.text:undefined;
       const trimmed=context?message+contextDivider+context:message;
       const isRunning = Boolean(get().chat?.running);
+      const initialRows = get().rows;
       const optimisticKey = `sending:${Date.now()}`;
 
       // Upload attached images in 96KB base64 chunks matching cursor-byok server protocol.
@@ -1038,9 +1039,16 @@ const store = create<RemoteStoreState>((set, get) => {
         set(s => ({quotesByKey: {...s.quotesByKey, [key]: (s.quotesByKey[key] ?? []).filter(q => !quotes.includes(q))}}));
       }
       if (reply.type === "done" && reply.terminal) {
-        set(s => ({rows:s.rows.filter(r=>r.key!==optimisticKey),
-          terminalDrafts: original && s.terminalDrafts[key] === original ? {...s.terminalDrafts,[key]:undefined} : s.terminalDrafts}));
-        if (!trimmed.startsWith("/")) get().toast(get().locale==="zh"?"已提交到原终端":"Submitted to the original terminal");
+        set(s => {
+          const rows = s.rows.filter(r => r.key !== optimisticKey);
+          const echoed = rows.slice(initialRows.length).some(r =>
+            r.kind === "human" && r.text?.trim() === trimmed);
+          if (placeKey(s.place) === key && !trimmed.startsWith("/") && !echoed) {
+            rows.push({key:optimisticKey,kind:"human",status:"terminal-pending",text:trimmed,images:images.length||undefined});
+          }
+          return { rows, terminalDrafts: original && s.terminalDrafts[key] === original
+            ? {...s.terminalDrafts,[key]:undefined} : s.terminalDrafts };
+        });
       }
       if (origin?.kind === "draft" && reply.type === "done" && reply.session) {
         promoteDraftComments(key, reply.session);

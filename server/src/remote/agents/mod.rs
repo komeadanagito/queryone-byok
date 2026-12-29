@@ -155,7 +155,7 @@ pub(crate) struct AgentSessionState {
     pub checkpoint_rev: Arc<AtomicU64>,
     pub notify: watch::Sender<u64>,
     overview: Option<watch::Sender<u64>>,
-    phase: Cell<Option<super::activity::Phase>>,
+    phase: Cell<Option<(super::activity::Phase, &'static str)>>,
     #[cfg(test)]
     pub(super) snapshots: Cell<usize>,
 }
@@ -197,13 +197,26 @@ impl AgentSessionState {
         }
     }
 
+    pub(super) fn activity(&self) -> &'static str {
+        let Some(row) = self.transcript.rows().last() else {
+            return "think";
+        };
+        match row.kind() {
+            "todos" => "plan",
+            "tool" if !matches!(row.status(), Some("completed" | "done" | "error")) => {
+                row.tool().map_or("tool", |tool| tool.kind)
+            }
+            _ => "think",
+        }
+    }
+
     pub fn bump(&self) {
         self.notify
             .send_modify(|version| *version = version.wrapping_add(1));
         // A background approval must wake every tab, but streaming text should
         // only wake subscribers of the open thread.
         if let Some(overview) = &self.overview {
-            let next = super::activity::Row::local(self).map(|row| row.phase);
+            let next = super::activity::Row::local(self).map(|row| (row.phase, self.activity()));
             if self.phase.replace(next) != next {
                 overview.send_modify(|version| *version = version.wrapping_add(1));
             }
@@ -279,6 +292,10 @@ impl AgentSessionState {
         }
     }
 
+    pub(super) fn external_codex_running(&self) -> bool {
+        self.observing_codex && !self.rewound() && self.transcript.running().is_some()
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.state_label() != "idle" || self.capturing.load(Ordering::Acquire)
     }
@@ -305,7 +322,7 @@ impl AgentSessionState {
         self.snapshots.set(self.snapshots.get() + 1);
         self.transcript.flush_markdown();
         let mut status = self.visible_status();
-        if self.observing_codex && self.transcript.running().is_some() {
+        if self.external_codex_running() {
             status["externalRunning"] = Value::Bool(true);
         }
         let rows = self.visible_rows();
@@ -394,6 +411,7 @@ pub(crate) struct AgentHub {
 }
 
 struct HubInner {
+    quotas: Mutex<BTreeMap<&'static str, super::HudQuota>>,
     enabled: bool,
     sessions: Mutex<BTreeMap<String, SharedSession>>,
     discovered: Mutex<HashMap<AgentKind, Vec<AgentSessionSummary>>>,
@@ -413,6 +431,19 @@ impl Default for AgentHub {
 }
 
 impl AgentHub {
+    pub(super) fn quotas(&self) -> BTreeMap<&'static str, super::HudQuota> {
+        self.inner.quotas.lock().clone()
+    }
+    pub(super) fn publish_quota(&self, key: &'static str, quota: super::HudQuota) -> bool {
+        let mut cache = self.inner.quotas.lock();
+        if cache.get(key) == Some(&quota) {
+            return false;
+        }
+        cache.insert(key, quota);
+        drop(cache);
+        self.bump_overview();
+        true
+    }
     pub fn with_store(store: crate::store::Store) -> Self {
         Self::with_enabled(true, Some(store))
     }
@@ -431,6 +462,7 @@ impl AgentHub {
         let (overview_tx, _) = watch::channel(0);
         Self {
             inner: Arc::new(HubInner {
+                quotas: Mutex::default(),
                 enabled,
                 sessions: Mutex::new(BTreeMap::new()),
                 discovered: Mutex::default(),
@@ -978,6 +1010,29 @@ pub(super) fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn activity_changes_wake_sidebar_once_per_action() {
+        let mut session =
+            AgentSessionState::new("id".into(), AgentKind::Codex, String::new(), String::new());
+        let (tx, mut rx) = watch::channel(0);
+        session.overview = Some(tx);
+        session.transcript.start_turn("turn".into());
+        session.bump();
+        rx.borrow_and_update();
+        session.transcript.used(
+            ToolView {
+                kind: "edit",
+                ..Default::default()
+            },
+            vec![],
+            None,
+        );
+        session.bump();
+        assert!(rx.has_changed().unwrap());
+        rx.borrow_and_update();
+        session.bump();
+        assert!(!rx.has_changed().unwrap());
+    }
     use crate::remote::transcript::ToolView;
 
     #[tokio::test]

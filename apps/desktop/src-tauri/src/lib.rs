@@ -1,8 +1,12 @@
 mod desktop;
 #[cfg(not(dev))]
 mod frontend;
+#[cfg(target_os = "macos")]
+#[path = "tray/quota.rs"]
+mod quota;
 mod resource_limits;
 mod startup;
+#[cfg(not(target_os = "macos"))]
 mod tray;
 mod update;
 mod workspace;

@@ -1,4 +1,5 @@
 //! Browses project folders and previews selected source files alongside the conversation.
+import { IdeFile } from "./IdeFile";
 import { useEffect, useState, memo } from "react";
 import { Folder, FolderOpen, FileCode2, PanelRight, Search, ChevronRight, RefreshCw } from "lucide-react";
 import type { ProjectFileEntry } from "~/lib/protocol";
@@ -7,7 +8,7 @@ import { LineNumber, selectCode } from "./sourceComments";
 import { isDesktopEmbed } from "~/transport/link";
 import { code } from "../CodeLine";
 
-type Nav = { path: string; select: (path: string) => void; zh: boolean };
+type Nav = { modified?: Set<string>; path: string; select: (path: string) => void; zh: boolean };
 export function Entries({ directory, query = "", nav }: { directory: string; query?: string; nav: Nav }) {
   const [items, setItems] = useState<ProjectFileEntry[]>();
   const [more, setMore] = useState(false);
@@ -65,8 +66,9 @@ export function Entries({ directory, query = "", nav }: { directory: string; que
                   : nav.select(item.path)
               }
             >
-              <Icon size={14} className={dir ? "shrink-0 text-muted-foreground" : "shrink-0 text-sky-500"} />
-              <span className="truncate">{label}</span>
+              {nav.modified ? dir ? <ChevronRight size={13} className={open?"rotate-90":""}/> : <IdeFile path={item.path}/> : <Icon size={14} className={dir ? "shrink-0 text-muted-foreground" : "shrink-0 text-sky-500"} />}
+              <span className={nav.modified?.has(item.path)?"truncate text-teal-700 dark:text-teal-400":"truncate"}>{label}</span>
+              {nav.modified?.has(item.path)&&<span className="ml-auto size-1.5 shrink-0 rounded-full bg-teal-600/40"/>}
             </button>
             {dir && open && (
               <div className="ml-2 border-l pl-1">

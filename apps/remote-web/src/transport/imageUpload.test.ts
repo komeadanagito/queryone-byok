@@ -173,3 +173,22 @@ it("distinguishes an unverified paste from an unavailable terminal", async () =>
   expect(terminalWarning("cmux no unique terminal")).toContain("唯一");
   expect(terminalWarning("cmux terminal draft changed")).toContain("草稿");
 });
+
+it.each([false,true])("keeps terminal messages visible without a toast, running=%s",async running=>{
+  useRemoteStore.setState({chat:{running} as import("~/lib/protocol").ChatPayload});
+  send.mockResolvedValueOnce({type:"done",terminal:true,session:"codex:one"});
+  await useRemoteStore.getState().sendPrompt("look");
+  expect(toast).not.toHaveBeenCalled();
+  expect(useRemoteStore.getState().rows.map(r=>r.text)).toEqual(["look"]);
+});
+it("a terminal echo survives stale frames and is replaced only once even for repeated prompts",async()=>{
+  const {spliceRows}=await import("~/lib/protocol");
+  const first={key:"1",kind:"human",text:"look"};
+  useRemoteStore.setState({rows:[first]});
+  send.mockResolvedValueOnce({type:"done",terminal:true,session:"codex:one"});
+  await useRemoteStore.getState().sendPrompt("look");
+  const stale=spliceRows(useRemoteStore.getState().rows,0,[first]);
+  expect(stale).toHaveLength(2);
+  const second={...first,key:"2"};
+  expect(spliceRows(stale,1,[second])).toEqual([first,second]);
+});

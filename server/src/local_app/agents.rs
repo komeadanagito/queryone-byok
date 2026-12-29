@@ -284,6 +284,8 @@ impl StoredAgentConfig {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AgentStatus {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_preview: Option<Value>,
     pub id: AgentId,
     pub installed: bool,
     pub config_path: Option<String>,
@@ -463,6 +465,7 @@ fn status_of_in(home: &Path, id: AgentId) -> AgentStatus {
             });
             AgentStatus {
                 id: AgentId::Antigravity,
+                auth_preview: None,
                 installed: super::cli_tools::find_agy_executable().is_some() || cli_dir.is_dir(),
                 config_path: Some(path.to_string_lossy().into_owned()),
                 live_model,
@@ -480,7 +483,6 @@ fn codex_config_path(home: &Path) -> PathBuf {
     home.join(".codex").join("config.toml")
 }
 
-#[cfg(test)]
 fn codex_auth_path(home: &Path) -> PathBuf {
     home.join(".codex").join("auth.json")
 }
@@ -613,11 +615,36 @@ fn claude_status_in(home: &Path) -> AgentStatus {
     }
     AgentStatus {
         id: AgentId::ClaudeCode,
+        auth_preview: None,
         installed,
         config_path: Some(path.to_string_lossy().into_owned()),
         live_model,
         live_base_url,
     }
+}
+
+// Only allow known mode names and field presence across the management API boundary.
+fn codex_auth_preview(home: &Path) -> Value {
+    let bytes = match fs::read(codex_auth_path(home)) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return "missing".into(),
+        Err(_) => return "unreadable".into(),
+    };
+    let Ok(Value::Object(auth)) = serde_json::from_slice(&bytes) else {
+        return "invalid".into();
+    };
+    let mut preview = Map::new();
+    for key in ["auth_mode", "OPENAI_API_KEY", "tokens", "last_refresh"] {
+        if let Some(value) = auth.get(key) {
+            let masked = match (key, value.as_str()) {
+                ("auth_mode", Some(mode @ ("chatgpt" | "apikey"))) => mode.into(),
+                _ if value.is_null() => Value::Null,
+                _ => "***".into(),
+            };
+            preview.insert(key.to_owned(), masked);
+        }
+    }
+    Value::Object(preview)
 }
 
 fn codex_status_in(home: &Path) -> AgentStatus {
@@ -662,6 +689,7 @@ fn codex_status_in(home: &Path) -> AgentStatus {
     }
     AgentStatus {
         id: AgentId::Codex,
+        auth_preview: Some(codex_auth_preview(home)),
         installed,
         config_path: Some(path.to_string_lossy().into_owned()),
         live_model,
@@ -1203,6 +1231,25 @@ mod tests {
         assert!(after.contains("[tui]"));
         assert!(!after.contains("[model_providers.custom]"));
         assert!(!after.contains("model_context_window"));
+    }
+
+    #[test]
+    fn codex_auth_preview_distinguishes_missing_invalid_and_redacts_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = codex_auth_path(dir.path());
+        let preview =
+            || serde_json::to_value(codex_status_in(dir.path())).unwrap()["auth_preview"].clone();
+        assert_eq!(preview(), "missing");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for invalid in ["{", "[]", "null"] {
+            fs::write(&path, invalid).unwrap();
+            assert_eq!(preview(), "invalid");
+        }
+        fs::write(&path, r#"{"auth_mode":"chatgpt","tokens":{"access_token":"secret"},"OPENAI_API_KEY":"secret","unknown":"secret"}"#).unwrap();
+        assert_eq!(
+            preview(),
+            serde_json::json!({"auth_mode":"chatgpt","tokens":"***","OPENAI_API_KEY":"***"})
+        );
     }
 
     #[test]

@@ -1,10 +1,8 @@
 //! Renders linked usage metrics, attribution, annual activity and hourly distribution.
+import { springSelection } from "./selectorMotion";
 import { useMemo, useState } from "react";
 import type { Overview } from "../../../shared/api";
-import {
-  ContributionCalendarChart,
-  type ContributionDay,
-} from "../charts/ContributionCalendarChart";
+import { Rhythm, type RhythmProps } from "./Rhythm";
 import { aggregate, amount, hours, type Metric } from "./usageTotals";
 import s from "./Dashboard.module.scss";
 
@@ -40,7 +38,7 @@ function Tabs({
   change: (i: number) => void;
 }) {
   return (
-    <div className={s.tabs}>
+    <div className={s.tabs} onClickCapture={springSelection}>
       <i style={{ transform: "translateX(" + 100 * index + "%)" }} />
       {labels.map((label, i) => (
         <button
@@ -59,14 +57,14 @@ export function Dashboard({
   previous,
   data,
   history,
-  calendar,
+  rhythm,
   today,
   locale,
 }: {
   previous: Overview | null;
   data: Overview;
   history: Overview | null;
-  calendar: ContributionDay[];
+  rhythm: RhythmProps;
   today: boolean;
   locale: string;
 }) {
@@ -109,8 +107,7 @@ export function Dashboard({
   }, [data, metric]);
   const hist = history?.series ?? [];
   const hourly = hours(hist, metric);
-  const maxHour = Math.max(...hourly),
-    busy = hourly.indexOf(maxHour);
+  const maxHour = Math.max(...hourly);
   const label = (ms: number) => {
     const date = new Date(ms);
     return data.granularity === "day"
@@ -134,13 +131,6 @@ export function Dashboard({
     peakIndex = series.findIndex((b) => b.value === peak);
   const scale = Math.max(peak, today ? maxHour / 30 : 0, 0.000001) * 1.13;
   const cache = pct(m.cache_read_tokens, m.token_usage);
-  const activity = calendar.filter((d) => d.tokens > 0);
-  let streak = 0,
-    longest = 0;
-  for (const day of calendar) {
-    streak = day.tokens ? streak + 1 : 0;
-    longest = Math.max(streak, longest);
-  }
   let stop = 0;
   const gradient = rows.map(([, v], i) => {
     const start = stop;
@@ -365,7 +355,7 @@ export function Dashboard({
               </small>
             </div>
           </div>
-          <div className={s.table}>
+          <div className={s.table} key={dimension}>
             <header>
               <span>{dimensions[group]}</span>
               <span>{labels[index]}</span>
@@ -395,55 +385,13 @@ export function Dashboard({
             ))}
           </div>
         </section>
-        <section>
-          <header>
-            <b>{t("活动")} · Token</b>
-            <small>{t("近 12 个月")}</small>
-          </header>
-          <ContributionCalendarChart data={calendar} />
-          <footer>
-            {t("活跃天数")}{" "}
-            <b>
-              {activity.length} / {calendar.length}
-            </b>
-            {t("日均")}{" "}
-            <b>
-              {compact.format(
-                sum(activity.map((d) => d.tokens)) / (activity.length || 1),
-              )}
-            </b>
-            {t("当前连续天数")} <b>{streak}</b>
-            {t("最长连续天数")} <b>{longest}</b>
-          </footer>
-        </section>
-        <section>
-          <header>
-            <b>{t("按小时的分布")}</b>
-            <small>{t("近 30 天")}</small>
-          </header>
-          <div className={s.hours}>
-            {hourly.map((v, i) => (
-              <div
-                className={s.column}
-                key={i}
-                title={i + ":00 – " + (i + 1) + ":00 · " + pct(v, sum(hourly))}
-              >
-                <div
-                  className={s.stack}
-                  style={{
-                    height: (100 * v) / (maxHour || 1) + "%",
-                    background: i === busy ? "#168af5" : "#92dba6",
-                  }}
-                />
-                {i % 6 === 0 && <small>{i}:00</small>}
-              </div>
-            ))}
-          </div>
-          <footer>
-            {t("最忙")} <b>{maxHour ? busy + ":00" : "—"}</b>09:00–18:00{" "}
-            <b>{pct(sum(hourly.slice(9, 18)), sum(hourly))}</b>
-          </footer>
-        </section>
+        <Rhythm
+          {...rhythm}
+          locale={locale}
+          metric={metric}
+          unit={labels[index]}
+          Tabs={Tabs}
+        />
       </div>
     </div>
   );

@@ -172,7 +172,24 @@ impl Qr {
     }
 }
 
+#[derive(Clone, PartialEq, serde::Serialize)]
+pub struct HudWindow {
+    pub label: String,
+    pub remaining: u8,
+    pub reset_at: Option<String>,
+}
+#[derive(Clone, PartialEq, serde::Serialize)]
+pub struct HudQuota {
+    pub status: String,
+    pub windows: Vec<HudWindow>,
+}
 impl RemoteControl {
+    pub fn publish_quota(&self, key: &'static str, quota: HudQuota) -> bool {
+        self.inner.agents.publish_quota(key, quota)
+    }
+    pub fn quotas(&self) -> std::collections::BTreeMap<&'static str, HudQuota> {
+        self.inner.agents.quotas()
+    }
     pub(crate) fn attribute_projects(&self, rows: &mut [crate::model::OverviewGroup]) {
         if rows.is_empty() {
             return;

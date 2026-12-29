@@ -387,6 +387,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     return () => window.removeEventListener("byok:refresh", onGlobalRefresh);
   }, [load]);
 
+  const authPreview = snapshot?.status.auth_preview;
   const mode: AgentMode = snapshot?.mode ?? "direct";
   const gatewayUrl = snapshot?.gateway_url ?? null;
   const activeProvider = useMemo(
@@ -1483,6 +1484,23 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                   <code style={{overflowWrap:"anywhere"}}>queryone/{draft.model_id || "…"}</code>
                   <code>{draftIsPlugin || draft.wire_protocol === "chat" ? "@ai-sdk/openai-compatible" : "@ai-sdk/openai"}</code>
                 </div> : <div className={styles.sectionBlock}>
+                  <strong>~/.codex/auth.json (JSON)</strong>
+                  <small>{t("本机登录信息已脱敏，仅供查看。启用供应商时保留原文件。")}</small>
+                  {authPreview && typeof authPreview === "object" ? (
+                    <textarea
+                      className={styles.tomlEditor}
+                      aria-label="Codex auth.json"
+                      readOnly
+                      rows={5}
+                      value={JSON.stringify(authPreview, null, 2)}
+                    />
+                  ) : (
+                    <small>{authPreview === "missing"
+                      ? t("未找到 auth.json。使用自定义供应商无需创建此文件。")
+                      : authPreview === "invalid"
+                        ? t("auth.json 必须是有效的 JSON 对象。")
+                        : t("无法读取 auth.json。")}</small>
+                  )}
                   <div className={styles.sectionHead}>
                     <strong>config.toml (TOML)</strong>
                   </div>

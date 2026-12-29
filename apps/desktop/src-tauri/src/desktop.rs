@@ -29,6 +29,7 @@ use cursor_server::{local_app::browser_host, App, Config, Result};
 #[cfg(not(dev))]
 use crate::frontend;
 use crate::startup::{self, StartupDiagnostics};
+#[cfg(not(target_os = "macos"))]
 use crate::tray;
 
 pub(crate) const MAIN_WINDOW_LABEL: &str = "main";
@@ -198,11 +199,13 @@ async fn open_data_dir_handler(
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
+#[cfg(not(target_os = "macos"))]
 #[derive(serde::Deserialize)]
 struct PendingApprovalsRequest {
     count: usize,
 }
 
+#[cfg(not(target_os = "macos"))]
 async fn set_pending_approvals_handler(
     Extension(app): Extension<AppHandle>,
     Json(request): Json<PendingApprovalsRequest>,
@@ -217,8 +220,30 @@ async fn set_pending_approvals_handler(
         })
 }
 
+#[cfg(target_os = "macos")]
+#[derive(serde::Deserialize)]
+struct SidebarSession {
+    session: String,
+}
+
+#[cfg(target_os = "macos")]
+async fn show_session(
+    Extension(app): Extension<AppHandle>,
+    Json(input): Json<SidebarSession>,
+) -> std::result::Result<StatusCode, StatusCode> {
+    if input.session.is_empty() || input.session.len() > 1024 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("session", &input.session)
+        .finish();
+    open_main_at(&app, &format!("#/remote/agent?{query}"))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn desktop_api_router(app: AppHandle) -> Router {
-    Router::new()
+    let router = Router::new()
         .route(
             "/__byok-api__/api/desktop/open-external-url",
             post(open_external_url_handler),
@@ -226,76 +251,53 @@ fn desktop_api_router(app: AppHandle) -> Router {
         .route(
             "/__byok-api__/api/desktop/open-data-dir",
             post(open_data_dir_handler),
-        )
-        .route(
-            "/__byok-api__/api/desktop/pending-approvals",
-            post(set_pending_approvals_handler),
-        )
-        .layer(Extension(app))
+        );
+    #[cfg(not(target_os = "macos"))]
+    let router = router.route(
+        "/__byok-api__/api/desktop/pending-approvals",
+        post(set_pending_approvals_handler),
+    );
+    #[cfg(target_os = "macos")]
+    let router = router.route("/__byok-api__/api/desktop/show-session", post(show_session));
+    router.layer(Extension(app))
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn toggle_dashboard(
-    app: &AppHandle,
-    point: tauri::PhysicalPosition<f64>,
-    rect: tauri::Rect,
-) -> tauri::Result<()> {
-    if let Some(panel) = app.get_webview_window("dashboard") {
-        return panel.destroy();
-    }
-    let Some(runtime) = app.try_state::<DesktopRuntime>() else {
-        return open_main_window(app);
+fn open_sidebar(app: &AppHandle, address: std::net::SocketAddr) -> tauri::Result<()> {
+    let Some(screen) = app.primary_monitor()? else {
+        return Ok(());
     };
-    // Tray events use physical pixels. macOS monitor_from_point expects Cocoa points.
-    let Some(screen) = app.available_monitors()?.into_iter().find(|monitor| {
-        let origin = monitor.position();
-        let size = monitor.size();
-        (0.0..size.width as f64).contains(&(point.x - origin.x as f64))
-            && (0.0..size.height as f64).contains(&(point.y - origin.y as f64))
-    }) else {
-        return open_main_window(app);
-    };
-    let scale = screen.scale_factor();
     let area = screen.work_area();
-    let left = area.position.x as f64;
-    let top = area.position.y as f64;
-    let width = 244.;
-    let anchor = rect.position.to_physical::<f64>(scale);
-    let size = rect.size.to_physical::<f64>(scale);
-    let x = (anchor.x + size.width / 2. - width * scale / 2.)
-        .min(left + area.size.width as f64 - width * scale - 8.)
-        .max(left);
-    let y = top.max(anchor.y + size.height) + 6.;
-    let height = 36.;
-    let url = format!("http://{}/__byok-api__/#/tray", runtime.server_addr)
+    let scale = screen.scale_factor();
+    let x = area.position.x as f64;
+    let y = area.position.y as f64 + (area.size.height as f64 * 0.22).round();
+    let url = format!("http://{address}/__byok-api__/#/tray")
         .parse()
-        .expect("local dashboard URL");
+        .expect("local sidebar URL");
     let panel = WebviewWindowBuilder::new(app, "dashboard", WebviewUrl::External(url))
-        .inner_size(width, height)
+        .title("QueryOne Sidebar")
+        .inner_size(44., 226.)
+        .max_inner_size(345., area.size.height as f64 * 0.76 / scale)
         .transparent(true)
         .decorations(false)
         .resizable(false)
         .visible(false)
+        .focused(false)
+        .visible_on_all_workspaces(true)
         .always_on_top(true)
         .shadow(false)
         .skip_taskbar(true)
         .build()?;
     panel.set_position(tauri::PhysicalPosition::new(x, y))?;
-    panel.show()?;
-    panel.set_focus()?;
-    let handle = app.clone();
-    panel.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Focused(false)) {
-            if let Some(panel) = handle.get_webview_window("dashboard") {
-                let _ = panel.destroy();
-            }
-        }
-    });
-    Ok(())
+    panel.show()
 }
 
-fn create_main_window(app: &AppHandle, address: std::net::SocketAddr) -> tauri::Result<Window> {
-    let url = format!("http://{address}/__byok-api__/")
+fn create_main_window(
+    app: &AppHandle,
+    address: std::net::SocketAddr,
+    route: &str,
+) -> tauri::Result<Window> {
+    let url = format!("http://{address}/__byok-api__/{route}")
         .parse()
         .expect("local frontend URL");
     let builder = WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, WebviewUrl::External(url))
@@ -335,6 +337,10 @@ fn bring_window_to_front(window: &Window) -> tauri::Result<()> {
 /// 若应用仍在启动阶段,记录待打开标记避免 `state()` panic;若已有窗口在低内存下
 /// 变为不可见的僵尸句柄,自动销毁并重建。
 pub(crate) fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
+    open_main_at(app, "")
+}
+
+fn open_main_at(app: &AppHandle, route: &str) -> tauri::Result<()> {
     let Some(runtime) = app.try_state::<DesktopRuntime>() else {
         if let Some(pending) = app.try_state::<PendingWindowOpen>() {
             pending.request();
@@ -345,7 +351,14 @@ pub(crate) fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
 
     if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
         match bring_window_to_front(&window) {
-            Ok(()) if window.is_visible().unwrap_or(false) => return Ok(()),
+            Ok(()) if window.is_visible().unwrap_or(false) => {
+                if !route.is_empty() {
+                    if let Some(view) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+                        view.eval(format!("location.hash={}", serde_json::json!(route)))?;
+                    }
+                }
+                return Ok(());
+            }
             Ok(()) => {
                 tracing::warn!("existing main window stayed invisible after show(); recreating");
             }
@@ -356,7 +369,7 @@ pub(crate) fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
         let _ = window.destroy();
     }
 
-    let window = create_main_window(app, runtime.server_addr)?;
+    let window = create_main_window(app, runtime.server_addr, route)?;
     if let Err(error) = bring_window_to_front(&window) {
         let _ = window.destroy();
         return Err(error);
@@ -413,10 +426,31 @@ fn install_quit_menu(app: &AppHandle) -> tauri::Result<()> {
         Some("CmdOrCtrl+Q"),
     )?;
     app_submenu.insert(&quit, quit_index)?;
+    for (id, title) in [
+        ("sidebar-toggle", "Show / Hide Sidebar"),
+        ("app-open", "Open QueryOne"),
+        ("app-rebuild", "Rebuild Window"),
+    ] {
+        app_submenu.insert(
+            &MenuItem::with_id(app, id, title, true, None::<&str>)?,
+            quit_index,
+        )?;
+    }
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| {
-        if event.id().as_ref() == QUIT_MENU_ID {
-            app.exit(0);
+        let result = match event.id().as_ref() {
+            "sidebar-toggle" => match app.get_webview_window("dashboard") {
+                Some(panel) if panel.is_visible().unwrap_or(false) => panel.hide(),
+                Some(panel) => panel.show(),
+                None => open_sidebar(app, app.state::<DesktopRuntime>().server_addr),
+            },
+            "app-open" => open_main_window(app),
+            "app-rebuild" => recreate_main_window(app),
+            QUIT_MENU_ID => return app.exit(0),
+            _ => return,
+        };
+        if let Err(error) = result {
+            tracing::error!(%error,"application menu action failed");
         }
     });
     Ok(())
@@ -506,6 +540,8 @@ pub fn run() -> ExitCode {
                 .merge_router(desktop_api_router(app.handle().clone()));
             #[cfg(not(dev))]
             let server = server.merge_router(frontend::router(app.handle().clone()));
+            #[cfg(target_os="macos")]
+            app.manage(server.remote_control());
             let listener = tauri::async_runtime::block_on(server.bind())?;
             let address = listener.local_addr()?;
             if let Err(error) =
@@ -541,7 +577,15 @@ pub fn run() -> ExitCode {
                 exiting: AtomicBool::new(false),
                 server_addr: address,
             });
+            #[cfg(not(target_os="macos"))]
             tray::create(app)?;
+            #[cfg(target_os="macos")]
+            {
+                crate::quota::start(app.handle())?;
+                if let Err(error)=open_sidebar(app.handle(),address){
+                    tracing::error!(%error,"failed to open sidebar");
+                }
+            }
             #[cfg(target_os = "macos")]
             install_quit_menu(app.handle())?;
             let requested_during_startup = app.state::<PendingWindowOpen>().take();

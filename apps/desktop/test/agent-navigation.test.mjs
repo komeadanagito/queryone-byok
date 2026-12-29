@@ -34,3 +34,10 @@ test("the demo returns a quota list before resolving the general agent snapshot"
   const quotas = demo.indexOf('path.endsWith("/quotas")');
   assert.ok(quotas >= 0 && quotas < demo.indexOf('if (path.startsWith("/agents/"))'));
 });
+
+test("Codex shows a read-only auth.json preview beside its editable TOML", () => {
+  const page = readFileSync(new URL("../src/features/agents/AgentProviderPage.tsx", import.meta.url), "utf8");
+  assert.ok(page.includes("snapshot?.status.auth_preview"));
+  assert.ok(/<textarea[^>]*aria-label="Codex auth.json"[^>]*readOnly/.test(page));
+  assert.ok(page.includes('aria-label="Codex config.toml"'));
+});

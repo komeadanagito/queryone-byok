@@ -69,3 +69,59 @@ test("phone remote lists agents in sidebar order", async () => {
     sidebar,
   );
 });
+test("weekday heatmap sums repeated weeks and excludes weekends and 18:00 from work", async () => {
+  const { weekUsage } =
+    await import("../src/features/home/overview/usageTotals.ts");
+  const data = [
+    [7, 9, 2],
+    [14, 9, 3],
+    [7, 18, 4],
+    [13, 10, 6],
+    [13, 5, 1],
+  ].map(([d, h, calls]) => ({
+    bucket_start_ms: new Date(2026, 11, d, h).getTime(),
+    calls,
+  }));
+  const w = weekUsage(data, "calls");
+  assert.equal(w.cells.length, 168);
+  assert.equal(w.cells[9], 5);
+  assert.equal(w.work, 5);
+  assert.equal(w.night, 1);
+  assert.equal(w.days[6], 7);
+  assert.equal(weekUsage([], "tokens").total, 0);
+});
+test("annual activity starts at first use and breaks streaks on empty days", async () => {
+  const { dailyUsage } =
+    await import("../src/features/home/overview/usageTotals.ts");
+  assert.deepEqual(dailyUsage([0, 4, 3, 0, 2]), {
+    active: 3,
+    span: 4,
+    average: 3,
+    best: 1,
+    longest: 2,
+    current: 1,
+  });
+  assert.equal(dailyUsage([0, 0]).best, -1);
+});
+
+test("calendar drilldown preserves the selected model filter", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(
+    new URL("../src/features/home/HomePage.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    source,
+    /endMs: startMs \+ 86400000,[\s\S]*bucketMs: 3600000,[\s\S]*modelHashes: appliedModels/,
+  );
+});
+
+test("changing the dashboard range clears stale hourly data before hydration", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(
+    new URL("../src/features/home/HomePage.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /setRangeBusy\(true\);[\s\S]*setHourData\(\[\]\);/);
+  assert.match(source, /\.then\(\s*async \(next\) =>/);
+});

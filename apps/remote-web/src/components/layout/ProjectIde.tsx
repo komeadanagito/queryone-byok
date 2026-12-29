@@ -1,9 +1,18 @@
 //! Keeps project navigation and source tabs beside the active Agent conversation.
+import { MarkdownDocument } from "./MarkdownDocument";
+import { Eye, Code2 } from "lucide-react";
 import { WorkspaceSwitch } from "./WorkspaceSwitch";
 import { Divider } from "./Divider";
 import { ProjectConversations } from "./ProjectConversations";
 import { WorkspaceTools } from "./WorkspaceTools";
-import { Suspense, useLayoutEffect, useEffect, useRef, useState } from "react";
+import {
+  Suspense,
+  useReducer,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   MessageSquare,
   PanelRight,
@@ -18,6 +27,7 @@ import {
   keymap,
   lineNumbers,
   highlightActiveLine,
+  highlightActiveLineGutter,
 } from "@codemirror/view";
 import {
   defaultKeymap,
@@ -28,60 +38,156 @@ import {
 import { workspaceTitle } from "~/lib/utils";
 import { isDesktopEmbed } from "~/transport/link";
 import { useRemoteStore } from "~/transport/store";
-import { Entries, Preview, preview } from "./Files";
+import { IdeExplorer } from "./IdeExplorer";
+import { language } from "./IdeFile";
+import { parser, syntax } from "./ideSyntax";
+import { searchKeymap } from "@codemirror/search";
+import { bracketMatching, foldGutter, foldKeymap } from "@codemirror/language";
+import { Preview, preview } from "./Files";
 import { TerminalPanel } from "./DesktopTerminal";
 
-function Editor({
-  initial,
-  save,
-  viewRef,
-}: {
-  viewRef: React.MutableRefObject<EditorView | null>;
-  initial: string;
-  save: (text: string) => void;
-}) {
-  const host = useRef<HTMLDivElement>(null);
-  const submit = useRef(save);
-  submit.current = save;
-  useEffect(() => {
-    const view = new EditorView({
-      parent: host.current!,
-      doc: initial,
-      extensions: [
-        history(),
-        lineNumbers(),
-        highlightActiveLine(),
-        EditorView.theme({
-          "&": { height: "100%" },
-          ".cm-scroller": { overflow: "auto" },
-          ".cm-gutters": {
-            background: "transparent",
-            color: "inherit",
-            opacity: "0.6",
-          },
-        }),
-        keymap.of([
-          {
-            key: "Mod-s",
-            run: (v) => {
-              submit.current(v.state.doc.toString());
-              return true;
+import { EditorState, type Text } from "@codemirror/state";
+
+type Draft = {
+  state: EditorState;
+  saved: Text;
+  original: string;
+  busy: boolean;
+  dirty: boolean;
+  error: string;
+  scroll: number;
+  cursor?: () => void;
+  save: () => void;
+};
+
+function createDraft(
+  root: string,
+  path: string,
+  original: string,
+  refresh: () => void,
+  grammar: Awaited<ReturnType<typeof parser>>,
+): Draft {
+  function save() {
+    if (draft.busy || !draft.dirty) return;
+    const snapshot = draft.state.doc;
+    const text = snapshot
+      .toString()
+      .replaceAll("\n", draft.original.includes("\r\n") ? "\r\n" : "\n");
+    draft.busy = true;
+    refresh();
+    window.frameElement?.dispatchEvent(
+      new CustomEvent("workspace-tool", {
+        detail: {
+          action: "save",
+          value: {
+            root,
+            path,
+            original: draft.original,
+            text,
+            resolve(ok: boolean, reason?: string) {
+              draft.busy = false;
+              draft.error = ok ? "" : reason || "unknown";
+              if (ok) {
+                draft.original = text;
+                draft.saved = snapshot;
+                draft.dirty = !draft.state.doc.eq(snapshot);
+                void useRemoteStore.getState().refreshGit();
+              }
+              refresh();
             },
           },
-          indentWithTab,
-          ...defaultKeymap,
-          ...historyKeymap,
-        ]),
-      ],
-    });
-    viewRef.current = view;
+        },
+      }),
+    );
+  }
+  const state = EditorState.create({
+    doc: original,
+    extensions: [
+      EditorView.updateListener.of((update) => {
+        draft.state = update.state;
+        if (update.selectionSet || update.docChanged) draft.cursor?.();
+        if (!update.docChanged) return;
+        const dirty = !update.state.doc.eq(draft.saved);
+        if (dirty !== draft.dirty) {
+          draft.dirty = dirty;
+          refresh();
+        }
+      }),
+      grammar,
+      syntax,
+      bracketMatching(),
+      history(),
+      lineNumbers(),
+      foldGutter(),
+      highlightActiveLine(),
+      highlightActiveLineGutter(),
+      EditorView.theme({
+        "&": { height: "100%" },
+        ".cm-scroller": { overflow: "auto" },
+        ".cm-gutters": {
+          background: "transparent",
+          color: "inherit",
+          borderRight: "none",
+        },
+      }),
+      keymap.of([
+        {
+          key: "Mod-s",
+          run: () => {
+            save();
+            return true;
+          },
+        },
+        indentWithTab,
+        ...searchKeymap,
+        ...foldKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+      ]),
+    ],
+  });
+  const draft: Draft = {
+    original,
+    state,
+    saved: state.doc,
+    busy: false,
+    dirty: false,
+    error: "",
+    save,
+    scroll: 0,
+  };
+  return draft;
+}
+
+function Editor({ draft }: { draft: Draft }) {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const view = new EditorView({ parent: host.current!, state: draft.state });
+    view.scrollDOM.scrollTop = draft.scroll;
     view.focus();
     return () => {
-      viewRef.current = null;
+      draft.scroll = view.scrollDOM.scrollTop;
       view.destroy();
     };
-  }, [initial, viewRef]);
+  }, [draft]);
   return <div className="min-h-0 flex-1 font-mono text-[13px]" ref={host} />;
+}
+
+function CursorPosition({ draft }: { draft: Draft }) {
+  const [, refresh] = useReducer((n) => n + 1, 0);
+  useLayoutEffect(() => {
+    draft.cursor = refresh;
+    return () => {
+      draft.cursor = undefined;
+    };
+  }, [draft]);
+  const head = draft.state.selection.main.head;
+  const line = draft.state.doc.lineAt(head);
+  return (
+    <span className="shrink-0 tabular-nums">
+      Ln {line.number}, Col {head - line.from + 1}
+    </span>
+  );
 }
 
 export function ProjectIde({
@@ -93,91 +199,96 @@ export function ProjectIde({
   zh: boolean;
   exit: () => void;
 }) {
-  const viewRef = useRef<EditorView | null>(null);
+  const documents = useRef(new Map<string, Draft | null>());
+  const [, refresh] = useReducer((n) => n + 1, 0);
   const [tabs, setTabs] = useState<string[]>([]);
   const [path, select] = useState("");
   const [tree, toggleTree] = useState(true);
   const [terminal, toggleTerminal] = useState(false);
-  const [editing, edit] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const editing = documents.current.get(path);
+  const [previewPath, setPreviewPath] = useState("");
+  const rendered = previewPath === path;
+  const label = rendered
+    ? zh
+      ? "显示源码"
+      : "Show source"
+    : zh
+      ? "预览 Markdown"
+      : "Preview Markdown";
+  const toggle =
+    editing && /\.(md|markdown)$/i.test(path) ? (
+      <button
+        className="absolute right-9 top-0 grid size-9 place-items-center border-b hover:bg-secondary"
+        aria-label={label}
+        title={label}
+        aria-pressed={rendered}
+        onClick={() => setPreviewPath(rendered ? "" : path)}
+      >
+        {rendered ? <Code2 size={16} /> : <Eye size={16} />}
+      </button>
+    ) : null;
   const branch = useRemoteStore((s) => s.gitStatus?.branch);
   const name = workspaceTitle({ id: root });
   const native = isDesktopEmbed() && !!window.frameElement;
-  const canLeave = () =>
-    !busy &&
-    (editing === undefined ||
-      window.confirm(zh ? "放弃本次编辑？" : "Discard edits?"));
+  useEffect(() => {
+    if (!native || !path || documents.current.has(path)) return;
+    let cancelled = false;
+    async function load() {
+      let draft: Draft | null = null;
+      try {
+        const data = await preview(path);
+        if (cancelled) return;
+        if (data && !data.truncated && !data.contentType.startsWith("image/")) {
+          const text = new TextDecoder("utf-8", {
+            fatal: true,
+            ignoreBOM: true,
+          }).decode(
+            Uint8Array.from(atob(data.bodyBase64), (c) => c.charCodeAt(0)),
+          );
+          if (!text.includes("\0"))
+            draft = createDraft(
+              root,
+              path,
+              text,
+              refresh,
+              await parser(path).catch(() => []),
+            );
+        }
+      } catch {
+        /* Non-UTF-8 files remain preview-only. */
+      }
+      if (cancelled) return;
+      documents.current.set(path, draft);
+      refresh();
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [native, path, root]);
+  function canLeave(file?: string) {
+    const drafts = file
+      ? [documents.current.get(file)]
+      : [...documents.current.values()];
+    return (
+      !drafts.some((d) => d?.busy) &&
+      (!drafts.some((d) => d?.dirty) ||
+        window.confirm(zh ? "放弃未保存的修改？" : "Discard unsaved edits?"))
+    );
+  }
   function open(file: string) {
     window.dispatchEvent(new Event("ide-show-file"));
-    if (file === path || !canLeave()) return;
-    edit(undefined);
-    setError("");
+    if (file.startsWith(root + "/")) file = file.slice(root.length + 1);
     if (file && !tabs.includes(file)) setTabs([...tabs, file]);
     select(file);
   }
   function close(file: string) {
+    if (!canLeave(file)) return;
+    if (file === previewPath) setPreviewPath("");
+    documents.current.delete(file);
     const remaining = tabs.filter((t) => t !== file);
-    if (file === path) {
-      if (!canLeave()) return;
-      edit(undefined);
-      setError("");
-      select(remaining.at(-1) ?? "");
-    }
+    if (file === path) select(remaining.at(-1) ?? "");
     setTabs(remaining);
-  }
-  async function begin() {
-    setBusy(true);
-    try {
-      const data = await preview(path);
-      if (!data || data.truncated || data.contentType.startsWith("image/"))
-        throw Error();
-      const text = new TextDecoder("utf-8", {
-        fatal: true,
-        ignoreBOM: true,
-      }).decode(Uint8Array.from(atob(data.bodyBase64), (c) => c.charCodeAt(0)));
-      if (text.includes("\0")) throw Error();
-      edit(text);
-      setError("");
-    } catch {
-      setError(
-        zh
-          ? "仅可编辑完整的 UTF-8 文本"
-          : "Only complete UTF-8 text can be edited",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  function save(text: string) {
-    if (busy || editing === undefined) return;
-    setBusy(true);
-    if (editing.includes("\r\n")) text = text.replaceAll("\n", "\r\n");
-    window.frameElement?.dispatchEvent(
-      new CustomEvent("workspace-tool", {
-        detail: {
-          action: "save",
-          value: {
-            root,
-            path,
-            original: editing,
-            text,
-            resolve: (ok: boolean) => {
-              setBusy(false);
-              if (!ok)
-                return setError(
-                  zh
-                    ? "保存失败，请检查文件是否已更改或只读"
-                    : "Save failed. Check for external changes or read-only files.",
-                );
-              setError("");
-              edit(undefined);
-              void useRemoteStore.getState().refreshGit();
-            },
-          },
-        },
-      }),
-    );
   }
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
@@ -292,7 +403,6 @@ export function ProjectIde({
           <button
             aria-label={zh ? "新建对话" : "New Agent"}
             onClick={() => {
-
               useRemoteStore
                 .getState()
                 .startDraft(root, place?.agent ?? undefined);
@@ -310,63 +420,51 @@ export function ProjectIde({
       )}
       <div className="flex min-h-0 flex-1">
         {treeVisible && (
-          <aside data-files="" className="flex shrink-0 flex-col border-r bg-muted/25">
-            <strong className="shrink-0 truncate px-3 py-2 uppercase">{name}</strong>
-            <div className="min-h-0 overflow-auto px-1">
-              <Entries directory="" nav={{path,select:open,zh}} />
-            </div>
-          </aside>
+          <IdeExplorer name={name} path={path} open={open} zh={zh} />
         )}
         <div className="relative flex min-w-0 flex-1 flex-col">
-          {treeVisible && <Divider pane="files" label={zh ? "文件" : "Files"} />}
+          {treeVisible && (
+            <Divider pane="files" label={zh ? "文件" : "Files"} />
+          )}
           {chatOpen && <Divider pane="chat" label={zh ? "对话栏" : "Chat"} />}
-          <WorkspaceTools ide={{ files: tabs, path, open, close }} />
+          <WorkspaceTools
+            ide={{
+              files: tabs,
+              path,
+              open,
+              close,
+              toggle,
+              dirty: (file) => !!documents.current.get(file)?.dirty,
+            }}
+          />
           <div className="flex min-h-0 flex-1 flex-col">
             {path ? (
               <>
-                <div className="flex items-center gap-2 border-b px-3 py-2 text-muted-foreground">
-                  <span className="flex-1 truncate" title={path}>
-                    {path.replaceAll("/", "  ›  ")}
-                  </span>
-                  {native &&
-                    (editing === undefined ? (
-                      <button disabled={busy} onClick={begin}>
-                        {zh ? "编辑" : "Edit"}
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          disabled={busy}
-                          onClick={() => {
-                            if (canLeave()) {
-                              edit(undefined);
-                              setError("");
-                            }
-                          }}
-                        >
-                          {zh ? "取消" : "Cancel"}
-                        </button>
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            viewRef.current &&
-                            save(viewRef.current.state.doc.toString())
-                          }
-                        >
-                          {zh ? "保存" : "Save"}
-                        </button>
-                      </>
-                    ))}
-                </div>
-                {error && (
+                {editing?.error && (
                   <p role="alert" className="p-2 text-destructive">
-                    {error}
+                    {editing.error.includes("changed on disk")
+                      ? zh
+                        ? "磁盘文件已更改，未覆盖，编辑内容已保留"
+                        : "File changed on disk. Your edits are retained."
+                      : zh
+                        ? "保存失败，编辑内容已保留"
+                        : "Save failed. Your edits are retained."}{" "}
+                    {editing.error}
                   </p>
                 )}
-                {editing === undefined ? (
-                  <Preview key={path} path={path} zh={zh} />
+                {editing ? (
+                  rendered ? (
+                    <MarkdownDocument
+                      doc={editing.state.doc}
+                      save={editing.save}
+                    />
+                  ) : (
+                    <Editor draft={editing} />
+                  )
                 ) : (
-                  <Editor viewRef={viewRef} initial={editing} save={save} />
+                  (!native || editing === null) && (
+                    <Preview key={path} path={path} zh={zh} />
+                  )
                 )}
               </>
             ) : (
@@ -377,16 +475,31 @@ export function ProjectIde({
             )}
           </div>
           {terminal && TerminalPanel && (
-            <div data-ide-terminal="" className="flex h-[35%] flex-col border-t">
-              <Suspense fallback={null}><TerminalPanel workspace={root} zh={zh} active /></Suspense>
+            <div
+              data-ide-terminal=""
+              className="flex h-[35%] flex-col border-t"
+            >
+              <Suspense fallback={null}>
+                <TerminalPanel workspace={root} zh={zh} active />
+              </Suspense>
             </div>
           )}
         </div>
       </div>
-      <footer className="flex h-6 shrink-0 items-center gap-2 border-t px-3 text-muted-foreground">
+      <footer className="flex h-6 shrink-0 items-center gap-3 border-t bg-muted/25 px-3 text-[11px] text-muted-foreground">
         <GitBranch size={12} />
         <span className="truncate">{branch || name}</span>
-        <span className="ml-auto truncate">{path}</span>
+        <span className="ml-auto truncate" title={path}>
+          {path}
+        </span>
+        {editing && (
+          <>
+            {!rendered && <CursorPosition draft={editing} />}
+            <span>UTF-8</span>
+            <span>{editing.original.includes("\r\n") ? "CRLF" : "LF"}</span>
+            <span className="shrink-0">{language(path)}</span>
+          </>
+        )}
       </footer>
     </section>
   );

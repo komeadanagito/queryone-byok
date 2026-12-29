@@ -415,6 +415,7 @@ export interface AntigravitySnapshot {
 }
 
 export interface AgentStatus {
+  auth_preview?: Record<string, string | null> | "missing" | "invalid" | "unreadable";
   id: AgentId;
   installed: boolean;
   config_path: string | null;

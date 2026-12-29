@@ -1,5 +1,6 @@
 package com.queryone.remote
 
+import com.queryone.nativeapp.showWorkspaceSearch
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -36,6 +37,17 @@ import java.lang.ref.WeakReference
   ]
 )
 class QueryOneNativePlugin : Plugin() {
+  @PluginMethod
+  fun searchWorkspace(call: PluginCall) {
+    val data = call.getArray("rows") ?: return call.reject("Missing search rows")
+    val rows = List(data.length()) { data.getString(it) }
+    activity.runOnUiThread {
+      showWorkspaceSearch(activity, rows, call.getString("placeholder").orEmpty()) { index ->
+        call.resolve(JSObject().put("index", index))
+      }
+    }
+  }
+
   private val securePrefs: SharedPreferences by lazy { openSecurePrefs(context) }
 
   override fun load() {
