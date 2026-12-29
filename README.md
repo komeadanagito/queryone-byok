@@ -81,4 +81,4 @@ QueryOne BYOK 本地网关服务
 
 ## 开源协议
 
-本项目基于 [MIT License](./LICENSE) 开源。
+本项目基于 [GNU Affero General Public License v3.0 或更高版本](./LICENSE) 开源。
