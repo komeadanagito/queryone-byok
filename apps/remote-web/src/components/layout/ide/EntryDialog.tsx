@@ -56,6 +56,7 @@ export function InlineEntry({
   error,
   submit,
   cancel,
+  resetError,
 }: {
   kind: "file" | "directory";
   folder: string;
