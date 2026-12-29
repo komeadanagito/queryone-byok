@@ -14,7 +14,9 @@ pub(super) fn status(home: &Path) -> AgentStatus {
     let root = read_json_object(&file).unwrap_or_default();
     AgentStatus {
         id: AgentId::Opencode,
-        auth_preview: None,
+        auth_preview: Some(super::auth_json_preview(
+            &super::auth_file_path_in(home, AgentId::Opencode).expect("OpenCode auth path"),
+        )),
         installed: file.exists()
             || crate::local_app::cli_tools::resolve_executable("opencode").is_some(),
         config_path: Some(file.display().to_string()),
@@ -23,6 +25,8 @@ pub(super) fn status(home: &Path) -> AgentStatus {
             .pointer("/provider/queryone/options/baseURL")
             .and_then(Value::as_str)
             .map(String::from),
+        auth_file_path: super::auth_file_path_in(home, AgentId::Opencode)
+            .map(|path| path.to_string_lossy().into_owned()),
     }
 }
 

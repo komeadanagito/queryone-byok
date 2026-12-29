@@ -138,6 +138,14 @@ pub struct AgentProvider {
     pub raw_config: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentAuthProfile {
+    pub id: String,
+    pub name: String,
+    /// The complete JSON credential file. The desktop UI intentionally shows this unmasked.
+    pub content: String,
+}
+
 impl AgentProvider {
     pub fn plugin_provider_id(plugin_id: &str) -> String {
         format!("plugin:{}", plugin_id.trim())
@@ -242,6 +250,10 @@ pub struct StoredAgentConfig {
     pub providers: Vec<AgentProvider>,
     pub active_id: String,
     #[serde(default)]
+    pub auth_profiles: Vec<AgentAuthProfile>,
+    #[serde(default)]
+    pub active_auth_profile_id: String,
+    #[serde(default)]
     pub mode: AgentMode,
     /// When true on `AgentId::ClaudeCode`, also mirrors the active provider to Claude Desktop 3P config.
     #[serde(default)]
@@ -276,6 +288,8 @@ impl StoredAgentConfig {
                 raw_config: String::new(),
             }],
             active_id: "official".into(),
+            auth_profiles: Vec::new(),
+            active_auth_profile_id: String::new(),
             mode: AgentMode::Direct,
             sync_claude_desktop: false,
         }
@@ -291,6 +305,7 @@ pub struct AgentStatus {
     pub config_path: Option<String>,
     pub live_model: Option<String>,
     pub live_base_url: Option<String>,
+    pub auth_file_path: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -465,11 +480,15 @@ fn status_of_in(home: &Path, id: AgentId) -> AgentStatus {
             });
             AgentStatus {
                 id: AgentId::Antigravity,
-                auth_preview: None,
+                auth_preview: Some(auth_json_preview(
+                    &auth_file_path_in(home, AgentId::Antigravity).unwrap(),
+                )),
                 installed: super::cli_tools::find_agy_executable().is_some() || cli_dir.is_dir(),
                 config_path: Some(path.to_string_lossy().into_owned()),
                 live_model,
                 live_base_url: None,
+                auth_file_path: auth_file_path_in(home, AgentId::Antigravity)
+                    .map(|path| path.to_string_lossy().into_owned()),
             }
         }
     }
@@ -485,6 +504,64 @@ fn codex_config_path(home: &Path) -> PathBuf {
 
 fn codex_auth_path(home: &Path) -> PathBuf {
     home.join(".codex").join("auth.json")
+}
+
+pub fn auth_file_path_in(home: &Path, id: AgentId) -> Option<PathBuf> {
+    Some(match id {
+        AgentId::ClaudeCode => home.join(".claude").join(".credentials.json"),
+        AgentId::Codex => codex_auth_path(home),
+        AgentId::Opencode => home
+            .join(".local")
+            .join("share")
+            .join("opencode")
+            .join("auth.json"),
+        AgentId::Antigravity => home.join(".gemini").join("oauth_creds.json"),
+    })
+}
+
+fn auth_json_preview(path: &Path) -> Value {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return "missing".into(),
+        Err(_) => return "unreadable".into(),
+    };
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(auth)) => Value::Object(auth),
+        _ => "invalid".into(),
+    }
+}
+
+pub fn validate_auth_profile(content: &str) -> Result<()> {
+    match serde_json::from_str::<Value>(content) {
+        Ok(Value::Object(_)) => Ok(()),
+        Ok(_) => Err(Error::Config("auth 配置必须是 JSON 对象".into())),
+        Err(err) => Err(Error::Config(format!("auth 配置不是有效的 JSON: {err}"))),
+    }
+}
+
+pub fn write_auth_profile_in(home: &Path, id: AgentId, content: &str) -> Result<()> {
+    validate_auth_profile(content)?;
+    let path = auth_file_path_in(home, id)
+        .ok_or_else(|| Error::Config(format!("{id:?} 没有可替换的 auth.json")))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::Config(format!("auth 文件路径无父目录: {}", path.display())))?;
+    fs::create_dir_all(parent)?;
+    let temp = tempfile::NamedTempFile::new_in(parent)?;
+    fs::write(
+        temp.path(),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&serde_json::from_str::<Value>(content)?)?
+        ),
+    )?;
+    temp.persist(&path).map_err(|err| err.error)?;
+    Ok(())
+}
+
+pub fn write_auth_profile(id: AgentId, content: &str) -> Result<()> {
+    let home = user_home()?;
+    write_auth_profile_in(&home, id, content)
 }
 
 fn antigravity_config_path(home: &Path) -> PathBuf {
@@ -615,36 +692,16 @@ fn claude_status_in(home: &Path) -> AgentStatus {
     }
     AgentStatus {
         id: AgentId::ClaudeCode,
-        auth_preview: None,
+        auth_preview: Some(auth_json_preview(
+            &auth_file_path_in(home, AgentId::ClaudeCode).unwrap(),
+        )),
         installed,
         config_path: Some(path.to_string_lossy().into_owned()),
         live_model,
         live_base_url,
+        auth_file_path: auth_file_path_in(home, AgentId::ClaudeCode)
+            .map(|path| path.to_string_lossy().into_owned()),
     }
-}
-
-// Only allow known mode names and field presence across the management API boundary.
-fn codex_auth_preview(home: &Path) -> Value {
-    let bytes = match fs::read(codex_auth_path(home)) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return "missing".into(),
-        Err(_) => return "unreadable".into(),
-    };
-    let Ok(Value::Object(auth)) = serde_json::from_slice(&bytes) else {
-        return "invalid".into();
-    };
-    let mut preview = Map::new();
-    for key in ["auth_mode", "OPENAI_API_KEY", "tokens", "last_refresh"] {
-        if let Some(value) = auth.get(key) {
-            let masked = match (key, value.as_str()) {
-                ("auth_mode", Some(mode @ ("chatgpt" | "apikey"))) => mode.into(),
-                _ if value.is_null() => Value::Null,
-                _ => "***".into(),
-            };
-            preview.insert(key.to_owned(), masked);
-        }
-    }
-    Value::Object(preview)
 }
 
 fn codex_status_in(home: &Path) -> AgentStatus {
@@ -689,11 +746,13 @@ fn codex_status_in(home: &Path) -> AgentStatus {
     }
     AgentStatus {
         id: AgentId::Codex,
-        auth_preview: Some(codex_auth_preview(home)),
+        auth_preview: Some(auth_json_preview(&codex_auth_path(home))),
         installed,
         config_path: Some(path.to_string_lossy().into_owned()),
         live_model,
         live_base_url,
+        auth_file_path: auth_file_path_in(home, AgentId::Codex)
+            .map(|path| path.to_string_lossy().into_owned()),
     }
 }
 
@@ -1234,7 +1293,7 @@ mod tests {
     }
 
     #[test]
-    fn codex_auth_preview_distinguishes_missing_invalid_and_redacts_credentials() {
+    fn codex_auth_preview_distinguishes_missing_invalid_and_keeps_credentials() {
         let dir = tempfile::tempdir().unwrap();
         let path = codex_auth_path(dir.path());
         let preview =
@@ -1248,7 +1307,7 @@ mod tests {
         fs::write(&path, r#"{"auth_mode":"chatgpt","tokens":{"access_token":"secret"},"OPENAI_API_KEY":"secret","unknown":"secret"}"#).unwrap();
         assert_eq!(
             preview(),
-            serde_json::json!({"auth_mode":"chatgpt","tokens":"***","OPENAI_API_KEY":"***"})
+            serde_json::json!({"auth_mode":"chatgpt","tokens":{"access_token":"secret"},"OPENAI_API_KEY":"secret","unknown":"secret"})
         );
     }
 
@@ -1285,6 +1344,30 @@ mod tests {
         assert!(!config.contains("requires_openai_auth = true"));
         assert!(config.contains("requires_openai_auth = false"));
         assert!(config.contains("experimental_bearer_token = \"sk-custom-key\""));
+    }
+
+    #[test]
+    fn auth_profile_activation_replaces_each_agent_auth_file_without_redaction() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = r#"{"account_id":"account-2","access_token":"plain-secret"}"#;
+        for id in [
+            AgentId::ClaudeCode,
+            AgentId::Codex,
+            AgentId::Opencode,
+            AgentId::Antigravity,
+        ] {
+            write_auth_profile_in(dir.path(), id, content).unwrap();
+            let path = auth_file_path_in(dir.path(), id).unwrap();
+            let written: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert_eq!(written["access_token"], "plain-secret");
+        }
+    }
+
+    #[test]
+    fn auth_profile_activation_rejects_non_object_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let error = write_auth_profile_in(dir.path(), AgentId::Codex, "[]").unwrap_err();
+        assert!(error.to_string().contains("JSON 对象"));
     }
 
     #[test]

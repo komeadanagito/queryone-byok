@@ -1,6 +1,6 @@
 //! Browses project folders and previews selected source files alongside the conversation.
 import { IdeFile } from "./IdeFile";
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, type ReactNode } from "react";
 import { Folder, FolderOpen, FileCode2, PanelRight, Search, ChevronRight, RefreshCw } from "lucide-react";
 import type { ProjectFileEntry } from "~/lib/protocol";
 import { useRemoteStore } from "~/transport/store";
@@ -17,6 +17,7 @@ type Nav = {
     expanded: Set<string>;
     toggle: (directory: string) => void;
     reveal: (element: HTMLButtonElement | null) => void;
+    create?: { folder: string; node: ReactNode };
   };
   path: string;
   select: (path: string) => void;
@@ -101,7 +102,8 @@ export function Entries({ directory, query = "", nav }: { directory: string; que
           </div>
         );
       })}
-      {!items.length && (
+      {nav.tree?.create?.folder === directory && nav.tree.create.node}
+      {!items.length && !nav.tree?.create && (
         <p className="p-2 text-muted-foreground">{nav.zh ? "没有可显示的文件" : "No files"}</p>
       )}
       {more && (

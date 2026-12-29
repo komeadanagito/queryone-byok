@@ -1,5 +1,5 @@
 //! Unified Antigravity CLI configuration page matching Claude Code & Codex QueryOne layout.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type AgentProvider,
@@ -94,6 +94,8 @@ export function AntigravityPage() {
   const [editingLocal, setEditingLocal] = useState(false);
   const [localModel, setLocalModel] = useState("");
   const [localJson, setLocalJson] = useState("{}");
+  const [authProfileModalOpen, setAuthProfileModalOpen] = useState(false);
+  const authFileInput = useRef<HTMLInputElement>(null);
 
   const report = useCallback(
     (cause: unknown) => message(cause instanceof Error ? cause.message : String(cause)),
@@ -240,6 +242,48 @@ export function AntigravityPage() {
     }
   };
 
+  const importAuthProfile = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try {
+      const next = await api.addAgentAuthProfile("antigravity", {
+        name: file.name,
+        content: await file.text(),
+      });
+      setToolSnapshot(next);
+      message(t("已保存 auth 配置：{name}", { name: file.name }));
+    } catch (cause) {
+      report(cause);
+    } finally {
+      setBusy(false);
+      if (authFileInput.current) authFileInput.current.value = "";
+    }
+  };
+
+  const activateAuthProfile = async (profileId: string) => {
+    setBusy(true);
+    try {
+      setToolSnapshot(await api.activateAgentAuthProfile("antigravity", profileId));
+      message(t("已切换 auth 配置，重启 Antigravity 后生效"));
+    } catch (cause) {
+      report(cause);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteAuthProfile = async (profileId: string) => {
+    setBusy(true);
+    try {
+      setToolSnapshot(await api.deleteAgentAuthProfile("antigravity", profileId));
+    } catch (cause) {
+      report(cause);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const updateDraftJsonSynced = (updater: (current: UpsertAgentProviderInput) => UpsertAgentProviderInput) => {
     setDraft((current) => {
       if (!current) return current;
@@ -350,6 +394,11 @@ export function AntigravityPage() {
                       {t("启用")}
                     </Button>
                   )}
+                  {provider.is_official && (
+                    <Button size="small" disabled={busy} onClick={() => setAuthProfileModalOpen(true)}>
+                      {t("账号管理")}
+                    </Button>
+                  )}
                   <TooltipTrigger label={provider.is_official ? t("编辑本地配置") : t("编辑")}>
                     <button
                       type="button"
@@ -428,6 +477,50 @@ export function AntigravityPage() {
               }}
             />
           </FormField>
+        </div>
+      </Modal>
+
+      <Modal
+        open={authProfileModalOpen}
+        title={t("Antigravity 官方账号")}
+        busy={busy}
+        onClose={() => setAuthProfileModalOpen(false)}
+        onSubmit={() => setAuthProfileModalOpen(false)}
+        submitLabel={t("完成")}
+      >
+        <div className={styles.modalBody}>
+          <strong>{t("认证文件")}</strong>
+          <small>{toolSnapshot?.auth_file_path || t("当前 agent 没有可识别的 auth.json 路径")}</small>
+          <Button disabled={busy} onClick={() => authFileInput.current?.click()}>{t("导入 auth.json")}</Button>
+          <input
+            ref={authFileInput}
+            type="file"
+            hidden
+            accept=".json,application/json"
+            onChange={(event) => void importAuthProfile(event.target.files)}
+          />
+          {toolSnapshot?.status.auth_preview && typeof toolSnapshot.status.auth_preview === "object" && (
+            <textarea
+              className={styles.tomlEditor}
+              aria-label="Current auth.json"
+              readOnly
+              rows={8}
+              value={JSON.stringify(toolSnapshot.status.auth_preview, null, 2)}
+            />
+          )}
+          <strong>{t("已保存账号")}</strong>
+          {toolSnapshot?.auth_profiles.length ? toolSnapshot.auth_profiles.map((profile) => (
+            <div key={profile.id} className={styles.providerRow}>
+              <div className={styles.providerCopy}>
+                <strong>{profile.name}</strong>
+                <small>{profile.id === toolSnapshot.active_auth_profile_id ? t("当前使用中") : t("未启用")}</small>
+              </div>
+              <div className={styles.providerActions}>
+                {profile.id !== toolSnapshot.active_auth_profile_id && <Button size="small" disabled={busy} onClick={() => void activateAuthProfile(profile.id)}>{t("启用")}</Button>}
+                <Button size="small" disabled={busy} onClick={() => void deleteAuthProfile(profile.id)}>{t("删除")}</Button>
+              </div>
+            </div>
+          )) : <small>{t("还没有保存的账号，请导入 auth.json")}</small>}
         </div>
       </Modal>
 

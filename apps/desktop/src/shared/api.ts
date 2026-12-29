@@ -416,12 +416,19 @@ export interface AntigravitySnapshot {
 }
 
 export interface AgentStatus {
-  auth_preview?: Record<string, string | null> | "missing" | "invalid" | "unreadable";
+  auth_preview?: Record<string, unknown> | "missing" | "invalid" | "unreadable";
   id: AgentId;
   installed: boolean;
   config_path: string | null;
   live_model: string | null;
   live_base_url: string | null;
+  auth_file_path: string | null;
+}
+
+export interface AgentAuthProfile {
+  id: string;
+  name: string;
+  content: string;
 }
 
 export type CliToolId = "cursor" | "zed" | "delta" | "claude_code" | "codex" | "antigravity" | "opencode";
@@ -461,6 +468,9 @@ export interface AgentToolSnapshot {
   gateway_url: string | null;
   sync_claude_desktop: boolean;
   claude_desktop: ClaudeDesktopStatus | null;
+  auth_file_path: string | null;
+  auth_profiles: AgentAuthProfile[];
+  active_auth_profile_id: string;
 }
 
 export interface QuotaWindow {
@@ -949,6 +959,11 @@ export const api = {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("open_terminal_with_command", { command });
   },
+  openTerminalWithCommand: async (command: string) => {
+    if (!packagedDesktop) throw new Error(t("请在桌面应用中打开终端登录"));
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_terminal_with_command", { command });
+  },
   copyCursorText: async (text: string) => {
     if (!packagedDesktop) throw new Error(t("请在桌面应用中复制到系统剪贴板"));
     const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
@@ -959,6 +974,21 @@ export const api = {
   installWorkspaceExtension: () => request<WorkspaceExtensionStatus>("/harness/cursor/workspace-extension/install", { method: "POST" }),
   saveWorkspaceExtensionVsix: () => request<{ saved_to: string }>("/harness/cursor/workspace-extension/vsix", { method: "POST" }),
   agentTool: (id: AgentId) => request<AgentToolSnapshot>(`/agents/${encodeURIComponent(id)}`),
+  addAgentAuthProfile: (id: AgentId, input: { name: string; content: string; profile_id?: string }) =>
+    request<AgentToolSnapshot>(`/agents/${encodeURIComponent(id)}/auth-profiles`, {
+      method: "POST",
+      body: JSON.stringify({ id: input.profile_id, name: input.name, content: input.content }),
+    }),
+  activateAgentAuthProfile: (id: AgentId, profileId: string) =>
+    request<AgentToolSnapshot>(
+      `/agents/${encodeURIComponent(id)}/auth-profiles/${encodeURIComponent(profileId)}/activate`,
+      { method: "POST" },
+    ),
+  deleteAgentAuthProfile: (id: AgentId, profileId: string) =>
+    request<AgentToolSnapshot>(
+      `/agents/${encodeURIComponent(id)}/auth-profiles/${encodeURIComponent(profileId)}`,
+      { method: "DELETE" },
+    ),
   agentQuotas: (id: AgentId | "grok-build", providerId?: string) =>
     request<ProviderQuota[]>(
       `/agents/${encodeURIComponent(id)}/quotas${providerId ? `?provider_id=${encodeURIComponent(providerId)}` : ""}`,

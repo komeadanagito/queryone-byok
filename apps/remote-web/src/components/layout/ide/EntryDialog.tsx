@@ -1,9 +1,9 @@
 //! Validates one project entry action and keeps its dialog open until the desktop confirms it.
 import { useRef, useState } from "react";
-import { FilePlus2, FolderPlus, Plus } from "lucide-react";
+import { FilePlus2, FolderPlus, Plus, X } from "lucide-react";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import { Popover, PopoverOption, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
-import { parentOf, type EntryAction } from "./entryPaths";
+import { parentOf, type ExistingEntryAction, type EntryAction } from "./entryPaths";
 import type { useDocuments } from "./useDocuments";
 
 export function entryLabels(zh: boolean) {
@@ -48,6 +48,66 @@ export function NewEntry({
   );
 }
 
+export function InlineEntry({
+  kind,
+  folder,
+  zh,
+  busy,
+  error,
+  submit,
+  cancel,
+}: {
+  kind: "file" | "directory";
+  folder: string;
+  zh: boolean;
+  busy?: boolean;
+  error?: string;
+  submit: (name: string) => void;
+  cancel: () => void;
+  resetError?: () => void;
+}) {
+  const [name, setName] = useState("");
+  const labels = entryLabels(zh);
+  const label = kind === "file" ? labels.file : labels.directory;
+  const Icon = kind === "file" ? FilePlus2 : FolderPlus;
+  return (
+    <div className="ide-inline-entry" data-inline-entry={kind} title={folder || "."}>
+      <Icon size={15} aria-hidden />
+      <input
+        autoFocus
+        value={name}
+        disabled={busy}
+        aria-label={zh ? "文件名" : "Entry name"}
+        placeholder={zh ? "文件名" : "Entry name"}
+        onChange={(event) => {
+          setName(event.target.value);
+          resetError?.();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            cancel();
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            submit(name);
+          }
+        }}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        aria-label={zh ? "取消" : "Cancel"}
+        title={zh ? "取消" : "Cancel"}
+        onClick={cancel}
+      >
+        <X size={14} aria-hidden />
+      </button>
+      <span className="sr-only">{label}</span>
+      {error && <span role="alert" className="text-destructive">{error}</span>}
+    </div>
+  );
+}
+
 export function EntryDialog({
   root,
   action,
@@ -57,17 +117,16 @@ export function EntryDialog({
   changed,
 }: {
   root: string;
-  action: EntryAction;
+  action: ExistingEntryAction;
   zh: boolean;
   entries: ReturnType<typeof useDocuments>["entries"];
   dismiss: () => void;
   changed: (next: string, directory: boolean) => void;
 }) {
-  const creating = "folder" in action;
   const deleting = action.kind === "delete";
-  const path = creating ? "" : action.path;
-  const folder = creating ? action.folder : parentOf(path);
-  const directory = creating ? action.kind === "directory" : action.directory;
+  const path = action.path;
+  const folder = parentOf(path);
+  const directory = action.directory;
   const original = path.slice(path.lastIndexOf("/") + 1);
   const [name, setName] = useState(original);
   const [error, setError] = useState("");
@@ -75,17 +134,13 @@ export function EntryDialog({
   const input = useRef<HTMLInputElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const title = entryLabels(zh)[action.kind];
-  const affected = creating ? undefined : entries.state(path);
+  const affected = entries.state(path);
   const next = name.trim();
   const submit = deleting
     ? zh
       ? "移到回收站"
       : "Move to Trash"
-    : creating
-      ? zh
-        ? "创建"
-        : "Create"
-      : title;
+    : title;
   const disabled = busy || !!affected?.busy || (!deleting && (!next || next === original));
   const invalid = zh ? "请输入有效的单个文件或文件夹名称" : "Enter one valid file or folder name";
   const duplicate = zh ? "该名称已存在" : "An entry with this name already exists";
@@ -118,21 +173,17 @@ export function EntryDialog({
           setError(
             zh
               ? title + "失败，请检查名称和目录权限"
-              : "Could not " +
-                  (creating ? "create" : "rename") +
-                  " this entry. Check the name and permissions.",
+              : "Could not rename this entry. Check the name and permissions.",
           );
         return;
       }
-      if (!creating) entries.change(path, destination);
+      if (!deleting) entries.change(path, destination);
       changed(destination, directory);
     }
-    const value = creating
-      ? { root, folder, name: next, directory, resolve }
-      : { root, path, name: deleting ? undefined : next, directory, resolve };
+    const value = { root, path, name: deleting ? undefined : next, directory, resolve };
     host.dispatchEvent(
       new CustomEvent("workspace-tool", {
-        detail: { action: creating ? "create" : action.kind, value },
+        detail: { action: action.kind, value },
       }),
     );
   }
@@ -154,7 +205,7 @@ export function EntryDialog({
         >
           <b className="font-medium">{title}</b>
           <p className="max-h-28 overflow-auto text-muted-foreground [overflow-wrap:anywhere]" dir="auto">
-            {creating ? folder || root : path}
+            {path}
           </p>
           {deleting ? (
             <>

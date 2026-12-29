@@ -23,6 +23,7 @@ import minimaxIconUrl from "../../shared/assets/provider-icons/minimax.svg";
 import zhipuIconUrl from "../../shared/assets/provider-icons/zhipu.svg";
 import { useAppStore } from "../../shared/store/appStore";
 import { findPluginModel, pluginModelOptions } from "../../shared/utils/pluginModelOptions";
+import { visiblePlugins as filterVisiblePlugins } from "../../shared/utils/pluginVisibility";
 import { cursorModelGroups, type CursorModelGroup } from "../models/CursorModelCards";
 import presetStyles from "../models/CursorPresetChips.module.scss";
 import cursorStyles from "../models/CursorSettings.module.scss";
@@ -45,6 +46,7 @@ import claudeDesktopIcon from "../../shared/assets/brand-icons/claude-desktop.pn
 import { addIcon, claudeIcon, editIcon, openAiIcon, openCodeIcon, refreshIcon, trashIcon } from "../../shared/ui/icons";
 import { useMessage } from "../../shared/ui/message";
 import { CliStatusBar } from "./CliStatusBar";
+import { PluginAddPanel, PluginSettingsPanel } from "../plugins/PluginResourcePanels";
 import cliStyles from "./CliStatusBar.module.scss";
 import styles from "./AgentProviderPage.module.scss";
 
@@ -332,11 +334,14 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
   const [draft, setDraft] = useState<UpsertAgentProviderInput | null>(null);
   const [editingProvider, setEditingProvider] = useState<AgentProvider | null>(null);
   const [deleting, setDeleting] = useState<AgentProvider | null>(null);
+  const [pluginAccountPanel, setPluginAccountPanel] = useState<{ plugin: PluginDescriptor; mode: "add" | "settings" } | null>(null);
+  const [authProfileModalOpen, setAuthProfileModalOpen] = useState(false);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [quotas, setQuotas] = useState<Record<string, ProviderQuota>>(() => quotaCache.get(agentId) ?? {});
   const [refreshingQuotas, setRefreshingQuotas] = useState(false);
   const primaryModelBox = useRef<ComboboxHandle>(null);
+  const authFileInput = useRef<HTMLInputElement>(null);
 
   const report = useCallback(
     (cause: unknown) => message(cause instanceof Error ? cause.message : String(cause)),
@@ -398,11 +403,15 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
   const activeIsPlugin = Boolean(activeProvider?.plugin_id?.trim());
   const effectiveMode: AgentMode = activeIsOfficial ? "direct" : activeIsPlugin ? "gateway" : mode;
 
+  const visiblePlugins = useMemo(
+    () => filterVisiblePlugins(plugins),
+    [plugins],
+  );
   const draftPluginId = draft?.plugin_id?.trim() ?? "";
   const draftIsPlugin = Boolean(draftPluginId);
   const draftPluginOptions = useMemo(
-    () => (draftPluginId ? pluginModelOptions(plugins, locale, draftPluginId) : []),
-    [draftPluginId, locale, plugins],
+    () => (draftPluginId ? pluginModelOptions(visiblePlugins, locale, draftPluginId) : []),
+    [draftPluginId, locale, visiblePlugins],
   );
   const claudePluginSelectOptions = useMemo<ModelSelectOption[]>(() => {
     if (!draftPluginId) return [];
@@ -414,11 +423,11 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     (rawModelId: string): string => {
       const stripped = stripOneM(rawModelId).trim();
       if (!stripped) return "";
-      const found = findPluginModel(plugins, stripped);
+      const found = findPluginModel(visiblePlugins, stripped);
       const baseLabel = found?.displayName ?? stripped;
       return hasOneM(rawModelId) ? `${baseLabel}[1m]` : baseLabel;
     },
-    [plugins],
+    [visiblePlugins],
   );
 
   const updateDraftSynced = useCallback(
@@ -456,6 +465,46 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     }
   };
 
+  const importAuthProfile = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try {
+      const content = await file.text();
+      const next = await api.addAgentAuthProfile(agentId, { name: file.name, content });
+      setSnapshot(next);
+      message(t("已保存 auth 配置：{name}", { name: file.name }));
+    } catch (cause) {
+      report(cause);
+    } finally {
+      setBusy(false);
+      if (authFileInput.current) authFileInput.current.value = "";
+    }
+  };
+
+  const activateAuthProfile = async (profileId: string) => {
+    setBusy(true);
+    try {
+      setSnapshot(await api.activateAgentAuthProfile(agentId, profileId));
+      message(t("已切换 auth 配置，重启 {agent} 后生效", { agent: title }));
+    } catch (cause) {
+      report(cause);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteAuthProfile = async (profileId: string) => {
+    setBusy(true);
+    try {
+      setSnapshot(await api.deleteAgentAuthProfile(agentId, profileId));
+    } catch (cause) {
+      report(cause);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggleClaudeDesktopSync = async (enabled: boolean) => {
     setBusy(true);
     try {
@@ -483,7 +532,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     setEditingProvider(provider);
     const isPlugin = Boolean(provider.plugin_id?.trim());
     const configured = isProviderConfigured(provider, agentId);
-    const pluginOpts = isPlugin ? pluginModelOptions(plugins, locale, provider.plugin_id) : [];
+    const pluginOpts = isPlugin ? pluginModelOptions(visiblePlugins, locale, provider.plugin_id) : [];
 
     let slots = provider.claude_slots ?? emptyClaudeSlots();
     let initialModelId = provider.model_id;
@@ -797,6 +846,16 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     }
   };
 
+  const loginOfficial = async () => {
+    const command = isClaude ? "claude login" : isOpenCode ? "opencode auth login" : "codex login";
+    try {
+      await api.openTerminalWithCommand(command);
+      message(t("已打开登录终端，完成登录后刷新此页面"));
+    } catch (cause) {
+      report(cause);
+    }
+  };
+
   const providerBrandIconSrc = (provider: AgentProvider, pluginMeta: PluginDescriptor | null): string | null => {
     if (provider.is_official) return null;
     if (pluginMeta?.icon) return pluginMeta.icon;
@@ -927,9 +986,9 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
       )}
 
       <div className={styles.providerList}>
-        {(snapshot?.providers ?? []).map((provider) => {
+        {(snapshot?.providers ?? []).filter((provider) => !provider.plugin_id || visiblePlugins.some((plugin) => plugin.id === provider.plugin_id)).map((provider) => {
           const isPlugin = Boolean(provider.plugin_id?.trim());
-          const pluginMeta = isPlugin ? plugins.find((p) => p.id === provider.plugin_id) ?? null : null;
+          const pluginMeta = isPlugin ? visiblePlugins.find((p) => p.id === provider.plugin_id) ?? null : null;
           const configured = isProviderConfigured(provider, agentId);
           const active = provider.id === snapshot?.active_id;
           const initial = (provider.name.trim()[0] ?? "Q").toUpperCase();
@@ -1104,9 +1163,29 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                       <Icon icon={trashIcon} size="1em" />
                     </button>
                   )}
+                  {provider.is_official && (
+                    <>
+                      <Button size="small" disabled={busy} onClick={() => void loginOfficial()}>
+                        {t("登录")}
+                      </Button>
+                      <Button size="small" disabled={busy} onClick={() => setAuthProfileModalOpen(true)}>
+                        {t("账号管理")}
+                      </Button>
+                    </>
+                  )}
+                  {isPlugin && pluginMeta && (
+                    <>
+                      <Button size="small" disabled={busy} onClick={() => setPluginAccountPanel({ plugin: pluginMeta, mode: "add" })}>
+                        {t("添加账号")}
+                      </Button>
+                      {stats.accounts > 0 && <Button size="small" disabled={busy} onClick={() => setPluginAccountPanel({ plugin: pluginMeta, mode: "settings" })}>
+                        {t("账号管理")}
+                      </Button>}
+                    </>
+                  )}
                   {isPlugin && !configured ? (
                     <Button size="small" disabled={busy} onClick={() => openEdit(provider)}>
-                      {t("配置")}
+                      {t("配置模型")}
                     </Button>
                   ) : active ? (
                     <span className={styles.inUseTag}>
@@ -1485,7 +1564,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                   <code>{draftIsPlugin || draft.wire_protocol === "chat" ? "@ai-sdk/openai-compatible" : "@ai-sdk/openai"}</code>
                 </div> : <div className={styles.sectionBlock}>
                   <strong>~/.codex/auth.json (JSON)</strong>
-                  <small>{t("本机登录信息已脱敏，仅供查看。启用供应商时保留原文件。")}</small>
+                  <small>{t("本机登录信息仅供查看。启用供应商时保留原文件。")}</small>
                   {authPreview && typeof authPreview === "object" ? (
                     <textarea
                       className={styles.tomlEditor}
@@ -1541,6 +1620,76 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={authProfileModalOpen}
+        title={t("{name} 官方账号", { name: title })}
+        busy={busy}
+        onClose={() => setAuthProfileModalOpen(false)}
+        onSubmit={() => setAuthProfileModalOpen(false)}
+        submitLabel={t("完成")}
+      >
+        <div className={styles.sectionBlock}>
+          <strong>{t("认证文件")}</strong>
+          <small>{snapshot?.auth_file_path || t("当前 agent 没有可识别的 auth.json 路径")}</small>
+          <div className={styles.sectionActions}>
+            <Button disabled={busy} onClick={() => authFileInput.current?.click()}>
+              {t("导入 auth.json")}
+            </Button>
+            <input
+              ref={authFileInput}
+              type="file"
+              hidden
+              accept=".json,application/json"
+              onChange={(event) => void importAuthProfile(event.target.files)}
+            />
+          </div>
+          {authPreview && typeof authPreview === "object" && (
+            <textarea
+              className={styles.tomlEditor}
+              aria-label="Current auth.json"
+              readOnly
+              rows={8}
+              value={JSON.stringify(authPreview, null, 2)}
+            />
+          )}
+        </div>
+        <div className={styles.sectionBlock}>
+          <strong>{t("已保存账号")}</strong>
+          {snapshot?.auth_profiles.length ? snapshot.auth_profiles.map((profile) => (
+            <div key={profile.id} className={styles.providerRow}>
+              <div className={styles.providerCopy}>
+                <strong>{profile.name}</strong>
+                <small>{profile.id === snapshot.active_auth_profile_id ? t("当前使用中") : t("未启用")}</small>
+              </div>
+              <div className={styles.providerActions}>
+                {profile.id !== snapshot.active_auth_profile_id && (
+                  <Button size="small" disabled={busy} onClick={() => void activateAuthProfile(profile.id)}>
+                    {t("启用")}
+                  </Button>
+                )}
+                <Button size="small" disabled={busy} onClick={() => void deleteAuthProfile(profile.id)}>
+                  {t("删除")}
+                </Button>
+              </div>
+            </div>
+          )) : <small>{t("还没有保存的账号，请导入 auth.json")}</small>}
+        </div>
+      </Modal>
+
+      <Modal
+        fullHeight
+        open={pluginAccountPanel !== null}
+        title={pluginAccountPanel?.mode === "settings"
+          ? t("{name} 账号管理", { name: pluginAccountPanel?.plugin.name ?? "" })
+          : t("添加 {name} 账号", { name: pluginAccountPanel?.plugin.name ?? "" })}
+        onClose={() => setPluginAccountPanel(null)}
+        onSubmit={() => setPluginAccountPanel(null)}
+        submitLabel={t("完成")}
+      >
+        {pluginAccountPanel?.mode === "add" && <PluginAddPanel plugin={pluginAccountPanel.plugin} onConfigured={() => { setPluginAccountPanel(null); void load(); }} />}
+        {pluginAccountPanel?.mode === "settings" && <PluginSettingsPanel plugin={pluginAccountPanel.plugin} />}
       </Modal>
 
       <ConfirmDialog

@@ -343,6 +343,18 @@ pub fn api_router(service: ControlService) -> Router {
             post(agents::update_cli),
         )
         .route("/__byok-api__/api/agents/{id}", get(agents::get_tool))
+        .route(
+            "/__byok-api__/api/agents/{id}/auth-profiles",
+            post(agents::add_auth_profile),
+        )
+        .route(
+            "/__byok-api__/api/agents/{id}/auth-profiles/{profile_id}/activate",
+            post(agents::activate_auth_profile),
+        )
+        .route(
+            "/__byok-api__/api/agents/{id}/auth-profiles/{profile_id}",
+            axum::routing::delete(agents::delete_auth_profile),
+        )
         .route("/__byok-api__/api/agents/{id}/quotas", get(agents::get_quotas))
         .route(
             "/__byok-api__/api/agents/{id}/providers",

@@ -1,9 +1,10 @@
 //! Resolves project tree selections and carries path changes through open folders and documents.
 export type Entry = { path: string; directory: boolean };
+export type ExistingEntryAction = ({ kind: "rename" | "delete" } & Entry);
 
 export type EntryAction =
   | { kind: "file" | "directory"; folder: string }
-  | ({ kind: "rename" | "delete" } & Entry);
+  | ExistingEntryAction;
 
 export function parentOf(path: string) {
   return path.substring(0, path.lastIndexOf("/"));

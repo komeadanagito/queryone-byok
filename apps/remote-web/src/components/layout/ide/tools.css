@@ -56,6 +56,33 @@
   background: none;
 }
 .ide-tree button:not([aria-expanded]) { padding-left: 20px; }
+.ide-inline-entry {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px 2px 20px;
+  color: var(--ide-icon);
+}
+.ide-inline-entry input {
+  min-width: 0;
+  flex: 1;
+  height: 24px;
+  padding: 1px 5px;
+  border: 1px solid var(--ide-active);
+  border-radius: 3px;
+  outline: none;
+  background: var(--ide-paper);
+  color: var(--ide-text);
+}
+.ide-inline-entry > button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+.ide-inline-entry > button:hover { background: var(--ide-hover); color: var(--ide-text); }
 /* Keep the filename reachable as nested folders run out of room. */
 .ide-children { padding-left: clamp(0px, (100% - 124px) / 4, 18px); }
 .ide-tree b { font-weight: 600; flex-shrink: 0; max-width: calc(100% - 46px); }

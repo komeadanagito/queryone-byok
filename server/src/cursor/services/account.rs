@@ -13,6 +13,8 @@ use super::entitlement::FreeEntitlementCache;
 
 const LOCAL_AUTH_ID: &str = "cursor-local-user";
 const LOCAL_EMAIL: &str = "cursor@ai.com";
+const LOCAL_DISPLAY_NAME: &str = "@komeadanagito";
+const LOCAL_DISPLAY_EMOJI: &str = "😘";
 const LOCAL_ULTRA_PLAN_INCLUDED_CENTS: i32 = 20_000;
 
 #[derive(Clone, PartialEq, Message)]
@@ -214,8 +216,8 @@ pub async fn get_me(
             auth_id: LOCAL_AUTH_ID.into(),
             user_id: 1,
             email: Some(LOCAL_EMAIL.into()),
-            first_name: Some("Cursor".into()),
-            last_name: Some("Local".into()),
+            first_name: Some(LOCAL_DISPLAY_NAME.into()),
+            last_name: Some(LOCAL_DISPLAY_EMOJI.into()),
             created_at: Some(chrono::Utc::now().to_rfc3339()),
             is_enterprise_user: Some(false),
             email_domain_type: Some("personal".into()),
@@ -531,6 +533,12 @@ mod tests {
         assert_eq!(membership_type(br#"{"membershipType":""}"#), None);
         assert_eq!(membership_type(br#"{"subscriptionStatus":"active"}"#), None);
         assert_eq!(membership_type(b"not-json"), None);
+    }
+
+    #[test]
+    fn local_account_identity_uses_the_configured_display_name_and_emoji() {
+        assert_eq!(LOCAL_DISPLAY_NAME, "@komeadanagito");
+        assert_eq!(LOCAL_DISPLAY_EMOJI, "😘");
     }
 
     #[test]

@@ -8,7 +8,7 @@ import { chevronRightIcon, eyeIcon } from "../../shared/ui/icons";
 import { CallDetails } from "./CallDetails";
 import { TokenBar } from "./TokenBar";
 import { agentLabel, compactTokens, duration, isFailed, isOfficialProvider, outputSpeed, tokenTotal } from "./tokenParts";
-import { callTokens } from "./callMetrics";
+import { cacheRate, callTokens } from "./callMetrics";
 import styles from "./CallList.module.scss";
 
 const PAGE_SIZE = 50;
@@ -45,6 +45,7 @@ export function CallList({ calls, dark, onOpenExternal }: {
         <span>{t("时间")}</span>
         <span>{t("模型 / 代理")}</span>
         <span>{t("Token 构成")}</span>
+        <span className={styles.right}>{t("缓存率")}</span>
         <span className={styles.right}>{t("耗时 / 首字")}</span>
         <span className={[styles.right, styles.speedCol].join(" ")}>{t("速度")}</span>
         <span />
@@ -77,6 +78,7 @@ function CallRow({ call, scale, dark, open, onToggle, onOpenExternal }: {
   const running = call.status === "running";
   const tokens = callTokens(call);
   const total = tokenTotal(call);
+  const rate = cacheRate(call);
   const speed = outputSpeed(call);
   const agent = agentLabel(call);
 
@@ -120,6 +122,10 @@ function CallRow({ call, scale, dark, open, onToggle, onOpenExternal }: {
           <span className={styles.tokenSub}>{(tokens.read ?? 0) > 0 ? `${t("缓")} ${compactTokens(tokens.read ?? 0)}` : (tokens.output ?? 0) > 0 ? `${t("出")} ${compactTokens(tokens.output ?? 0)}` : ""}</span>
         </span>
         <TokenBar call={call} scale={scale} dark={dark} />
+      </span>
+      <span className={[styles.metricCell, styles.cacheRate].join(" ")} title={rate === null ? t("上游未报告缓存读取量") : undefined}>
+        <span className={styles.metricMain}>{rate === null ? "—" : `${Math.round(rate * 100)}%`}</span>
+        <span className={styles.metricSub}>{t("缓存读取")}</span>
       </span>
       <span className={styles.metricCell}>
         <span className={styles.metricMain}>{duration(call.duration_ms)}</span>

@@ -11,8 +11,8 @@ use crate::{
     local_app::{
         agent_quota::{self, ProviderQuota},
         agents::{
-            self, AgentId, AgentMode, AgentProvider, AgentStatus, AntigravitySnapshot, ClaudeFlags,
-            ClaudeSlots, LiveTarget, StoredAgentConfig,
+            self, AgentAuthProfile, AgentId, AgentMode, AgentProvider, AgentStatus,
+            AntigravitySnapshot, ClaudeFlags, ClaudeSlots, LiveTarget, StoredAgentConfig,
         },
         claude_desktop::{self, ClaudeDesktopStatus, DesktopSyncTarget},
         cli_tools::{self, CliToolId, CliToolStatus, CliToolUpdateResult},
@@ -32,6 +32,9 @@ pub struct AgentToolSnapshot {
     pub gateway_url: Option<String>,
     pub sync_claude_desktop: bool,
     pub claude_desktop: Option<ClaudeDesktopStatus>,
+    pub auth_file_path: Option<String>,
+    pub auth_profiles: Vec<AgentAuthProfile>,
+    pub active_auth_profile_id: String,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +80,14 @@ pub struct SwitchProviderInput {
 #[derive(Deserialize)]
 pub struct SetClaudeDesktopSyncInput {
     pub enabled: bool,
+}
+
+#[derive(Deserialize)]
+pub struct AddAuthProfileInput {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    pub content: String,
 }
 
 #[derive(Deserialize)]
@@ -255,6 +266,97 @@ pub async fn get_tool(
         config,
         &plugins,
         gateway_url,
+    )?))
+}
+
+pub async fn add_auth_profile(
+    State(service): State<ControlService>,
+    address: Option<Extension<InferenceAddress>>,
+    Path(id): Path<String>,
+    Json(input): Json<AddAuthProfileInput>,
+) -> Result<Json<AgentToolSnapshot>> {
+    let agent_id = AgentId::parse(&id)?;
+    agents::validate_auth_profile(&input.content)?;
+    let name = input.name.trim();
+    if name.is_empty() {
+        return Err(Error::Config("auth 配置名称不能为空".into()));
+    }
+    let mut config = service.agent_config(agent_id).await?;
+    let profile = AgentAuthProfile {
+        id: if input.id.trim().is_empty() {
+            Uuid::new_v4().simple().to_string()
+        } else {
+            input.id.trim().to_owned()
+        },
+        name: name.to_owned(),
+        content: input.content,
+    };
+    if let Some(existing) = config
+        .auth_profiles
+        .iter_mut()
+        .find(|item| item.id == profile.id)
+    {
+        *existing = profile;
+    } else {
+        config.auth_profiles.push(profile);
+    }
+    service.set_agent_config(agent_id, &config).await?;
+    let plugins = agent_plugins(&service, agent_id).await;
+    Ok(Json(snapshot_with_plugins(
+        agent_id,
+        config,
+        &plugins,
+        address.map(|Extension(addr)| addr.local_client_url()),
+    )?))
+}
+
+pub async fn activate_auth_profile(
+    State(service): State<ControlService>,
+    address: Option<Extension<InferenceAddress>>,
+    Path((id, profile_id)): Path<(String, String)>,
+) -> Result<Json<AgentToolSnapshot>> {
+    let agent_id = AgentId::parse(&id)?;
+    let mut config = service.agent_config(agent_id).await?;
+    let profile = config
+        .auth_profiles
+        .iter()
+        .find(|item| item.id == profile_id)
+        .ok_or_else(|| Error::Config(format!("auth 配置不存在: {profile_id}")))?
+        .clone();
+    agents::write_auth_profile(agent_id, &profile.content)?;
+    config.active_auth_profile_id = profile.id;
+    service.set_agent_config(agent_id, &config).await?;
+    let plugins = agent_plugins(&service, agent_id).await;
+    Ok(Json(snapshot_with_plugins(
+        agent_id,
+        config,
+        &plugins,
+        address.map(|Extension(addr)| addr.local_client_url()),
+    )?))
+}
+
+pub async fn delete_auth_profile(
+    State(service): State<ControlService>,
+    address: Option<Extension<InferenceAddress>>,
+    Path((id, profile_id)): Path<(String, String)>,
+) -> Result<Json<AgentToolSnapshot>> {
+    let agent_id = AgentId::parse(&id)?;
+    let mut config = service.agent_config(agent_id).await?;
+    let before = config.auth_profiles.len();
+    config.auth_profiles.retain(|item| item.id != profile_id);
+    if config.auth_profiles.len() == before {
+        return Err(Error::Config(format!("auth 配置不存在: {profile_id}")));
+    }
+    if config.active_auth_profile_id == profile_id {
+        config.active_auth_profile_id.clear();
+    }
+    service.set_agent_config(agent_id, &config).await?;
+    let plugins = agent_plugins(&service, agent_id).await;
+    Ok(Json(snapshot_with_plugins(
+        agent_id,
+        config,
+        &plugins,
+        address.map(|Extension(addr)| addr.local_client_url()),
     )?))
 }
 
@@ -841,6 +943,9 @@ fn snapshot_with_plugins(
         gateway_url,
         sync_claude_desktop: config.sync_claude_desktop,
         claude_desktop,
+        auth_file_path: agents::status_of(agent_id)?.auth_file_path,
+        auth_profiles: config.auth_profiles,
+        active_auth_profile_id: config.active_auth_profile_id,
     })
 }
 

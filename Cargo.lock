@@ -4853,7 +4853,7 @@ checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "queryone-byok-desktop"
-version = "1.0.14"
+version = "1.0.15"
 dependencies = [
  "axum",
  "cc",

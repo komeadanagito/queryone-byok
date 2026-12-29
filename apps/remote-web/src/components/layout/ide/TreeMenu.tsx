@@ -123,6 +123,7 @@ export function TreeMenu({
           chord.current = 0;
         }}
         onClickCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-inline-entry]")) return;
           selectFolder(folderOf(entryAt(event.target)));
           setFailed(false);
         }}

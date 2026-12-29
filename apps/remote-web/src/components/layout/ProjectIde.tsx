@@ -8,7 +8,7 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   MessageSquare,
-  MessageSquareText,
+  PanelRight,
   Plus,
 } from "lucide-react";
 import { workspaceTitle } from "~/lib/utils";
@@ -48,7 +48,7 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
   const [finder, find] = useState<Finder>();
   const [terminal, setTerminal] = useState<"closed" | "open" | "hidden">("closed");
   const toggleTerminal = () => setTerminal((value) => (value === "open" ? "hidden" : "open"));
-  const [chat, setChat] = useState(false);
+  const [chat, setChat] = useState(true);
   const [list, setList] = useState(false);
   const [width, setWidth] = useState(1280);
   const { path, tabs, editing, rendered, togglePreview, dirty, recent, open, close, canLeave, entries } =
@@ -180,7 +180,7 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
               aria-controls={list ? "ide-project-conversations" : undefined}
               onClick={() => setList((open) => !open)}
             >
-              <MessageSquareText size={18} strokeWidth={1.8} aria-hidden />
+              <PanelRight size={18} strokeWidth={1.8} aria-hidden />
             </button>
           </div>
         </div>

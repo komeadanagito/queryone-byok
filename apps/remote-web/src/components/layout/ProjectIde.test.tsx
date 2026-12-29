@@ -10,7 +10,7 @@ vi.mock("~/lib/theme", () => ({
 }));
 vi.mock("./TerminalPanel", () => ({ TerminalPanel: () => null }));
 
-it("starts with a project switcher, just three tool windows and an unobstructed editor", () => {
+it("starts with the project switcher and an expanded chat panel", () => {
   vi.stubGlobal("window", {
     location: { pathname: "/__byok-api__/api/remote/agent/index.html" },
     frameElement: null,
@@ -37,11 +37,13 @@ it("starts with a project switcher, just three tool windows and an unobstructed 
     expect(html).toContain("转到文件");
     expect(html).toContain("最近的文件");
     expect(html).toContain("/repo/app");
+    expect(html).toContain('data-chat="true"');
     expect(html).toContain('aria-label="对话栏"');
-    expect(html).not.toContain('aria-label="项目对话"');
-    expect(html).not.toContain('aria-label="新建对话"');
+    expect(html).toContain('aria-label="新建对话"');
+    expect(html).toContain('aria-label="项目对话"');
+    expect(html).toContain("lucide-panel-right");
     expect(html).not.toContain("收起对话栏");
-    expect(html.match(/role="separator" aria-orientation="vertical"/g)).toHaveLength(1);
+    expect(html.match(/role="separator" aria-orientation="vertical"/g)).toHaveLength(2);
     expect(html).not.toContain('aria-label="源代码管理"');
     expect(html).toContain('aria-label="工作区工具"');
     expect(html.match(/role="tablist"/g)).toHaveLength(1);

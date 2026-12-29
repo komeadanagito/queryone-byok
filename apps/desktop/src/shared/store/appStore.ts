@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { api, type CursorHarnessStatus, type LlmCall, type Model, type ModelInput, type ModelPriceEntry, type Overview, type PluginDescriptor, type PluginRuntimeStatus, type PortSettings, type WorkspaceExtensionStatus } from "../api";
 import { applyTheme, isThemeId, type ThemeId } from "../theme/theme";
+import { visiblePlugins } from "../utils/pluginVisibility";
 
 export type AppSnapshot = {
   models: Model[];
@@ -109,7 +110,7 @@ export const appStore = {
       ]);
       // Ignore superseded refreshes so an earlier slow response never overwrites newer state.
       if (generation === refreshSequence) {
-        update({ models, calls, overview, detailed: settings.detailed, ports, modelPrices, cursorHarness, workspaceExtension, pluginRuntime, plugins });
+        update({ models, calls, overview, detailed: settings.detailed, ports, modelPrices, cursorHarness, workspaceExtension, pluginRuntime, plugins: visiblePlugins(plugins) });
       }
     } catch (cause) {
       if (generation === refreshSequence) {
@@ -158,7 +159,7 @@ export const appStore = {
       update({ pluginRuntime });
       if (!wasReady && pluginRuntime.state === "ready") {
         const plugins = await api.plugins();
-        update({ plugins });
+        update({ plugins: visiblePlugins(plugins) });
       }
       return pluginRuntime;
     } catch (cause) {
@@ -178,7 +179,7 @@ export const appStore = {
   },
   async refreshPlugins() {
     try {
-      update({ plugins: await api.plugins() });
+      update({ plugins: visiblePlugins(await api.plugins()) });
     } catch (cause) {
       update({ error: cause instanceof Error ? cause.message : String(cause) });
     }
@@ -186,7 +187,7 @@ export const appStore = {
   async removePluginConfiguration(pluginId: string) {
     await perform(async () => {
       await api.removePluginConfiguration(pluginId);
-      update({ plugins: await api.plugins() });
+      update({ plugins: visiblePlugins(await api.plugins()) });
     });
   },
   async setCursorEnabled(enabled: boolean) {

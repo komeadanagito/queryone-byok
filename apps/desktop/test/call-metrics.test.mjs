@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cacheMetrics, callTokens, median } from '../src/features/calls/callMetrics.ts';
+import { cacheMetrics, cacheRate, callTokens, median } from '../src/features/calls/callMetrics.ts';
 
 const base = { request_type: 'openai-responses', input_tokens: 1000, output_tokens: 31, cache_read_tokens: 800, cache_write_tokens: 0 };
 
@@ -19,4 +19,11 @@ test('provider context input is preferred and missing timings are absent', () =>
   assert.equal(callTokens({ ...base, usage: { context_input_tokens: 1100 } }).totalInput, 1100);
   assert.equal(median([]), null);
   assert.equal(median([100, 1000, 200, 300]), 250);
+});
+
+
+test('cache rate uses reported context input and is absent when cache usage is unreported', () => {
+  assert.equal(cacheRate(base), 0.8);
+  assert.equal(cacheRate({ ...base, cache_read_tokens: 0 }), 0);
+  assert.equal(cacheRate({ ...base, cache_read_tokens: null }), null);
 });

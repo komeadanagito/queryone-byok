@@ -12,6 +12,13 @@ export function callTokens(call: Counts) {
   return { read, write, input: totalInput === null ? null : Math.max(0, totalInput - read - write), totalInput, output: call.output_tokens };
 }
 
+export function cacheRate(call: Counts): number | null {
+  if (call.cache_read_tokens === null) return null;
+  const totalInput = callTokens(call).totalInput;
+  if (totalInput === null || totalInput <= 0) return 0;
+  return Math.max(0, Math.min(1, (call.cache_read_tokens ?? 0) / totalInput));
+}
+
 export function cacheMetrics(calls: Counts[]) {
   let hits = 0;
   let reported = 0;

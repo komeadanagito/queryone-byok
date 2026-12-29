@@ -22,7 +22,7 @@
 // status+chevron | time | model+badges | tokens+bar | latency | speed/http | open
 .grid {
   display: grid;
-  grid-template-columns: 30px 72px minmax(160px, 2fr) minmax(120px, 1.4fr) 74px 66px 28px;
+  grid-template-columns: 30px 72px minmax(160px, 2fr) minmax(120px, 1.4fr) 54px 74px 66px 28px;
   align-items: center;
   column-gap: 10px;
   padding: 0 12px;
@@ -273,11 +273,12 @@
 
 @container (max-width: 640px) {
   .grid {
-    grid-template-columns: 28px 62px minmax(130px, 1.8fr) minmax(90px, 1.2fr) 68px 26px;
+    grid-template-columns: 28px 62px minmax(130px, 1.8fr) minmax(90px, 1.2fr) 50px 68px 26px;
     column-gap: 8px;
   }
 
-  .speedCol {
+  .speedCol,
+  .cacheRate {
     display: none;
   }
 }
