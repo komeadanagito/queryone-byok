@@ -21,7 +21,9 @@ use super::{
 use crate::remote::{
     models::Model,
     sessions::Verdict,
-    transcript::{tail, AskedItem, AskedOption, AskedQuestion, Todo, ToolView, Transcript},
+    transcript::{
+        file_name, tail, AskedItem, AskedOption, AskedQuestion, Todo, ToolView, Transcript,
+    },
 };
 
 pub(super) const DEFAULT_EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
@@ -990,6 +992,9 @@ fn handle_notification(state: &Arc<CodexState>, method: &str, params: &Value) {
         }
         "turn/completed" => {
             state.active_turns.lock().remove(thread_id);
+            guard
+                .transcript
+                .work_duration(params["turn"]["durationMs"].as_u64(), 0);
             let error = params
                 .pointer("/turn/error/message")
                 .and_then(Value::as_str)
@@ -1362,6 +1367,7 @@ fn restore_turns(id: &str, transcript: &mut Transcript, turns: &[Value]) {
         .saturating_sub(16);
     for turn in turns {
         if let Some(items) = turn.get("items").and_then(Value::as_array) {
+            let start = transcript.rows().len();
             for item in items {
                 let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
                 if kind == "userMessage" {
@@ -1406,6 +1412,7 @@ fn restore_turns(id: &str, transcript: &mut Transcript, turns: &[Value]) {
                     apply_item(transcript, item, true);
                 }
             }
+            transcript.work_duration(turn["durationMs"].as_u64(), start);
         }
     }
 }
@@ -1432,7 +1439,10 @@ fn apply_item(transcript: &mut Transcript, item: &Value, done: bool) {
         .to_owned();
     let status = if !done {
         Some("loading")
-    } else if item.get("status").and_then(Value::as_str) == Some("failed") {
+    } else if matches!(
+        item["status"].as_str(),
+        Some("failed" | "declined" | "rejected")
+    ) {
         Some("error")
     } else {
         None
@@ -1469,57 +1479,75 @@ fn apply_item(transcript: &mut Transcript, item: &Value, done: bool) {
                 .map(tail)
                 .or_else(|| existing.as_ref().map(|t| t.output.clone()))
                 .unwrap_or_default();
-            transcript.upsert_tool(
-                id,
-                ToolView {
-                    kind: "run",
-                    title: "Run".into(),
-                    command,
-                    output,
-                    ..ToolView::default()
-                },
-                Vec::new(),
-                status,
-            );
+            let mut tool = existing.unwrap_or_else(|| ToolView {
+                kind: "run",
+                title: "Run".into(),
+                ..ToolView::default()
+            });
+            tool.command = command;
+            tool.output = output;
+            if let Some([action]) = item["commandActions"].as_array().map(Vec::as_slice) {
+                match action["type"].as_str() {
+                    Some("read") => {
+                        tool.title = "Read".into();
+                        tool.path = action["path"].as_str().unwrap_or_default().into();
+                    }
+                    Some("search") => {
+                        tool.title = "Search".into();
+                        tool.detail = action["query"].as_str().unwrap_or_default().into();
+                    }
+                    Some("listFiles") => {
+                        tool.title = "List".into();
+                        tool.detail = action["path"].as_str().unwrap_or_default().into();
+                    }
+                    _ => {}
+                }
+            }
+            transcript.upsert_tool(id, tool, Vec::new(), status);
         }
         "fileChange" => {
-            let existing = transcript.existing_tool_row(&id).map(|(t, _)| t.clone());
-            let paths = item
-                .get("changes")
-                .and_then(Value::as_array)
-                .and_then(|arr| arr.first())
-                .and_then(|c| c.get("path"))
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned)
-                .or_else(|| existing.as_ref().map(|t| t.path.clone()))
-                .unwrap_or_default();
-            let title = if paths.is_empty() {
-                existing
-                    .as_ref()
-                    .map(|t| t.title.clone())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "Edit".into())
-            } else {
-                PathBuf::from(&paths)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("Edit")
-                    .to_owned()
-            };
-            let output = existing.map(|t| t.output).unwrap_or_default();
-            transcript.upsert_tool(
-                id,
-                ToolView {
+            let mut tool = transcript
+                .existing_tool_row(&id)
+                .map(|(t, _)| t.clone())
+                .unwrap_or_else(|| ToolView {
                     kind: "edit",
-                    title,
-                    path: paths,
-                    output,
-                    ..ToolView::default()
-                },
-                Vec::new(),
-                status,
-            );
+                    title: "Edit".into(),
+                    ..Default::default()
+                });
+            if let Some(files) = item["changes"].as_array().filter(|files| !files.is_empty()) {
+                let previous = std::mem::take(&mut tool.changes);
+                tool.omitted = 0;
+                for file in files {
+                    let Some(path) = file["kind"]["move_path"]
+                        .as_str()
+                        .or_else(|| file["path"].as_str())
+                        .filter(|s| !s.is_empty())
+                    else {
+                        continue;
+                    };
+                    let diff = file["diff"].as_str().unwrap_or_default();
+                    if diff.is_empty() {
+                        if let Some(change) = previous.iter().find(|c| c.path == path) {
+                            tool.repeat_preview(change);
+                            continue;
+                        }
+                    }
+                    match file["kind"]["type"].as_str() {
+                        Some("add") if !diff.is_empty() => {
+                            tool.compare(path, "", diff, false);
+                        }
+                        Some("delete") if !diff.is_empty() => {
+                            tool.compare(path, diff, "", false);
+                        }
+                        _ => tool.patch(path, diff),
+                    }
+                }
+                if let Some(first) = tool.changes.first() {
+                    tool.path = first.path.clone();
+                    tool.title = file_name(&tool.path);
+                }
+            }
+            transcript.upsert_tool(id, tool, Vec::new(), status);
         }
         "plan" => {
             let existing = transcript.existing_tool_row(&id).map(|(t, _)| t.clone());
@@ -1543,27 +1571,44 @@ fn apply_item(transcript: &mut Transcript, item: &Value, done: bool) {
             );
         }
         "mcpToolCall" => {
-            let tool_name = item
-                .get("tool")
-                .and_then(Value::as_str)
-                .unwrap_or("MCP Tool")
-                .to_owned();
-            let server = item
-                .get("server")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            transcript.upsert_tool(
-                id,
-                ToolView {
-                    kind: "tool",
-                    title: tool_name,
-                    detail: server,
-                    ..ToolView::default()
-                },
-                Vec::new(),
-                status,
-            );
+            let mut tool = transcript
+                .existing_tool_row(&id)
+                .map(|(tool, _)| tool.clone())
+                .unwrap_or_else(|| ToolView {
+                    kind: "mcp",
+                    title: "MCP".into(),
+                    ..Default::default()
+                });
+            if let Some(name) = item["tool"].as_str().filter(|s| !s.is_empty()) {
+                tool.title = name.into();
+            }
+            if let Some(server) = item["server"].as_str().filter(|s| !s.is_empty()) {
+                tool.detail = server.into();
+            }
+            transcript.upsert_tool(id, tool, Vec::new(), status);
+        }
+        "dynamicToolCall" | "collabAgentToolCall" | "imageView" | "imageGeneration" => {
+            let name = item["tool"].as_str().unwrap_or_default();
+            let mut tool = ToolView {
+                kind: "tool",
+                ..Default::default()
+            };
+            match kind {
+                "collabAgentToolCall" => {
+                    tool.title = "Subagent".into();
+                    tool.detail = name.into();
+                }
+                "imageView" => {
+                    tool.title = "view_image".into();
+                    tool.path = item["path"].as_str().unwrap_or_default().into();
+                }
+                "imageGeneration" => tool.title = "GenerateImage".into(),
+                _ => {
+                    tool.title = name.into();
+                    tool.identify_mcp();
+                }
+            }
+            transcript.upsert_tool(id, tool, Vec::new(), status);
         }
         "webSearch" => {
             let query = item
@@ -1575,7 +1620,7 @@ fn apply_item(transcript: &mut Transcript, item: &Value, done: bool) {
                 id,
                 ToolView {
                     kind: "search",
-                    title: "Search".into(),
+                    title: "Search the web".into(),
                     detail: query,
                     ..ToolView::default()
                 },
@@ -1648,6 +1693,175 @@ mod tests {
         );
     }
     use super::*;
+
+    #[test]
+    fn work_log_keeps_mcp_identity_and_each_files_patch_across_completion_and_replay() {
+        let mcp = json!({"type":"mcpToolCall","id":"tool","server":"docs","tool":"lookup",
+            "arguments":{"token":"private-input"}});
+        let edit = json!({"type":"fileChange","id":"write","changes":[
+            {"path":"src/a.ts","kind":{"type":"update"},"diff":"@@ -23 +23 @@\n-before\n+after\n"},
+            {"path":"src/b.ts","kind":{"type":"add"},"diff":"first\nsecond\n"},
+            {"path":"src/old.ts","kind":{"type":"delete"},"diff":"removed\n"}
+        ]});
+        let mut live = Transcript::default();
+        apply_item(&mut live, &mcp, false);
+        apply_item(&mut live, &mcp, true);
+        apply_item(&mut live, &edit, false);
+        apply_item(
+            &mut live,
+            &json!({"type":"fileChange","id":"write","changes":[]}),
+            true,
+        );
+        let rows = serde_json::to_value(live.rows()).unwrap();
+        assert_eq!(rows[0]["tool"]["kind"], "mcp");
+        assert_eq!(rows[0]["tool"]["title"], "lookup");
+        assert_eq!(rows[0]["tool"]["detail"], "docs");
+        assert!(!rows.to_string().contains("private-input"));
+        let changes = &rows[1]["tool"]["changes"];
+        assert_eq!(changes[0]["diff"], "@@ -23 +23 @@\n-before\n+after\n");
+        assert_eq!(changes[1]["path"], "src/b.ts");
+        assert!(changes[1]["diff"]
+            .as_str()
+            .unwrap()
+            .contains("+first\n+second"));
+        assert!(changes[2]["diff"].as_str().unwrap().contains("-removed"));
+
+        let mut saved = Transcript::default();
+        restore_turns(
+            "test",
+            &mut saved,
+            &[json!({"items":[mcp, edit],"durationMs":56600})],
+        );
+        let replay = serde_json::to_value(saved.rows()).unwrap();
+        assert_eq!(replay[1]["tool"], rows[1]["tool"]);
+        assert_eq!(replay[1]["workSeconds"], 57);
+    }
+
+    #[test]
+    fn work_log_keeps_tool_identity_and_patch_when_a_completion_omits_payloads() {
+        let mut log = Transcript::default();
+        apply_item(
+            &mut log,
+            &json!({"type":"mcpToolCall","id":"a","tool":"search","server":"docs"}),
+            false,
+        );
+        apply_item(
+            &mut log,
+            &json!({"type":"mcpToolCall","id":"a","status":"failed"}),
+            true,
+        );
+        let lookup = log.rows()[0].tool().unwrap();
+        assert_eq!(
+            (lookup.title.as_str(), lookup.detail.as_str()),
+            ("search", "docs")
+        );
+        assert_eq!(log.rows()[0].status(), Some("error"));
+        let diff = "@@ -1 +1 @@\n-left\n+right\n";
+        apply_item(
+            &mut log,
+            &json!({"type":"fileChange","id":"b","changes":[
+                {"path":"a.txt","diff":diff},
+                {"path":"b.txt","diff":"@@ -1 +1 @@\n-old\n+discard\n"}
+            ]}),
+            false,
+        );
+        apply_item(
+            &mut log,
+            &json!({"type":"fileChange","id":"b","changes":[
+                {"path":"a.txt","diff":""},{"path":"c.txt","diff":"@@ -1 +1 @@\n-1\n+2\n"}
+            ]}),
+            true,
+        );
+        let changes = serde_json::to_value(&log.rows()[1].tool().unwrap().changes).unwrap();
+        assert_eq!(changes[0]["diff"], diff);
+        assert_eq!(changes[1]["path"], "c.txt");
+        assert!(!changes.to_string().contains("discard"));
+        apply_item(
+            &mut log,
+            &json!({"type":"fileChange","id":"c","changes":[{"path":"x.txt"}],"status":"declined"}),
+            true,
+        );
+        assert_eq!(log.rows()[2].status(), Some("error"));
+    }
+
+    #[test]
+    fn work_log_does_not_charge_a_tool_for_a_later_answer_only_continuation() {
+        let mut log = Transcript::default();
+        restore_turns(
+            "test",
+            &mut log,
+            &[
+                json!({"items":[{"type":"webSearch","id":"q","query":"docs"}],"durationMs":1000}),
+                json!({"items":[{"type":"agentMessage","id":"reply","text":"Result"}],"durationMs":72000}),
+            ],
+        );
+        let rows = serde_json::to_value(log.rows()).unwrap();
+        assert_eq!(rows[0]["workSeconds"], 1);
+    }
+
+    #[test]
+    fn work_log_labels_browser_image_and_subagent_actions_without_including_raw_inputs() {
+        let mut log = Transcript::default();
+        restore_turns(
+            "test",
+            &mut log,
+            &[json!({"items":[
+                {"type":"dynamicToolCall","id":"browser","tool":"browser_click","arguments":{"key":"private-input"}},
+                {"type":"imageView","id":"v","path":"assets/icon.png"},
+                {"type":"imageGeneration","id":"g","result":"private-input"},
+                {"type":"collabAgentToolCall","id":"sub","tool":"spawnAgent","prompt":"private-input"}
+            ]})],
+        );
+        let rows = serde_json::to_value(log.rows()).unwrap();
+        assert_eq!(rows[0]["tool"]["title"], "browser_click");
+        assert_eq!(rows[1]["tool"]["path"], "assets/icon.png");
+        assert_eq!(rows[2]["tool"]["title"], "GenerateImage");
+        assert_eq!(rows[3]["tool"]["title"], "Subagent");
+        assert!(!rows.to_string().contains("private-input"));
+    }
+
+    #[test]
+    fn work_log_uses_codex_action_metadata_without_losing_the_terminal_command() {
+        let mut log = Transcript::default();
+        apply_item(
+            &mut log,
+            &json!({"type":"commandExecution","id":"read","command":"cat a.ts",
+            "commandActions":[{"type":"read","path":"src/a.ts","name":"a.ts"}]}),
+            true,
+        );
+        let tool = log.rows()[0].tool().unwrap();
+        assert_eq!(
+            (
+                tool.title.as_str(),
+                tool.path.as_str(),
+                tool.command.as_str()
+            ),
+            ("Read", "src/a.ts", "cat a.ts")
+        );
+        apply_item(
+            &mut log,
+            &json!({"type":"webSearch","id":"web","query":"docs"}),
+            true,
+        );
+        assert_eq!(log.rows()[1].tool().unwrap().title, "Search the web");
+    }
+
+    #[test]
+    fn work_log_limits_large_patches_without_splitting_unicode_or_losing_the_file_name() {
+        let mut transcript = Transcript::default();
+        apply_item(
+            &mut transcript,
+            &json!({"type":"fileChange","id":"big","changes":[
+                {"path":"large.txt","kind":{"type":"update"},"diff":format!("@@ -1 +1 @@\n-old\n+{}", "你好".repeat(9000))}
+            ]}),
+            true,
+        );
+        let rows = serde_json::to_value(transcript.rows()).unwrap();
+        let file = &rows[0]["tool"]["changes"][0];
+        assert_eq!(file["path"], "large.txt");
+        assert_eq!(file["truncated"], true);
+        assert!(file["diff"].as_str().unwrap().len() <= 8192);
+    }
 
     impl CodexDriver {
         fn fixture(&self, respond: impl FnMut(&str, &Value) -> Result<Value> + Send + 'static) {

@@ -1,5 +1,5 @@
 //! Maps repository changes to the active workspace and the new side of a unified diff.
-const directory = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/, "") + "/";
+export const directory = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/, "") + "/";
 
 export function projectPath(workspace: string, root: string | null | undefined, path: string) {
   return root ? relativePath(workspace, directory(root) + path) : path;

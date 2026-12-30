@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { code } from "~/components/CodeLine";
+import { code, fenceInfo } from "~/components/CodeLine";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/primitives";
@@ -99,14 +99,14 @@ export function extractArtifacts(rows: readonly TranscriptRow[]): ConversationAr
         const content = block.text ?? "";
         if (!content.trim()) return;
         foundInBlocks = true;
-        const lang = block.lang ?? "";
+        const { lang, title } = fenceInfo(block.info);
         const kind = classifyArtifact(lang, content);
         const ordinal = out.length + 1;
         out.push({
           id: `${row.key}:b${idx}`,
           kind,
           lang,
-          title: inferTitle(kind, lang, content, ordinal),
+          title: title ?? inferTitle(kind, lang, content, ordinal),
           content,
           rowKey: row.key,
         });

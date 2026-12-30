@@ -22,6 +22,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { AssistantBlocks } from "~/components/chat/AssistantBlocks";
 import { ThreadFindBar } from "~/components/chat/ThreadFindBar";
 import { WorkLogGroup } from "~/components/chat/WorkLog";
+import type { OpenChange } from "./ChangeCard";
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/primitives";
 import { getCopy } from "~/lib/i18n";
@@ -134,10 +135,11 @@ const UserBubble = memo(function UserBubble({
     : null;
 
   return (
-    <div className="group/user flex flex-col items-end gap-1.5 py-2">
+    <div className="group/user flex min-w-0 flex-col gap-1.5 py-1.5">
       <div
         className={cn(
-          "relative max-w-[84%] rounded-[18px] bg-message px-4 py-2.5 text-[14.5px] leading-relaxed text-message-foreground whitespace-pre-wrap break-words select-text",
+          "relative w-full min-w-0 rounded-[13px] border border-input bg-card py-2 ps-3 text-[14.5px] leading-relaxed text-message-foreground whitespace-pre-wrap [overflow-wrap:anywhere] select-text",
+          checkpoint ? "pe-[68px]" : "pe-10",
           row.status === "sending" && "opacity-75",
         )}
       >
@@ -151,44 +153,41 @@ const UserBubble = memo(function UserBubble({
         ) : null}
         <UserText text={message}/>
         {context.length>0&&<details className="mt-1 text-xs"><summary className="cursor-pointer text-muted-foreground">{copy.zh?"分支上下文":"Branch context"}</summary>{context.join(contextDivider)}</details>}
-      </div>
-
-      <div className="flex items-center gap-2 pr-1 text-[11px] text-muted-foreground">
+        <div className="absolute end-1.5 top-1.5 flex items-center text-muted-foreground select-none">
         {row.text ? (
           <button
             type="button"
+            title={copied ? copy.timeline.copied : copy.timeline.copy}
+            aria-label={copied ? copy.timeline.copied : copy.timeline.copy}
             onClick={() => void handleCopy()}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/user:opacity-100"
+            className="grid size-7 cursor-pointer place-items-center rounded-md transition-colors hover:bg-accent hover:text-foreground"
           >
-            {copied ? <CheckIcon className="size-3 text-success" /> : <CopyIcon className="size-3" />}
-            <span>{copied ? copy.timeline.copied : copy.timeline.copy}</span>
+            {copied ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
           </button>
         ) : null}
-
-        {checkpoint ? (
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-2.5 py-0.5 text-[11px] tabular-nums">
-            <ClockIcon className="size-3 opacity-70" />
-            <span>
-              {copy.checkpoints.turn(checkpoint.seq)} · {cpStat}
-            </span>
+        {checkpoint && (
             <button
               type="button"
-              onClick={() => onViewDiff(checkpoint)}
-              className="cursor-pointer font-medium text-foreground underline-offset-2 hover:underline"
-            >
-              {copy.checkpoints.viewDiff}
-            </button>
-            <button
-              type="button"
+              title={copy.checkpoints.revert}
+              aria-label={copy.checkpoints.revert}
               onClick={() => onRevert(checkpoint)}
-              className="inline-flex cursor-pointer items-center gap-0.5 font-medium text-muted-foreground hover:text-foreground"
+              className="grid size-7 cursor-pointer place-items-center rounded-md hover:bg-accent hover:text-foreground"
             >
-              <RotateCcwIcon className="size-2.5" />
-              <span>{copy.checkpoints.revert}</span>
+              <RotateCcwIcon className="size-3.5" />
             </button>
-          </div>
-        ) : null}
+        )}
+        </div>
       </div>
+      {checkpoint && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted-foreground tabular-nums">
+          <ClockIcon className="size-3.5" />
+          <span>{copy.checkpoints.turn(checkpoint.seq)} · {cpStat}</span>
+          <button type="button" onClick={() => onViewDiff(checkpoint)}
+            className="cursor-pointer font-medium text-secondary-label underline-offset-2 hover:underline">
+            {copy.checkpoints.viewDiff}
+          </button>
+        </div>
+      )}
     </div>
   );
 });
@@ -260,7 +259,7 @@ const TimelineGroupRow = memo(function TimelineGroupRow({
   isActiveMatch: boolean;
   onViewDiff: (cp: CheckpointItem) => void;
   onRevert: (cp: CheckpointItem) => void;
-  onPreviewFile: (path: string) => void;
+  onPreviewFile: OpenChange;
 }) {
   const wrapClass = cn(
     "rounded-[16px] transition-[background-color,box-shadow] duration-150",
@@ -359,8 +358,16 @@ export function MessagesTimeline() {
     // Measure short threads too so switching to a windowed list keeps the reader's anchor.
     count: groups.length,
     getScrollElement: () => scrollerRef.current,
-    getItemKey: useCallback((index: number) => groups[index].key, [groups]),
-    estimateSize: () => 120,
+    getItemKey: useCallback((index: number) => threadKey + ":" + groups[index].key, [groups, threadKey]),
+    // Overestimating short rows shortens a scrollbar drag as unvisited history is measured.
+    estimateSize: (index) => {
+      const {kind, rows} = groups[index];
+      if (kind === "steps") return 36;
+      if (kind === "human" && !rows[0]?.images) return 76;
+      const blocks = rows[0]?.blocks;
+      if (blocks?.length === 1 && blocks[0].kind === "paragraph") return 66;
+      return 120;
+    },
     // A hidden IDE pane reports zero for every size. Keep the last visible layout
     // so reopening the pane does not remove all its rows or reset the scroll offset.
     observeElementRect: (list, update) => observeElementRect(list, (rect) => {
@@ -512,8 +519,12 @@ export function MessagesTimeline() {
     [setCheckpointRevertTarget],
   );
 
-  const handlePreviewFile = useCallback(
-    (path: string) => {
+  const handlePreviewFile = useCallback<OpenChange>(
+    (path, line, change) => {
+      if (window.matchMedia("(min-width:768px)").matches) {
+        const link = new CustomEvent("workspace-link", { detail: { file: path, line, change }, cancelable: true });
+        if (!window.dispatchEvent(link)) return;
+      }
       setPreviewFilePath(path);
     },
     [setPreviewFilePath],
@@ -552,6 +563,17 @@ export function MessagesTimeline() {
         className="topbar-scroll-fade h-full overflow-y-auto [overflow-anchor:none] px-(--workspace-gutter-start) pt-5 pb-6"
       >
         <div className="chat-content-lane space-y-1"
+          onClickCapture={e => {
+            if (!(e.target instanceof Element && e.target.closest(".work-log :is(button[aria-expanded],summary)"))) return;
+            // Expanding a step is an explicit request to read here, even when the thread was following the tail.
+            followRef.current = false;
+            requestAnimationFrame(() => {
+              const el = scrollerRef.current;
+              if (!el?.clientHeight) return;
+              followRef.current = atTimelineEnd(el);
+              setShowJump(!followRef.current);
+            });
+          }}
           onMouseDown={(e) => {
             // WebKit can start a drag in a non-selectable row and extend into the next message.
             if (e.target === e.currentTarget ||
@@ -575,7 +597,6 @@ export function MessagesTimeline() {
           {visibleGroups.map((group, offset) => {
             const row = (
             <TimelineGroupRow
-              key={group.key}
               group={group}
               checkpoint={cpMap.get(group.key)}
               isMatched={matchedSet.has(group.key)}
@@ -586,11 +607,11 @@ export function MessagesTimeline() {
             />
             );
             const content = place?.kind === "session" && (group.kind === "human" || group.kind === "assistant") && group.rows[0]?.status !== "sending" ? (
-              <CommentedMessage message key={threadKey+":"+group.key} group={group.key} discussion={{save: discussion.save, notes: byGroup.get(group.key) ?? []}} zh={copy.zh}>
+              <CommentedMessage message group={group.key} discussion={{save: discussion.save, notes: byGroup.get(group.key) ?? []}} zh={copy.zh}>
                 {row}
               </CommentedMessage>
             ) : row;
-            return <div key={group.key} ref={viewport.measureElement} data-index={start + offset}>{content}</div>;
+            return <div key={threadKey + ":" + group.key} ref={viewport.measureElement} data-index={start + offset}>{content}</div>;
           })}
           {virtual && last && last.index < groups.length - 1 &&
             <div style={{height: Math.max(0, viewport.getTotalSize() - last.end - 4)}} />}

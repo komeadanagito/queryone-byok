@@ -1,5 +1,6 @@
 //! Exposes the local control API.
 mod acp;
+mod agent_accounts;
 pub(crate) mod agents;
 mod browser_devtools;
 mod calls;
@@ -354,6 +355,14 @@ pub fn api_router(service: ControlService) -> Router {
         .route(
             "/__byok-api__/api/agents/{id}/auth-profiles/{profile_id}",
             axum::routing::delete(agents::delete_auth_profile),
+        )
+        .route(
+            "/__byok-api__/api/agents/{id}/accounts",
+            get(agent_accounts::list).post(agent_accounts::update),
+        )
+        .route(
+            "/__byok-api__/api/agents/{id}/accounts/{account}/plan",
+            get(agent_accounts::plan),
         )
         .route("/__byok-api__/api/agents/{id}/quotas", get(agents::get_quotas))
         .route(

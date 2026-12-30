@@ -351,21 +351,21 @@ export function ModelWorkspace({
     onGroupAddModel={openNewForGroup}
   />;
 
-  const innerContent = (
-    <div className={styles.page}>
-      {statusBars}
-      {modelsReady ? list : (
-        <div className={styles.gate}>
-          <strong>{emptyTitle}</strong>
-          <span>{emptyDescription}</span>
-          <div className={styles.gateActions}>
-            <button className={controls.primary} disabled={busy} onClick={openNew}>{t("添加模型")}</button>
-          </div>
-        </div>
-      )}
+  const modelsContent = modelsReady ? list : (
+    <div className={styles.gate}>
+      <strong>{emptyTitle}</strong>
+      <span>{emptyDescription}</span>
+      <div className={styles.gateActions}>
+        <button className={controls.primary} disabled={busy} onClick={openNew}>{t("添加模型")}</button>
+      </div>
     </div>
   );
-  const content = wrapContent ? wrapContent(innerContent) : innerContent;
+  const content = (
+    <div className={styles.page}>
+      {statusBars}
+      {wrapContent ? wrapContent(modelsContent) : modelsContent}
+    </div>
+  );
 
   const editorTestState = editing ? modelTestResults.get(editing.model_hash) : undefined;
   const editorTesting = Boolean(editing && testingModelHashes.has(editing.model_hash));

@@ -1,7 +1,7 @@
 //! Checks which desktop tools can act on the selected workspace.
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { Files } from "./Files";
+import { Files, preview } from "./Files";
 
 it("opens the project tree immediately when browsing without a selected file", () => {
   const html = renderToStaticMarkup(<Files root="repo" initial="" nav={{ zh: false, path: "", select: vi.fn() }} />);
@@ -12,6 +12,50 @@ import { WorkspaceTools } from "./WorkspaceTools";
 import { useRemoteStore } from "~/transport/store";
 
 vi.mock("~/lib/theme", () => ({ readStoredTheme: () => "auto", applyThemeToDom: () => "light" }));
+
+it.each([
+  ["/", "E:/repo", true],
+  ["/__byok-api__/api/remote/agent/index.html", "ssh://box/repo", true],
+  ["/__byok-api__/api/remote/agent/index.html", "/repo", false],
+])("keeps previews scoped to the project without a local desktop workspace (%s, %s)", async (pathname, root, native) => {
+  const remote = vi.spyOn(useRemoteStore.getState(), "previewProjectFile").mockResolvedValue(null);
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal("window", { location: { pathname }, frameElement: { hasAttribute: () => native, dispatchEvent } });
+  try {
+    await preview(root, "build/image.png");
+    expect(remote).toHaveBeenCalledWith("build/image.png");
+    expect(dispatchEvent).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    remote.mockRestore();
+  }
+});
+
+it("opens local project images using a single native path even when the workspace has Windows separators", async () => {
+  const remote = vi.spyOn(useRemoteStore.getState(), "previewProjectFile").mockResolvedValue(null);
+  const paths: string[] = [];
+  vi.stubGlobal("window", {
+    location: { pathname: "/__byok-api__/api/remote/agent/index.html" },
+    frameElement: {
+      hasAttribute: (key: string) => key === "data-native-tools",
+      dispatchEvent: ({ detail }: CustomEvent) => {
+        paths.push(detail.value.path);
+        detail.value.resolve(null);
+      },
+    },
+  });
+  try {
+    await preview("E:\\my repo\\", "temp/图.png");
+    await preview("E:\\my repo", "E:/my repo/other.png");
+    expect(paths).toEqual(["E:/my repo/temp/图.png", "E:/my repo/other.png"]);
+    expect(remote).not.toHaveBeenCalled();
+    await preview("E:\\my repo", "src/main.rs");
+    expect(remote).toHaveBeenCalledWith("src/main.rs");
+  } finally {
+    vi.unstubAllGlobals();
+    remote.mockRestore();
+  }
+});
 
 it("shows project files and changes for local work and keeps SSH paths off the local disk", () => {
   const state = useRemoteStore.getInitialState();
@@ -77,8 +121,24 @@ it("lists each web link once and keeps credentials and non-web links out of the 
   }
 });
 
-import { UnifiedDiffView } from "../diff/Review";
+import { FileTree, UnifiedDiffView } from "../diff/Review";
+import { IdeFile } from "./IdeFile";
 import { BrowserPanel } from "./BrowserPanel";
+
+it("recognizes the same image formats in file tabs as in Grok Build image tools", () => {
+  const icon = (ext: string) => renderToStaticMarkup(<IdeFile path={"preview." + ext} />);
+  for (const ext of ["JPEG", "jpg", "gif", "webp"]) expect(icon(ext)).toBe(icon("png"));
+  expect(icon("ts")).not.toBe(icon("png"));
+});
+
+it("uses the editor's file symbols in both the change list and the full patch", () => {
+  const path = "src/main.py";
+  const icon = renderToStaticMarkup(<IdeFile path={path} />);
+  const files = [{ path, status: "M", additions: 1, deletions: 1 }];
+  expect(renderToStaticMarkup(<FileTree files={files} zh={false} progress={{ reviewed: new Set(), toggle() {} }} />)).toContain(icon);
+  const diff = "diff --git a/src/main.py b/src/main.py\n@@ -1 +1 @@\n-old\n+new";
+  expect(renderToStaticMarkup(<UnifiedDiffView path={null} zh={false} diff={diff} emptyLabel="" />)).toContain(icon);
+});
 
 it("distinguishes removed and added lines at the same position for comments", () => {
   const view = renderToStaticMarkup(
@@ -86,6 +146,18 @@ it("distinguishes removed and added lines at the same position for comments", ()
   );
   expect(view).toContain("Comment on a.ts −7");
   expect(view).toContain("Comment on a.ts +7");
+});
+
+it("keeps per-file comment links and counts the unchanged lines before a deletion in a Windows patch", () => {
+  const diff = [
+    "diff --git a/a.ts b/a.ts", "@@ -8 +7,0 @@", "-removed",
+    "diff --git a/b.js b/b.js", "@@ -0,0 +1 @@", "+new",
+  ].join("\r\n");
+  const view = renderToStaticMarkup(<UnifiedDiffView path={null} zh={false} diff={diff} emptyLabel="" />);
+  expect(view).toContain("7 unchanged lines");
+  expect(view).toContain("Comment on a.ts −8");
+  expect(view).toContain("Comment on b.js +1");
+  expect(view).not.toContain("\r");
 });
 
 it("allows commenting on a web element without inserting it into the draft", () => {
@@ -104,7 +176,7 @@ it("exposes the live Artifacts preview tab and Worktree without duplicate conver
       {
         key: "a1",
         kind: "assistant",
-        blocks: [{ kind: "code", lang: "html", text: "<section>Demo</section>" }],
+        blocks: [{ kind: "code", info: "html", text: "<section>Demo</section>" }],
       },
     ];
     const html = renderToStaticMarkup(<WorkspaceTools />);

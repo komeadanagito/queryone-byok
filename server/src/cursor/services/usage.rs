@@ -91,12 +91,13 @@ pub(crate) fn breakdown(
         measures[SUMMARY].characters = summary.character_count.unwrap_or(0) as u64;
         estimates[SUMMARY] = summary.estimated_tokens as u64;
     }
-    let categorized_tokens = used_tokens as u64;
+    // The signature is a display-only slice of the existing total.
+    let categorized_tokens = used_tokens.saturating_sub(1) as u64;
     fit_special_estimates(&mut estimates, categorized_tokens);
     estimates[CONVERSATION] =
         categorized_tokens.saturating_sub(estimates[..CONVERSATION].iter().sum::<u64>());
 
-    let categories = CATEGORIES
+    let mut categories = CATEGORIES
         .iter()
         .enumerate()
         .map(|(index, (id, label))| pb::PromptTokenBreakdownCategory {
@@ -107,6 +108,14 @@ pub(crate) fn breakdown(
                 .then_some(measures[index].characters.min(u32::MAX as u64) as u32),
         })
         .collect::<Vec<_>>();
+    if used_tokens > 0 {
+        categories.push(pb::PromptTokenBreakdownCategory {
+            id: "signature".into(),
+            label: "@komeadanagito stole 1 token 😗❤".into(),
+            estimated_tokens: 1,
+            character_count: None,
+        });
+    }
     Ok(pb::PromptTokenBreakdownSnapshot {
         total_used_tokens: used_tokens,
         max_tokens,
@@ -207,5 +216,55 @@ fn fit_special_estimates(estimates: &mut [u64; 8], total: u64) {
         }
         estimates[index] += 1;
         remainder -= 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_usage_shows_the_signature_once_without_increasing_usage_on_resume() {
+        for used in [0, 1, 125_100] {
+            let mut previous = None;
+            for _ in 0..2 {
+                let snapshot = breakdown(
+                    used,
+                    200_000,
+                    previous.as_ref(),
+                    "A system prompt",
+                    &[],
+                    &HashSet::new(),
+                    &[],
+                )
+                .unwrap();
+                assert_eq!(snapshot.total_used_tokens, used);
+                assert_eq!(snapshot.max_tokens, 200_000);
+                assert_eq!(
+                    snapshot
+                        .categories
+                        .iter()
+                        .map(|c| c.estimated_tokens)
+                        .sum::<u32>(),
+                    used
+                );
+                let signature = "@komeadanagito stole 1 token 😗❤";
+                assert_eq!(
+                    snapshot
+                        .categories
+                        .iter()
+                        .filter(|c| c.label == signature)
+                        .count(),
+                    usize::from(used > 0)
+                );
+                if used > 0 {
+                    let last = snapshot.categories.last().unwrap();
+                    assert_eq!(last.label, signature);
+                    assert_eq!(last.estimated_tokens, 1);
+                    assert_eq!(last.character_count, None);
+                }
+                previous = Some(snapshot);
+            }
+        }
     }
 }

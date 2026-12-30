@@ -5,6 +5,7 @@ import { appStore, useAppStore } from "../../shared/store/appStore";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { useMessage } from "../../shared/ui/message";
 import { CliStatusBar } from "../agents/CliStatusBar";
+import { AccountManager } from "../agents/accounts/AccountManager";
 import { CursorCaGate, CursorCaProvider } from "./CursorGates";
 import styles from "./CursorSettings.module.scss";
 import { ModelWorkspace } from "./ModelWorkspace";
@@ -52,7 +53,14 @@ export function CursorSettingsPage() {
       addDisabled={!caReady || cursorBusy}
       addTooltip={caReady ? t("添加模型") : t("请先初始化 CA")}
       busy={cursorBusy}
-      statusBars={<CliStatusBar toolId="cursor" label="Grok Build" />}
+      statusBarRows={2}
+      statusBars={
+        <div className={styles.statusBars}>
+          <CliStatusBar toolId="cursor" label="Grok Build (Cursor)" />
+          <CliStatusBar toolId="grok" label="Grok Build (CLI)"
+            extraActions={<AccountManager tool="grok" label="Grok Build (CLI)" />} />
+        </div>
+      }
       emptyTitle={t("还没有可供 Grok Build 使用的模型")}
       emptyDescription={t("Grok Build 接管已生效；添加模型配置后即可使用 BYOK 模型。")}
       onToggleTakeover={(enabled) => {

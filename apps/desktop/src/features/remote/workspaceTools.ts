@@ -3,6 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../../shared/api";
 import { startGitHubLogin } from "./githubLogin";
+import { ideBridge } from "./ideBridge";
 
 export function connectWorkspaceTools(host: HTMLIFrameElement, message: (value: string) => void) {
   // A delayed creation must finish before a subsequent hide or close.
@@ -10,6 +11,7 @@ export function connectWorkspaceTools(host: HTMLIFrameElement, message: (value: 
   let cancelLogin: (() => void) | undefined;
   const browsers = new Set<string>();
   const shells = new Map<string, Channel<ArrayBuffer>>();
+  const ide = ideBridge(host);
   const publish = (event: string, detail: unknown) => {
     if (host.isConnected) host.dispatchEvent(new CustomEvent(event, { detail }));
   };
@@ -42,6 +44,11 @@ export function connectWorkspaceTools(host: HTMLIFrameElement, message: (value: 
   const receive = (event: Event) => {
     if (event.target !== host || !("detail" in event)) return;
     const { id, action, value, bounds } = (event as CustomEvent).detail;
+    if (action === "ide") {
+      event.preventDefault();
+      void ide.request(id, value);
+      return;
+    }
     if (action === "github-login") {
       if (!value?.signal || value.signal.aborted || typeof value.verify !== "function" || typeof value.resolve !== "function") return;
       cancelLogin?.();
@@ -70,7 +77,7 @@ export function connectWorkspaceTools(host: HTMLIFrameElement, message: (value: 
           operation = invoke("workspace_save", { root, path, original, text });
           break;
         case "create":
-          operation = invoke("workspace_create", { root, folder, name, directory });
+          operation = invoke("workspace_create", { root, folder, name, contents: directory ? null : text ?? "" });
           break;
         case "rename":
           operation = invoke("workspace_rename", { root, path, name, directory });
@@ -99,6 +106,7 @@ export function connectWorkspaceTools(host: HTMLIFrameElement, message: (value: 
   host.addEventListener("workspace-tool", receive);
   return () => {
     host.removeEventListener("workspace-tool", receive);
+    ide.close();
     cancelLogin?.();
     for (const id of shells.keys()) terminal(id, { action: "close" });
     for (const id of browsers) browser(id, "close");

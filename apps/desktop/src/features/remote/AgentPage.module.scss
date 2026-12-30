@@ -120,6 +120,7 @@
 }
 
 .workspace[data-ide] {
-  top: 0;
-  height: calc(100% - var(--window-corner-safe-bottom));
+  // The IDE's own status bar already keeps interactive controls clear of the bottom corners.
+  inset: 0;
+  height: 100%;
 }

@@ -1,7 +1,11 @@
 //! Provides collapsible workspace actions and project file search on wide screens.
 import { IdeFile } from "./IdeFile";
+import type { FileChange } from "~/lib/protocol";
+import type { OpenChange } from "../chat/ChangeCard";
+import type { Action } from "./ide/Navigation";
 import { WorktreeQuickPopover } from "./WorkspaceHeader";
-import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Popover, PopoverTrigger } from "~/components/ui/popover";
+import { MenuPopup } from "./ide/MenuPopup";
 import { SourceEditor, revealCode } from "./sourceComments";
 import { browserAddress } from "./browser";
 import { CommentIndex, locateComment, type Note } from "../chat/ConversationComments";
@@ -49,11 +53,12 @@ function isInstance(id: string): id is `${Instance}:${number}` {
 }
 
 type EditorTabs = {
+  actions: Action[];
   toggle: React.ReactNode;
   dirty: (file: string) => boolean;
   files: string[];
   path: string;
-  open: (path: string) => void;
+  open: OpenChange;
   close: (path: string) => void;
   save?: () => void;
   openTerminal?: () => void;
@@ -155,6 +160,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
     active = false,
     stats = false,
     badge?: number,
+    shortcut?: string,
   ) => (
     <button
       type="button"
@@ -169,6 +175,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
     >
       <Icon className="size-4 shrink-0" strokeWidth={1.7} />
       {expanded && <span className="truncate">{title}</span>}
+      {shortcut && <kbd className="ml-auto text-xs text-muted-foreground">{shortcut}</kbd>}
       {expanded && stats && !!files?.length && <Counts files={files} />}
       {expanded && badge !== undefined && badge > 0 && (
         <span className="ml-auto rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
@@ -236,6 +243,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
   const tab = (id: string, editorFile?: string) => {
     const file = editorFile ?? (id.startsWith("file:") ? id.slice(5) : "");
     const selected = editorFile ? !current && ide?.path === editorFile : current === id;
+    const dirty = editorFile && ide?.dirty(editorFile);
     const kind = file ? "files" : (id.split(":")[0] as Tool);
     const Icon = editorFile ? FileCode2 : icons[kind];
     const number = isInstance(id) ? Number(id.split(":")[1]) : 1;
@@ -247,6 +255,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
           ? "flex shrink-0 items-center text-[13px]"
           : "group/tab flex min-w-0 shrink-0 items-center rounded-md hover:bg-secondary data-[current=true]:bg-foreground/[.07]"}
         data-current={selected}
+        data-dirty={dirty || undefined}
         onAuxClick={ide ? e => {
           if (e.button !== 1) return;
           e.preventDefault();
@@ -256,6 +265,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
         <button
           role="tab"
           aria-label={title}
+          aria-description={dirty ? (zh ? "未保存" : "Unsaved") : undefined}
           aria-selected={selected}
           title={file || title}
           className={ide ? "flex h-full items-center gap-2" : "flex min-w-0 cursor-pointer items-center gap-1.5 px-2 py-1 text-left"}
@@ -268,7 +278,6 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
         >
           {editorFile ? <IdeFile path={editorFile}/> : <Icon className="shrink-0" size={14} />}
           <span className="max-w-32 truncate">{title}</span>
-          {editorFile && ide?.dirty(editorFile) && <span className="text-blue-500">●</span>}
         </button>
         <button
           aria-label={(zh ? "关闭 " : "Close ") + title}
@@ -311,10 +320,11 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
       cancel = revealCode(source, missing);
     }
     function follow(e: Event) {
-      const {file,url} = (e as CustomEvent<{file?:string;url?:string}>).detail;
+      const {file,url,line,change} = (e as CustomEvent<{file?:string;url?:string;line?:number;change?:FileChange}>).detail;
       if (url && desktop && browserAddress(url)) return instance("browser", true, url);
       if (file !== undefined && local) {
-        if (ide && file) return ide.open(file);
+        e.preventDefault();
+        if (ide && file) return ide.open(file, line, change);
         open("files");
         selectFile(file);
       }
@@ -340,6 +350,8 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
   }, [place, zh, ide?.open]);
   const actions = (
     <>
+        {ide?.actions.map(({icon,title,run,shortcut})=><div key={title}>{action(icon,title,run,false,false,undefined,shortcut)}</div>)}
+        {!!ide?.actions.length && <div className="my-1.5 border-t border-border/60" />}
         {expanded && session && <CommentIndex zh={zh} open={reviews} toggle={() => setReviews(!reviews)} />}
         {!ide && expanded && tabs.length > 0 && (
           <div role="tablist" className="mb-3 flex max-h-52 flex-col overflow-y-auto border-b pb-2">
@@ -472,7 +484,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
         <section
           className={
             active
-              ? ide ? "absolute inset-x-0 top-10 bottom-0 z-10 flex min-h-0 flex-col overflow-hidden bg-card" : "flex min-h-0 flex-col overflow-hidden border-l bg-card " +
+              ? ide ? "absolute inset-x-0 top-[var(--ide-strip)] bottom-0 z-10 flex min-h-0 flex-col overflow-hidden bg-card" : "flex min-h-0 flex-col overflow-hidden border-l bg-card " +
                 (large ? "absolute inset-0 z-40" : "min-w-0 flex-1")
               : "hidden"
           }
@@ -509,7 +521,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
           {diffOpen && <DiffPanelBody desktop />}
           {(tabs.some((t) => t === "files" || t.startsWith("file:")) || visible === "files") && (
             <div className={visible === "files" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-              <Files nav={{ zh, path, select: selectFile }} initial={filter} root={name} />
+              <Files nav={{ zh, path, select: selectFile }} initial={filter} root={workspace} />
             </div>
           )}
           {(tabs.includes("artifacts") || visible === "artifacts") && (
@@ -539,7 +551,7 @@ function Tools({ workspace, session, ide }: { ide?: EditorTabs; workspace: strin
         <div className="invisible absolute right-0 top-0"><WorktreeQuickPopover branchLabel={null} disabled={!online}/></div>
         <Popover open={menu} onOpenChange={setMenu}>
           <PopoverTrigger aria-label={zh?"工作区工具":"Workspace tools"} className="ide-icon ide-more"><Ellipsis size={17}/></PopoverTrigger>
-          <PopoverPopup align="end" className="max-h-[75vh] w-60 overflow-y-auto p-1 text-[13px]">{actions}</PopoverPopup>
+          <MenuPopup align="end" className="ide-actions-menu max-h-[75vh] w-60 overflow-y-auto p-1 text-[13px]">{actions}</MenuPopup>
         </Popover>
       </> : (
       <div

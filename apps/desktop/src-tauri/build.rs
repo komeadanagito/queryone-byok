@@ -12,6 +12,7 @@ fn main() {
         "choose_agent_folder",
         "search_workspace",
         "workspace_terminal",
+        "workspace_ide",
         "workspace_github_login",
         "workspace_browser",
         "workspace_preview",

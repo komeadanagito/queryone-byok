@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "test": "vitest run",
+    "test:ide": "node test/run-ide.mjs",
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
@@ -23,6 +24,9 @@
     "@codemirror/lang-rust": "^6.0.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/lsp-client": "^6.3.2",
+    "@codemirror/merge": "^6.13.0",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.4",
@@ -36,12 +40,16 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dompurify": "^3.5.2",
+    "jsonc-parser": "^3.3.1",
     "lucide-react": "^0.564.0",
     "marked": "^18.4.4",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "smol-toml": "^1.9.1",
     "sugar-high": "^2.8.1",
     "tailwind-merge": "^3.4.0",
+    "vscode-languageserver-protocol": "^3.17.5",
+    "vscode-uri": "^3.2.0",
     "zustand": "^5.0.11"
   },
   "devDependencies": {
@@ -50,6 +58,7 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^5.0.0",
+    "@vscode/debugprotocol": "^1.68.0",
     "tailwindcss": "^4.1.4",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

@@ -99,7 +99,9 @@
 .root:has(~ iframe[data-ide]) {
   pointer-events: none;
   .dragLayer {
-    inset-inline: max(398px, var(--window-controls-start) + 330px) 380px;
+    height: 40px;
+    left: var(--ide-drag-left, max(398px, var(--window-controls-start) + 330px));
+    right: var(--ide-drag-right, 380px);
     pointer-events: auto;
   }
   .workspaceActions, .workspaceSwitch { display: none; }

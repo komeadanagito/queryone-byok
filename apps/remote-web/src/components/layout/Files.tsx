@@ -6,6 +6,8 @@ import type { ProjectFileEntry } from "~/lib/protocol";
 import { useRemoteStore } from "~/transport/store";
 import { LineNumber, selectCode } from "./sourceComments";
 import { isDesktopEmbed } from "~/transport/link";
+import { isImagePreview, workspaceTitle } from "~/lib/utils";
+import { directory } from "./ide/changes";
 import { code } from "../CodeLine";
 
 type Nav = {
@@ -76,6 +78,7 @@ export function Entries({ directory, query = "", nav }: { directory: string; que
             <button
               title={item.path}
               data-entry={nav.tree ? item.path : undefined}
+              style={nav.tree ? { "--entry-depth": item.path.split("/").length } as React.CSSProperties : undefined}
               data-context={nav.tree?.context === item.path}
               ref={nav.tree?.focusPath === item.path ? nav.tree.reveal : undefined}
               data-status={nav.tree?.modified.get(item.path)}
@@ -89,8 +92,8 @@ export function Entries({ directory, query = "", nav }: { directory: string; que
               }
             >
               {nav.tree ? dir ? <>
-                <ChevronRight size={13} className={open ? "rotate-90" : ""}/>
-                <Folder size={15} />
+                <ChevronRight size={16} className={open ? "rotate-90" : ""}/>
+                <Folder size={16} />
               </> : <IdeFile path={item.path}/> : <Icon size={14} className={dir ? "shrink-0 text-muted-foreground" : "shrink-0 text-sky-500"} />}
               <span className="truncate">{label}</span>
             </button>
@@ -115,10 +118,18 @@ export function Entries({ directory, query = "", nav }: { directory: string; que
   );
 }
 
-export function preview(path: string) {
+const absolute = /^(?:[a-z]:[\\/]|\/)/i;
+
+export function preview(root: string, path: string) {
   const store = useRemoteStore.getState();
   const host = window.frameElement;
-  if (!/^(?:[a-z]:\/|\/)/i.test(path) || !isDesktopEmbed() || !host) return store.previewProjectFile(path);
+  // Tabs store project-relative paths. Only the native desktop can open ignored build artifacts.
+  if (!isDesktopEmbed() || !host?.hasAttribute("data-native-tools") || !absolute.test(root))
+    return store.previewProjectFile(path);
+  if (!absolute.test(path)) {
+    if (!isImagePreview(path)) return store.previewProjectFile(path);
+    path = directory(root) + path;
+  }
   return new Promise<Awaited<ReturnType<typeof store.previewProjectFile>>>((resolve) => {
     const timer = setTimeout(() => resolve(null), 12000);
     host.dispatchEvent(new CustomEvent("workspace-tool", { detail: {
@@ -130,15 +141,16 @@ export function preview(path: string) {
   });
 }
 
-export const Preview = memo(function Preview({ path, zh }: { path: string; zh: boolean }) {
+export const Preview = memo(function Preview({ root, path, zh }: { root: string; path: string; zh: boolean }) {
   const [content, setContent] = useState<{ text?: string; image?: string; truncated?: boolean }>();
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let live = true,
       url = "";
-    void preview(path)
+    void preview(root, path)
       .then((result) => {
         if (!live) return;
-        if (!result) return setContent({});
+        if (!result || (isImagePreview(path) && !result.contentType.startsWith("image/"))) return setContent({});
         const bytes = Uint8Array.from(atob(result.bodyBase64), (c) => c.charCodeAt(0));
         if (result.contentType.startsWith("image/")) {
           url = URL.createObjectURL(new Blob([bytes], { type: result.contentType }));
@@ -152,12 +164,21 @@ export const Preview = memo(function Preview({ path, zh }: { path: string; zh: b
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [path]);
+  }, [root, path, attempt]);
   if (!content) return <span className="m-auto">…</span>;
   if (content.image)
-    return <img alt={path} src={content.image} className="m-auto max-h-full max-w-full object-contain" />;
+    return <img alt={path} src={content.image} onError={() => setContent({})}
+      className="m-auto max-h-full max-w-full object-contain" />;
   if (content.text === undefined)
-    return <span className="m-auto">{zh ? "无法预览此文件" : "Preview unavailable"}</span>;
+    return (
+      <div className="m-auto flex flex-col items-center gap-2 text-xs text-muted-foreground">
+        <span>{zh ? "无法预览此文件" : "Preview unavailable"}</span>
+        <button type="button" className="flex cursor-pointer items-center gap-1 text-primary hover:underline"
+          onClick={() => { setContent(undefined); retry(v => v + 1); }}>
+          <RefreshCw size={12} />{zh ? "重试" : "Retry"}
+        </button>
+      </div>
+    );
   return (
     <div className="min-w-0 flex-1 overflow-auto py-2 select-text">
       <pre className="w-max min-w-full font-mono text-[12px] leading-5">
@@ -180,6 +201,7 @@ export const Preview = memo(function Preview({ path, zh }: { path: string; zh: b
 });
 
 export function Files({ nav, root, initial }: { nav: Nav; root: string; initial: string }) {
+  const name = workspaceTitle({ id: root });
   const [tree, setTree] = useState(!nav.path || Boolean(initial.trim()));
   const [query, setQuery] = useState(initial);
   const [revision, refresh] = useState(0);
@@ -196,7 +218,7 @@ export function Files({ nav, root, initial }: { nav: Nav; root: string; initial:
     <>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-2 text-xs">
         <div className="flex min-w-0 flex-1 items-center overflow-hidden" title={path}>
-          {(path || root).split("/").map((part, i) => (
+          {(path || name).split("/").map((part, i) => (
             <span key={i} className="flex min-w-0 items-center last:shrink-0 last:max-w-[70%]">
               {i > 0 && <ChevronRight size={12} className="mx-1 shrink-0 opacity-40" />}
               <span className="truncate">{part}</span>
@@ -221,7 +243,7 @@ export function Files({ nav, root, initial }: { nav: Nav; root: string; initial:
       </div>
       <div className="relative flex min-h-0 flex-1 text-xs" key={revision}>
         {path ? (
-          <Preview key={path} path={path} zh={zh} />
+          <Preview key={path} root={root} path={path} zh={zh} />
         ) : tree ? (
           <span className="m-auto px-2 text-muted-foreground">{zh ? "选择文件预览" : "Select a file"}</span>
         ) : (
@@ -234,7 +256,7 @@ export function Files({ nav, root, initial }: { nav: Nav; root: string; initial:
           </button>
         )}
         <div className={tree ? "flex w-full shrink-0 flex-col border-l p-2 max-md:absolute max-md:inset-0 max-md:bg-card md:w-[40%] md:min-w-36 md:max-w-72" : "hidden"}>
-          <span className="mb-2 shrink-0 truncate px-1 text-muted-foreground">{root}</span>
+          <span className="mb-2 shrink-0 truncate px-1 text-muted-foreground">{name}</span>
           <label className="mb-1.5 flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1">
             <Search size={13} />
             <input

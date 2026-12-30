@@ -790,6 +790,7 @@ fn handle_session_update(state: &Arc<AcpState>, params: &Value) {
                 Some("edit") => "edit",
                 Some("read") => "read",
                 Some("search") => "search",
+                Some("mcp") => "mcp",
                 Some(_) => "tool",
                 None => existing_tool.map(|t| t.kind).unwrap_or("tool"),
             };
@@ -827,98 +828,77 @@ fn handle_session_update(state: &Arc<AcpState>, params: &Value) {
                 .map(ToOwned::to_owned)
                 .or_else(|| existing_tool.map(|t| t.command.clone()))
                 .unwrap_or_default();
-            let (mut added, mut removed) = (None, None);
-            let mut detail = existing_tool.map(|t| t.detail.clone()).unwrap_or_default();
-            let new_output = update
-                .get("content")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    let mut chunks = Vec::new();
-                    for item in arr {
-                        if item.get("type").and_then(Value::as_str) == Some("diff") {
-                            let old_t = item
-                                .get("oldText")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default();
-                            let new_t = item
-                                .get("newText")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default();
-                            let (a, r) = count_diff_lines(old_t, new_t);
-                            added = Some(added.unwrap_or(0) + a);
-                            removed = Some(removed.unwrap_or(0) + r);
-                        } else if let Some(text) =
-                            item.pointer("/content/text").and_then(Value::as_str)
-                        {
-                            chunks.push(text.to_owned());
-                        }
-                    }
-                    tail(&chunks.join("\n"))
-                })
-                .filter(|s| !s.is_empty());
-            let output = new_output
-                .or_else(|| existing_tool.map(|t| t.output.clone()))
-                .unwrap_or_default();
-            if added.is_none() && removed.is_none() {
-                if let Some((old_t, new_t)) = raw_input.and_then(|r| {
-                    Some((
-                        r.get("old_string")
-                            .or_else(|| r.get("oldText"))
-                            .and_then(Value::as_str)?,
-                        r.get("new_string")
-                            .or_else(|| r.get("newText"))
-                            .and_then(Value::as_str)?,
-                    ))
-                }) {
-                    let (a, r) = count_diff_lines(old_t, new_t);
-                    added = Some(a);
-                    removed = Some(r);
-                } else if let Some(prev) = existing_tool {
-                    added = prev.added;
-                    removed = prev.removed;
-                }
-            }
-            let path = update
-                .get("locations")
-                .and_then(Value::as_array)
-                .and_then(|arr| arr.first())
-                .and_then(|l| l.get("path"))
-                .and_then(Value::as_str)
-                .or_else(|| {
-                    raw_input.and_then(|r| {
-                        r.get("path")
-                            .or_else(|| r.get("file_path"))
-                            .and_then(Value::as_str)
-                    })
-                })
+            let mut tool = ToolView {
+                kind: view_kind,
+                title,
+                command,
+                ..existing.map(|(tool, _)| tool).unwrap_or_default()
+            };
+            if let Some(path) = update["locations"][0]["path"]
+                .as_str()
+                .or_else(|| update["rawInput"]["path"].as_str())
+                .or_else(|| update["rawInput"]["file_path"].as_str())
                 .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned)
-                .or_else(|| existing_tool.map(|t| t.path.clone()))
-                .unwrap_or_default();
-            if view_kind == "search" {
-                if let Some(q) = raw_input.and_then(|r| {
-                    r.get("query")
-                        .or_else(|| r.get("pattern"))
-                        .and_then(Value::as_str)
-                }) {
-                    detail = q.to_owned();
+            {
+                tool.path = path.into();
+            }
+            let mut chunks = Vec::new();
+            let mut received_diff = false;
+            for item in update["content"].as_array().into_iter().flatten() {
+                if item["type"] == "diff" {
+                    let Some(new) = item["newText"].as_str() else {
+                        continue;
+                    };
+                    if !received_diff {
+                        tool.changes.clear();
+                        tool.omitted = 0;
+                        tool.added = None;
+                        tool.removed = None;
+                        received_diff = true;
+                    }
+                    let old = item["oldText"].as_str().unwrap_or_default();
+                    let path = item["path"].as_str().unwrap_or(&tool.path).to_owned();
+                    if tool.path.is_empty() {
+                        tool.path = path.clone();
+                    }
+                    if let Some((added, removed)) = tool.compare(&path, old, new, false) {
+                        tool.added = Some(tool.added.unwrap_or(0) + added);
+                        tool.removed = Some(tool.removed.unwrap_or(0) + removed);
+                    }
+                } else if let Some(text) = item.pointer("/content/text").and_then(Value::as_str) {
+                    chunks.push(text);
                 }
             }
-            guard.transcript.upsert_tool(
-                id,
-                ToolView {
-                    kind: view_kind,
-                    title,
-                    path,
-                    detail,
-                    command,
-                    output,
-                    added,
-                    removed,
-                },
-                todos,
-                status,
-            );
+            let output = chunks.join("\n");
+            if !output.is_empty() {
+                tool.output = tail(&output);
+            }
+            if !received_diff && view_kind == "edit" {
+                let input = &update["rawInput"];
+                if let (Some(old), Some(new)) = (
+                    input["old_string"]
+                        .as_str()
+                        .or_else(|| input["oldText"].as_str()),
+                    input["new_string"]
+                        .as_str()
+                        .or_else(|| input["newText"].as_str()),
+                ) {
+                    tool.changes.clear();
+                    tool.omitted = 0;
+                    (tool.added, tool.removed) =
+                        tool.compare(&tool.path.clone(), old, new, true).unzip();
+                }
+            }
+            if view_kind == "search" {
+                if let Some(query) = update["rawInput"]["query"]
+                    .as_str()
+                    .or_else(|| update["rawInput"]["pattern"].as_str())
+                {
+                    tool.detail = query.to_owned();
+                }
+            }
+            tool.identify_mcp();
+            guard.transcript.upsert_tool(id, tool, todos, status);
         }
         "plan" => {
             let todos = update
@@ -1118,28 +1098,6 @@ fn handle_request(state: &Arc<AcpState>, rpc_id: Value, method: &str, params: Va
     }
 }
 
-fn count_diff_lines(old_text: &str, new_text: &str) -> (i32, i32) {
-    let old_lines: Vec<&str> = old_text.lines().collect();
-    let new_lines: Vec<&str> = new_text.lines().collect();
-    let mut prefix = 0;
-    while prefix < old_lines.len()
-        && prefix < new_lines.len()
-        && old_lines[prefix] == new_lines[prefix]
-    {
-        prefix += 1;
-    }
-    let mut suffix = 0;
-    while suffix < old_lines.len() - prefix
-        && suffix < new_lines.len() - prefix
-        && old_lines[old_lines.len() - 1 - suffix] == new_lines[new_lines.len() - 1 - suffix]
-    {
-        suffix += 1;
-    }
-    let removed = (old_lines.len() - prefix - suffix) as i32;
-    let added = (new_lines.len() - prefix - suffix) as i32;
-    (added, removed)
-}
-
 fn resolve_scoped_path(
     state: &Arc<AcpState>,
     session_id: Option<&str>,
@@ -1291,9 +1249,59 @@ mod tests {
     }
 
     #[test]
-    fn count_diff_lines_measures_changed_span() {
-        assert_eq!(count_diff_lines("a\nb\nc", "a\nx\ny\nc"), (2, 1));
-        assert_eq!(count_diff_lines("same", "same"), (0, 0));
+    fn work_log_counts_only_changed_lines_in_a_file_with_two_separate_edits() {
+        let driver = AcpDriver::default();
+        let session = AgentHub::new().get_or_create_session(
+            "antigravity:edits",
+            AgentKind::Antigravity,
+            "/tmp".into(),
+            String::new(),
+        );
+        driver
+            .state
+            .sessions
+            .lock()
+            .insert("edits".into(), session.clone());
+        handle_session_update(
+            &driver.state,
+            &json!({"sessionId":"edits","update":{
+                "sessionUpdate":"tool_call","toolCallId":"a","kind":"edit","title":"Edit",
+                "content":[{"type":"diff","path":"src/file.txt","oldText":"a\nb\nc\nd\ne\nf\ng\n","newText":"x\nb\nc\nd\ne\nf\ny\n"}]
+            }}),
+        );
+        let rows = session.lock().snapshot().rows;
+        let edit = rows[0].tool().unwrap();
+        assert_eq!((edit.added, edit.removed), (Some(2), Some(2)));
+    }
+
+    #[test]
+    fn work_log_preserves_acp_diff_content_when_only_the_completion_status_arrives() {
+        let driver = AcpDriver::default();
+        let session = AgentHub::new().get_or_create_session(
+            "antigravity:diff",
+            AgentKind::Antigravity,
+            "/tmp".into(),
+            String::new(),
+        );
+        driver
+            .state
+            .sessions
+            .lock()
+            .insert("diff".into(), session.clone());
+        for update in [
+            json!({"sessionUpdate":"tool_call","toolCallId":"a","kind":"edit","title":"Change file",
+                "content":[{"type":"diff","path":"a.py","oldText":"aaa\nbbb\n","newText":"aaa\nccc\n"}]}),
+            json!({"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed"}),
+            json!({"sessionUpdate":"tool_call","toolCallId":"b","kind":"other","title":"mcp__docs__lookup"}),
+        ] {
+            handle_session_update(&driver.state, &json!({"sessionId":"diff","update":update}));
+        }
+        let rows = serde_json::to_value(session.lock().snapshot().rows).unwrap();
+        assert_eq!(rows[0]["tool"]["path"], "a.py");
+        let file = &rows[0]["tool"]["changes"][0];
+        assert_eq!(file["path"], "a.py");
+        assert!(file["diff"].as_str().unwrap().contains("-bbb\n+ccc"));
+        assert_eq!(rows[1]["tool"]["kind"], "mcp");
     }
 
     #[test]

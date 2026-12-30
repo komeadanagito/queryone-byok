@@ -5,6 +5,7 @@ members = [
     "apps/remote-relay",
     "crates/semble-core",
     "crates/remote-client",
+    "crates/ide",
     "apps/semantic-mcp",
     "support/benchmarks/semble",
 ]

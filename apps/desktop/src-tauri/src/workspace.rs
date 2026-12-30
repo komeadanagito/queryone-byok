@@ -2,6 +2,7 @@
 use std::path::Path;
 pub mod entries;
 pub mod github;
+pub mod ide;
 pub mod terminal;
 use tauri::{
     webview::{NewWindowResponse, WebviewBuilder},

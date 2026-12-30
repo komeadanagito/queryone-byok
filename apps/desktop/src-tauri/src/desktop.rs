@@ -508,6 +508,7 @@ pub fn run() -> ExitCode {
             choose_agent_folder,
             search_workspace,
             crate::workspace::terminal::workspace_terminal,
+            crate::workspace::ide::workspace_ide,
             crate::workspace::github::workspace_github_login,
             crate::workspace::workspace_browser,
             crate::workspace::workspace_preview,
@@ -551,6 +552,17 @@ pub fn run() -> ExitCode {
             };
             let server = tauri::async_runtime::block_on(App::new(config))?
                 .merge_router(desktop_api_router(app.handle().clone()));
+            let completer = server.inline_completer();
+            let ide = queryone_ide::Ide::new(app.path().app_local_data_dir()?.join("ide"));
+            app.manage(ide.with_completion(move |input, stop| {
+                let provider = completer.clone();
+                async move {
+                    provider
+                        .generate(&input.model, &input.path, &input.before, &input.after, stop)
+                        .await
+                        .map_err(|error| error.to_string())
+                }
+            }));
             #[cfg(not(dev))]
             let server = server.merge_router(frontend::router(app.handle().clone()));
             #[cfg(any(target_os = "macos", target_os = "windows"))]

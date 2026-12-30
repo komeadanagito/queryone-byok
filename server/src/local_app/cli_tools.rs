@@ -1,4 +1,4 @@
-//! Detects installed versions and manages updates for the five supported agents.
+//! Detects installed agent versions and runs their official installers and updates.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -20,6 +20,7 @@ const HTTP_CHECK_TIMEOUT: Duration = Duration::from_secs(6);
 #[serde(rename_all = "snake_case")]
 pub enum CliToolId {
     Cursor,
+    Grok,
     ClaudeCode,
     Codex,
     Opencode,
@@ -30,6 +31,7 @@ impl CliToolId {
     pub fn parse(value: &str) -> Result<Self> {
         match value {
             "cursor" => Ok(Self::Cursor),
+            "grok" => Ok(Self::Grok),
             "claude" | "claude_code" => Ok(Self::ClaudeCode),
             "opencode" => Ok(Self::Opencode),
             "codex" => Ok(Self::Codex),
@@ -49,7 +51,6 @@ pub struct CliToolStatus {
     pub update_available: bool,
     pub can_update: bool,
     pub install_hint: Option<String>,
-    pub download_url: Option<String>,
     pub error: Option<String>,
 }
 
@@ -121,8 +122,22 @@ fn resolve_executable_with(
             }
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (home, path_only);
+    // A running desktop does not inherit PATH updates from a new installer.
+    if !path_only {
+        if let Some(home) = home {
+            match name_or_path {
+                "grok" => dirs.push(home.join(".grok/bin")),
+                "claude" | "codex" | "opencode" => {
+                    dirs.push(home.join(".local/bin"));
+                    #[cfg(windows)]
+                    if let Some(appdata) = std::env::var_os("APPDATA") {
+                        dirs.push(PathBuf::from(appdata).join("npm"));
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
     resolve_executable_in_dirs(name_or_path, &dirs)
 }
 
@@ -156,10 +171,12 @@ fn resolve_executable_in_dirs(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
 
 /// Locates the Antigravity CLI (`agy` / `antigravity`) binary on PATH or in standard install directories.
 pub fn find_agy_executable() -> Option<PathBuf> {
+    let only_path = path_only();
+    let home = if only_path { None } else { dirs::home_dir() };
     find_agy_executable_with(
         std::env::var_os("PATH").as_deref(),
-        dirs::home_dir().as_deref(),
-        path_only(),
+        home.as_deref(),
+        only_path,
     )
 }
 
@@ -180,21 +197,25 @@ fn find_agy_executable_with(
         return None;
     }
     #[cfg(windows)]
-    let dirs = {
-        let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
-        [
-            local.join("Programs/antigravity/bin"),
-            local.join("antigravity/bin"),
-        ]
-    };
+    {
+        windows_agy_in(Path::new(&std::env::var_os("LOCALAPPDATA")?))
+    }
     #[cfg(not(windows))]
-    let dirs = [
-        PathBuf::from("/opt/homebrew/bin"),
-        PathBuf::from("/usr/local/bin"),
-    ];
-    agy_names()
-        .iter()
-        .find_map(|name| resolve_executable_in_dirs(name, &dirs))
+    {
+        let dirs = [
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+        ];
+        agy_names()
+            .iter()
+            .find_map(|name| resolve_executable_in_dirs(name, &dirs))
+    }
+}
+
+#[cfg(windows)]
+fn windows_agy_in(local: &Path) -> Option<PathBuf> {
+    let dirs = ["agy/bin", "Programs/antigravity/bin", "antigravity/bin"].map(|p| local.join(p));
+    resolve_executable_in_dirs("agy", &dirs)
 }
 
 fn agy_names() -> &'static [&'static str] {
@@ -307,42 +328,14 @@ pub async fn check_tool_status(
     check_latest: bool,
 ) -> CliToolStatus {
     match id {
-        CliToolId::ClaudeCode => check_claude(client, check_latest).await,
-        CliToolId::Codex | CliToolId::Opencode => check_npm_cli(client, id, check_latest).await,
+        CliToolId::ClaudeCode | CliToolId::Codex | CliToolId::Opencode => {
+            check_npm_cli(client, id, check_latest).await
+        }
         CliToolId::Antigravity => check_antigravity(client, check_latest).await,
+        CliToolId::Grok => inspect_grok_cli(resolve_executable("grok"), check_latest).await,
         CliToolId::Cursor => {
             inspect_grok_install(client, check_latest, find_cursor_install()).await
         }
-    }
-}
-
-async fn check_claude(client: &reqwest::Client, check_latest: bool) -> CliToolStatus {
-    let bin = resolve_executable("claude");
-    let installed_version = match &bin {
-        Some(exe) => run_version_cmd(exe, &["--version"]).await,
-        None => None,
-    };
-    let (latest_version, error) = if check_latest {
-        fetch_npm_latest(client, "@anthropic-ai/claude-code").await
-    } else {
-        (None, None)
-    };
-    let update_available = match (&installed_version, &latest_version) {
-        (Some(cur), Some(lat)) => version_is_newer(cur, lat),
-        _ => false,
-    };
-    let can_update = bin.is_some() || resolve_executable("npm").is_some();
-    CliToolStatus {
-        id: CliToolId::ClaudeCode,
-        installed: bin.is_some(),
-        binary_path: bin.map(|p| p.to_string_lossy().into_owned()),
-        installed_version,
-        latest_version,
-        update_available,
-        can_update,
-        install_hint: Some("npm i -g @anthropic-ai/claude-code".into()),
-        download_url: Some("https://docs.anthropic.com/en/docs/claude-code".into()),
-        error,
     }
 }
 
@@ -351,10 +344,11 @@ async fn check_npm_cli(
     id: CliToolId,
     check_latest: bool,
 ) -> CliToolStatus {
-    let (name, package, url) = if id == CliToolId::Opencode {
-        ("opencode", "opencode-ai", "https://opencode.ai")
-    } else {
-        ("codex", "@openai/codex", "https://github.com/openai/codex")
+    let (name, package) = match id {
+        CliToolId::ClaudeCode => ("claude", "@anthropic-ai/claude-code"),
+        CliToolId::Opencode => ("opencode", "opencode-ai"),
+        CliToolId::Codex => ("codex", "@openai/codex"),
+        _ => unreachable!("only npm-distributed agents have a package name"),
     };
     let bin = resolve_executable(name);
     let installed_version = match &bin {
@@ -370,11 +364,6 @@ async fn check_npm_cli(
         (Some(cur), Some(lat)) => version_is_newer(cur, lat),
         _ => false,
     };
-    let can_update = if id == CliToolId::Opencode {
-        bin.is_some()
-    } else {
-        resolve_executable("npm").is_some()
-    };
     CliToolStatus {
         id,
         installed: bin.is_some(),
@@ -382,9 +371,8 @@ async fn check_npm_cli(
         installed_version,
         latest_version,
         update_available,
-        can_update,
-        install_hint: Some(format!("npm i -g {package}")),
-        download_url: Some(url.into()),
+        can_update: true,
+        install_hint: installer(id).map(|cmd| cmd.hint()),
         error,
     }
 }
@@ -420,11 +408,56 @@ async fn check_antigravity(client: &reqwest::Client, check_latest: bool) -> CliT
         installed_version,
         latest_version,
         update_available,
-        can_update: bin.is_some(),
-        install_hint: Some("agy update".into()),
-        download_url: Some("https://antigravity.google".into()),
+        can_update: true,
+        install_hint: installer(CliToolId::Antigravity).map(|cmd| cmd.hint()),
         error,
     }
+}
+
+async fn inspect_grok_cli(binary: Option<PathBuf>, check_latest: bool) -> CliToolStatus {
+    let mut status = CliToolStatus {
+        id: CliToolId::Grok,
+        installed: binary.is_some(),
+        binary_path: binary.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        installed_version: None,
+        latest_version: None,
+        update_available: false,
+        can_update: true,
+        install_hint: installer(CliToolId::Grok).map(|cmd| cmd.hint()),
+        error: None,
+    };
+    let Some(exe) = binary else {
+        return status;
+    };
+    if check_latest {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Report {
+            current_version: String,
+            latest_version: Option<String>,
+            update_available: bool,
+        }
+
+        let mut cmd = build_hidden_command(&exe, &["update", "--check", "--json"]);
+        let report = tokio::time::timeout(HTTP_CHECK_TIMEOUT, cmd.output())
+            .await
+            .ok()
+            .and_then(std::result::Result::ok)
+            .filter(|out| out.status.success())
+            .and_then(|out| serde_json::from_slice::<Report>(&out.stdout).ok());
+        if let Some(report) = report {
+            status.installed_version = extract_semver(&report.current_version);
+            status.latest_version = report.latest_version.as_deref().and_then(extract_semver);
+            status.update_available = report.update_available && status.latest_version.is_some();
+        }
+        if status.latest_version.is_none() {
+            status.error = Some("Grok CLI update check failed".into());
+        }
+    }
+    if status.installed_version.is_none() {
+        status.installed_version = run_version_cmd(&exe, &["--version"]).await;
+    }
+    status
 }
 
 async fn inspect_grok_install(
@@ -437,10 +470,10 @@ async fn inspect_grok_install(
         .as_ref()
         .and_then(|(_, pkg)| pkg.as_deref())
         .and_then(read_json_version);
-    let (latest_version, download_url, error) = if check_latest {
+    let (latest_version, error) = if check_latest {
         fetch_cursor_latest(client).await
     } else {
-        (None, Some("https://cursor.com/downloads".into()), None)
+        (None, None)
     };
     let update_available = match (&installed_version, &latest_version) {
         (Some(cur), Some(lat)) => version_is_newer(cur, lat),
@@ -455,47 +488,103 @@ async fn inspect_grok_install(
         update_available,
         can_update: false,
         install_hint: None,
-        download_url,
         error,
     }
 }
 
-pub async fn update_tool(client: &reqwest::Client, id: CliToolId) -> Result<CliToolUpdateResult> {
-    let output = match id {
-        CliToolId::ClaudeCode => {
-            if let Some(npm) = resolve_executable("npm") {
-                run_update_cmd(&npm, &["install", "-g", "@anthropic-ai/claude-code@latest"]).await?
-            } else if let Some(claude) = resolve_executable("claude") {
-                run_update_cmd(&claude, &["update"]).await?
-            } else {
-                return Err(Error::Config(
-                    "未检测到 npm 或 claude CLI，无法自动更新 Claude Code".into(),
-                ));
+enum Installer {
+    Npm(&'static str),
+    Script(&'static str),
+}
+
+impl Installer {
+    fn hint(&self) -> String {
+        match self {
+            Self::Npm(package) => format!("npm install -g {package}"),
+            Self::Script(script) => script.to_string(),
+        }
+    }
+
+    async fn run(&self) -> Result<String> {
+        match self {
+            Self::Npm(package) => {
+                let npm = resolve_executable("npm").ok_or_else(|| {
+                    Error::Config("未检测到 npm，请先安装 Node.js 和 npm 后重试".into())
+                })?;
+                run_update_cmd(&npm, &["install", "-g", package]).await
+            }
+            Self::Script(script) => {
+                #[cfg(windows)]
+                let (shell, args) = (
+                    "powershell.exe",
+                    ["-NoProfile", "-NonInteractive", "-Command", *script],
+                );
+                #[cfg(not(windows))]
+                let (shell, args) = ("bash", ["-o", "pipefail", "-c", *script]);
+                run_update_cmd(Path::new(shell), &args).await
             }
         }
-        CliToolId::Opencode => {
-            let bin = resolve_executable("opencode")
-                .ok_or_else(|| Error::Config("OpenCode executable missing".into()))?;
-            run_update_cmd(&bin, &["upgrade"]).await?
+    }
+}
+
+// Only built-in commands may be run by the desktop. Never execute the hint
+// or accept a package name, executable, URL or shell arguments from a request.
+fn installer(id: CliToolId) -> Option<Installer> {
+    use Installer::{Npm, Script};
+    #[cfg(windows)]
+    let (claude, grok, agy) = (
+        "irm https://claude.ai/install.ps1 | iex",
+        "irm https://x.ai/cli/unified/install.ps1 | iex",
+        "irm https://antigravity.google/cli/install.ps1 | iex",
+    );
+    #[cfg(not(windows))]
+    let (claude, grok, agy) = (
+        "curl -fsSL https://claude.ai/install.sh | bash",
+        "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+        "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    );
+    Some(match id {
+        CliToolId::Cursor => return None,
+        CliToolId::ClaudeCode if resolve_executable("npm").is_some() => {
+            Npm("@anthropic-ai/claude-code@latest")
         }
-        CliToolId::Codex => {
-            let npm = resolve_executable("npm")
-                .ok_or_else(|| Error::Config("未检测到 npm，无法自动更新 Codex".into()))?;
-            run_update_cmd(&npm, &["install", "-g", "@openai/codex@latest"]).await?
+        CliToolId::ClaudeCode => Script(claude),
+        CliToolId::Codex => Npm("@openai/codex@latest"),
+        CliToolId::Opencode => Npm("opencode-ai@latest"),
+        CliToolId::Grok => Script(grok),
+        CliToolId::Antigravity => Script(agy),
+    })
+}
+
+pub async fn update_tool(client: &reqwest::Client, id: CliToolId) -> Result<CliToolUpdateResult> {
+    let install = installer(id)
+        .ok_or_else(|| Error::Config("Grok Build (Cursor) 是桌面应用，不支持 CLI 安装".into()))?;
+    let native = match id {
+        CliToolId::Grok => resolve_executable("grok"),
+        CliToolId::Opencode => resolve_executable("opencode"),
+        CliToolId::Antigravity => find_agy_executable(),
+        CliToolId::ClaudeCode if matches!(install, Installer::Script(_)) => {
+            resolve_executable("claude")
         }
-        CliToolId::Antigravity => {
-            let agy = find_agy_executable()
-                .ok_or_else(|| Error::Config("未检测到 agy CLI，请先安装 Antigravity".into()))?;
-            run_update_cmd(&agy, &["update"]).await?
-        }
-        CliToolId::Cursor => {
-            return Err(Error::Config(
-                "Grok Build 为桌面应用，请通过官方安装包更新".into(),
-            ));
-        }
+        _ => None,
+    };
+    let output = if let Some(binary) = native {
+        let action = if id == CliToolId::Opencode {
+            "upgrade"
+        } else {
+            "update"
+        };
+        run_update_cmd(&binary, &[action]).await?
+    } else {
+        install.run().await?
     };
 
     let status = check_tool_status(client, id, true).await;
+    if !status.installed || status.installed_version.is_none() {
+        return Err(Error::Config(format!(
+            "{id:?} 安装命令已结束，未检测到可用的 CLI 版本，请检查 PATH 后刷新"
+        )));
+    }
     Ok(CliToolUpdateResult { status, output })
 }
 
@@ -528,9 +617,7 @@ async fn fetch_npm_latest(
     (version, None)
 }
 
-async fn fetch_cursor_latest(
-    client: &reqwest::Client,
-) -> (Option<String>, Option<String>, Option<String>) {
+async fn fetch_cursor_latest(client: &reqwest::Client) -> (Option<String>, Option<String>) {
     let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "aarch64") => "win32-arm64",
         ("windows", _) => "win32-x64",
@@ -540,7 +627,6 @@ async fn fetch_cursor_latest(
         _ => "linux-x64",
     };
     let url = format!("https://cursor.com/api/download?platform={platform}&releaseTrack=stable");
-    let fallback_url = Some("https://cursor.com/downloads".to_owned());
     let resp = match client
         .get(&url)
         .timeout(HTTP_CHECK_TIMEOUT)
@@ -549,29 +635,20 @@ async fn fetch_cursor_latest(
         .await
     {
         Ok(r) => r,
-        Err(err) => return (None, fallback_url, Some(format!("检查更新失败: {err}"))),
+        Err(err) => return (None, Some(format!("检查更新失败: {err}"))),
     };
     if !resp.status().is_success() {
-        return (
-            None,
-            fallback_url,
-            Some(format!("检查更新失败: HTTP {}", resp.status())),
-        );
+        return (None, Some(format!("检查更新失败: HTTP {}", resp.status())));
     }
     let body: Value = match resp.json().await {
         Ok(v) => v,
-        Err(err) => return (None, fallback_url, Some(format!("解析版本信息失败: {err}"))),
+        Err(err) => return (None, Some(format!("解析版本信息失败: {err}"))),
     };
     let version = body
         .get("version")
         .and_then(Value::as_str)
         .and_then(extract_semver);
-    let download_url = body
-        .get("downloadUrl")
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned)
-        .or(fallback_url);
-    (version, download_url, None)
+    (version, None)
 }
 
 async fn fetch_agy_latest(client: &reqwest::Client) -> (Option<String>, Option<String>) {
@@ -603,7 +680,7 @@ fn parse_agy_cli_changelog_version(markdown: &str) -> Option<String> {
     None
 }
 
-fn build_hidden_command(executable: &Path, args: &[&str]) -> Command {
+pub(super) fn build_hidden_command(executable: &Path, args: &[&str]) -> Command {
     #[cfg(windows)]
     let mut cmd = {
         let ext = executable
@@ -611,12 +688,7 @@ fn build_hidden_command(executable: &Path, args: &[&str]) -> Command {
             .and_then(|e| e.to_str())
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
-        if ext == "cmd" || ext == "bat" {
-            let mut c = Command::new("cmd.exe");
-            c.arg("/C").arg(executable);
-            c.args(args);
-            c
-        } else if ext == "ps1" {
+        if ext == "ps1" {
             let mut c = Command::new("powershell.exe");
             c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
             c.arg(executable);
@@ -635,10 +707,10 @@ fn build_hidden_command(executable: &Path, args: &[&str]) -> Command {
         c
     };
 
-    cmd.stdin(Stdio::null())
+    cmd.kill_on_drop(true)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -741,6 +813,60 @@ fn parse_semver_tuple(raw: &str) -> Option<(u64, u64, u64)> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn missing_cli_agents_offer_background_commands_and_opencode_installs_via_npm() {
+        const KEY: &str = "QUERYONE_MOCK_INSTALL_PATH";
+        let Some(bin) = std::env::var_os(KEY) else {
+            let root = tempfile::tempdir().unwrap();
+            let dir = root.path().join("CLI tools");
+            fs::create_dir(&dir).unwrap();
+            let npm = dir.join(if cfg!(windows) { "npm.cmd" } else { "npm" });
+            write_executable(&npm);
+            #[cfg(windows)]
+            fs::write(&npm,"@echo off\r\nif not \"%*\"==\"install -g opencode-ai@latest\" exit /b 13\r\n> \"%~dp0opencode.cmd\" echo @echo opencode 1.2.3\r\n").unwrap();
+            #[cfg(unix)]
+            fs::write(&npm,"#!/bin/sh\nset -eu\ntest \"$*\" = 'install -g opencode-ai@latest'\nprintf '#!/bin/sh\\necho opencode 1.2.3\\n' > \"$PATH/opencode\"\n/bin/chmod +x \"$PATH/opencode\"\n").unwrap();
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "local_app::cli_tools::tests::missing_cli_agents_offer_background_commands_and_opencode_installs_via_npm", "--nocapture"])
+                .env("CURSOR_CLI_PATH_ONLY", "1")
+                .env(KEY, &dir)
+                .env("HOME", &dir)
+                .env("USERPROFILE", &dir)
+                .env("PATH", &dir)
+                .output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+            return;
+        };
+        assert_eq!(Some(bin), std::env::var_os("PATH"));
+        let client = reqwest::Client::builder()
+            .proxy(reqwest::Proxy::all("http://127.0.0.1:1").unwrap())
+            .build()
+            .unwrap();
+        for (tool, hint) in [
+            (CliToolId::Opencode, "opencode-ai"),
+            (CliToolId::Codex, "@openai/codex"),
+            (CliToolId::ClaudeCode, "claude"),
+            (CliToolId::Grok, "x.ai/cli/unified/install"),
+            (CliToolId::Antigravity, "antigravity.google/cli/install"),
+        ] {
+            let status = check_tool_status(&client, tool, false).await;
+            assert!(
+                !status.installed && status.can_update,
+                "{tool:?} needs a background installer"
+            );
+            assert!(status.install_hint.as_deref().unwrap().contains(hint));
+            assert!(serde_json::to_value(&status).unwrap()["download_url"].is_null());
+        }
+        let result = update_tool(&client, CliToolId::Opencode).await.unwrap();
+        assert_eq!(result.status.installed_version.as_deref(), Some("1.2.3"));
+        assert!(update_tool(&client, CliToolId::Cursor).await.is_err());
+    }
+
     #[test]
     fn extract_semver_parses_cli_version_outputs() {
         assert_eq!(
@@ -770,6 +896,18 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_fresh_antigravity_install_is_found_before_the_desktop_inherits_the_new_path() {
+        let local = tempfile::tempdir().unwrap();
+        let bin = local.path().join("agy/bin");
+        fs::create_dir_all(&bin).unwrap();
+        write_executable(&bin.join("Antigravity.exe"));
+        assert_eq!(windows_agy_in(local.path()), None);
+        write_executable(&bin.join("agy.exe"));
+        assert_eq!(windows_agy_in(local.path()), Some(bin.join("agy.exe")));
     }
 
     #[cfg(windows)]
@@ -815,12 +953,40 @@ mod tests {
 
     #[test]
     fn only_supported_agents_can_request_installs_or_updates() {
-        for id in ["cursor", "claude_code", "codex", "antigravity", "opencode"] {
+        for id in [
+            "cursor",
+            "grok",
+            "claude_code",
+            "codex",
+            "antigravity",
+            "opencode",
+        ] {
             assert!(CliToolId::parse(id).is_ok(), "{id}");
         }
-        for id in ["zed", "delta", "grok_build", "grok"] {
+        for id in ["zed", "delta", "grok_build"] {
             assert!(CliToolId::parse(id).is_err(), "{id}");
         }
+    }
+
+    #[test]
+    fn grok_cli_is_discovered_after_install_without_restarting_the_desktop() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".grok/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let cli = bin.join(if cfg!(windows) { "grok.exe" } else { "grok" });
+        write_executable(&cli);
+        assert_eq!(
+            resolve_executable_with("grok", None, Some(home.path()), false),
+            Some(cli)
+        );
+        assert_eq!(
+            resolve_executable_with("grok", None, Some(home.path()), true),
+            None
+        );
+        assert_eq!(
+            resolve_executable_with("cursor", None, Some(home.path()), false),
+            None
+        );
     }
 
     #[cfg(unix)]
@@ -841,6 +1007,37 @@ mod tests {
         assert!(result.installed);
         assert!(result.installed_version.is_none());
         assert!(!marker.exists());
+    }
+
+    #[tokio::test]
+    async fn grok_cli_reports_the_terminal_installer_and_checks_without_installing() {
+        let missing = inspect_grok_cli(None, true).await;
+        assert!(!missing.installed);
+        assert!(missing
+            .install_hint
+            .unwrap()
+            .contains("https://x.ai/cli/unified/install."));
+        assert!(missing.can_update);
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir
+            .path()
+            .join(if cfg!(windows) { "grok.cmd" } else { "grok" });
+        let report = r#"{"currentVersion":"1.0.70","latestVersion":"1.0.122","updateAvailable":true,"error":null}"#;
+        write_executable(&bin);
+        let script = if cfg!(windows) {
+            format!("@echo off\r\nif \"%*\"==\"--version\" (echo grok 1.0.70) else if \"%*\"==\"update --check --json\" (echo {report}) else (exit /b 4)\r\n")
+        } else {
+            format!("#!/bin/sh\ncase \"$*\" in\n--version) echo 'grok 1.0.70';;\n'update --check --json') echo '{report}';;\n*) exit 4;;\nesac\n")
+        };
+        fs::write(&bin, script).unwrap();
+        let local = inspect_grok_cli(Some(bin.clone()), false).await;
+        assert_eq!(local.installed_version.as_deref(), Some("1.0.70"));
+        assert_eq!(local.latest_version, None);
+        let checked = inspect_grok_cli(Some(bin), true).await;
+        assert_eq!(checked.installed_version.as_deref(), Some("1.0.70"));
+        assert_eq!(checked.latest_version.as_deref(), Some("1.0.122"));
+        assert!(checked.update_available);
+        assert!(checked.can_update);
     }
 
     #[test]

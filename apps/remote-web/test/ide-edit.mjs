@@ -87,8 +87,8 @@ test(
         refreshGit: async () => {},
       });
       await import("/src/index.css");
-      document.querySelector("#root").style.cssText =
-        "position:relative;display:flex;padding-top:36px;padding-bottom:30px;height:100vh";
+      document.querySelector("#root").style.cssText = "position:relative;display:flex;height:100vh";
+      document.querySelector("#root").classList.add("ide-window");
       const { ProjectIde } = await import("/src/components/layout/ProjectIde.tsx");
       const root = createRoot(document.querySelector("#root"));
       function Ide() {
@@ -116,6 +116,8 @@ test(
     const commit = tree.getByRole("button", { name: "提交", exact: true });
     assert.equal(await commit.isDisabled(), true);
     await tree.getByRole("checkbox", { name: "main.rs" }).check();
+    if (process.env.QUERYONE_IDE_SHOTS)
+      await shell.screenshot({ path: process.env.QUERYONE_IDE_SHOTS + "/commit.png" });
     await commit.click();
     await page.waitForFunction(() => window.commands.some((command) => command.type === "git_commit"));
     assert.deepEqual(
@@ -124,6 +126,8 @@ test(
     );
     await tool("拉取请求").click();
     await tree.getByText("Fix tabs").waitFor();
+    if (process.env.QUERYONE_IDE_SHOTS)
+      await shell.screenshot({ path: process.env.QUERYONE_IDE_SHOTS + "/pull-requests.png" });
     await tree.getByRole("searchbox").fill("43");
     assert.equal(await tree.getByText("Fix tabs").isVisible(), false);
     await tree.getByText("New feature").waitFor();
@@ -136,7 +140,6 @@ test(
     await tool("项目").click();
     const toggleChat = page.getByRole("button", { name: "对话栏", exact: true });
     await shell.setViewportSize({ width: 900, height: 620 });
-    await toggleChat.click();
     await tree.waitFor({ state: "hidden" });
     assert.ok((await page.locator(".ide-workbench").boundingBox()).width >= 480);
     await toggleChat.click();
@@ -153,12 +156,15 @@ test(
     await shell.keyboard.press("Escape");
     await tree.getByRole("button", { name: "新建", exact: true }).click();
     await page.getByRole("button", { name: "新建文件", exact: true }).click();
-    const create = page.getByRole("dialog", { name: "新建文件" });
+    const create = tree.locator('[data-inline-entry="file"]');
+    await create.waitFor();
+    assert.equal(await page.getByRole("dialog", { name: "新建文件" }).count(), 0);
     await create.getByRole("textbox").fill("main.rs");
     await shell.keyboard.press("Enter");
     await create.getByRole("alert").waitFor();
     assert.equal(await page.evaluate(() => files["main.rs"]), "fn main() {}");
     await create.getByRole("textbox").fill("app.py");
+    assert.equal(await create.getByRole("alert").count(), 0);
     await shell.keyboard.press("Enter");
     await page.getByRole("tab", { name: "app.py" }).waitFor();
     await tree.getByText("app.py", { exact: true }).waitFor();
@@ -173,6 +179,8 @@ test(
     const stripe = await page.locator(".ide-overview i").first().boundingBox();
     const viewport = await page.locator(".ide-editor .cm-scroller").boundingBox();
     const line = await page.locator(".ide-line-modified").boundingBox();
+    assert.equal(stripe.width, 2, "Git and inspection marks must be easy to distinguish on the overview");
+    assert.ok(stripe.height <= 6, "a single changed line uses a short tick in the overview");
     assert.ok(
       stripe.height <= line.height + 1,
       "one changed line cannot fill an empty viewport with a marker",
@@ -333,7 +341,7 @@ async function explorer(t) {
       if (action === "create") {
         const dest = [folder, name].filter(Boolean).join("/");
         if (dest in files) return resolve(false, "project entry already exists");
-        files[dest] = directory ? null : "";
+        files[dest] = directory ? null : (text ?? "");
         return resolve(true);
       }
       if (!(path in files) || directory !== (files[path] === null)) return resolve(false);
@@ -362,8 +370,8 @@ async function explorer(t) {
       refreshGit: async () => {},
     });
     await import("/src/index.css");
-    document.querySelector("#root").style.cssText =
-      "position:relative;display:flex;padding-top:36px;padding-bottom:30px;height:100vh";
+    document.querySelector("#root").style.cssText = "position:relative;display:flex;height:100vh";
+    document.querySelector("#root").classList.add("ide-window");
     const { ProjectIde } = await import("/src/components/layout/ProjectIde.tsx");
     const app = createRoot(document.querySelector("#root"));
     const mount = (key) =>
@@ -388,10 +396,87 @@ async function explorer(t) {
 }
 
 test(
+  "Python file chooser keeps the editor sharp and creates the selected template in the target folder",
+  { skip: !process.env.IDE_VITE_URL },
+  async (t) => {
+    const { page, shell, row, action, right, dialog, enter } = await explorer(t);
+    await row("src").click();
+    await right("src");
+    await action("新建文件").waitFor();
+    assert.equal(await action("Python 文件").count(), 1);
+    await action("Python 文件").click();
+    await dialog.getByText("新建 Python 文件", { exact: true }).waitFor();
+    const name = dialog.getByRole("textbox", { name: "名称" });
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "名称");
+    const options = dialog.getByRole("option");
+    assert.deepEqual(await options.allTextContents(), ["Python 文件", "Python 单元测试", "Python 存根"]);
+    const { x, y, width, height } = await dialog.boundingBox();
+    assert.deepEqual([width, height], [343, 156]);
+    assert.ok(Math.abs(x + width / 2 - 540) < 10 && Math.abs(y + height / 2 - 360) < 22);
+    assert.equal((await options.first().boundingBox()).height, 24);
+    assert.equal(await dialog.evaluate((el) => getComputedStyle(el).borderRadius), "8px");
+    assert.equal(
+      await page.locator(".dialog-backdrop").evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgba(0, 0, 0, 0)",
+    );
+    await name.fill("test_math.py");
+    await shell.keyboard.press("ArrowDown");
+    assert.equal(await options.nth(1).getAttribute("aria-selected"), "true");
+    await shell.keyboard.press("Enter");
+    await row("src/test_math.py").waitFor();
+    assert.match(await page.evaluate(() => files["src/test_math.py"]), /unittest[\s\S]+def test_/);
+    await right("src");
+    await action("Python 文件").click();
+    await options.last().click();
+    await enter("types");
+    await row("src/types.pyi").waitFor();
+    await page.getByRole("button", { name: "新建", exact: true }).click();
+    await page.getByRole("button", { name: "Python 文件", exact: true }).click();
+    await enter("test_math");
+    await dialog.getByRole("alert").filter({ hasText: "已存在" }).waitFor();
+    await name.fill("unused");
+    await shell.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => "src/unused.py" in files), false);
+    assert.match(await page.evaluate(() => files["src/test_math.py"]), /unittest/);
+  },
+);
+
+test(
+  "creating in a collapsed or open folder keeps typing in the name field and Escape returns to the folder",
+  { skip: !process.env.IDE_VITE_URL },
+  async (t) => {
+    const { page, shell, tree, row, action, right } = await explorer(t);
+    assert.equal(await row("src").getAttribute("aria-expanded"), "false");
+    const field = tree.getByRole("textbox", { name: "文件夹名" });
+    for (const method of ["collapsed", "open", "shortcut"]) {
+      if (method === "shortcut") {
+        await shell.keyboard.press("Alt+Insert");
+        await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
+      } else {
+        await right("src");
+        await action("新建文件夹").click();
+      }
+      await field.waitFor();
+      await page.locator(".ide-tree-menu, .ide-new-menu").waitFor({ state: "detached" });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await shell.keyboard.insertText("discard");
+      assert.equal(await field.inputValue(), "discard", method);
+      await shell.keyboard.press("Escape");
+      await field.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.getAttribute("data-entry") === "src");
+      assert.equal(await row("src").getAttribute("aria-current"), "true");
+    }
+    assert.equal(await page.evaluate(() => "src/discard" in files), false);
+  },
+);
+
+test(
   "project context menu creates siblings or children without opening the clicked file and copies both paths",
   { skip: !process.env.IDE_VITE_URL },
   async (t) => {
-    const { page, shell, tree, row, menu, action, right, enter } = await explorer(t);
+    const { page, shell, tree, row, menu, action, right } = await explorer(t);
+    const inline = (kind) => tree.locator('[data-inline-entry="' + kind + '"] input');
     await row("src").click();
     await right("src/file.txt");
     await menu.waitFor();
@@ -404,12 +489,14 @@ test(
     assert.deepEqual(await page.evaluate(() => copied), ["E:\\work\\demo\\src\\file.txt", "src\\file.txt"]);
     await right("src/file.txt");
     await action("新建文件").click();
-    await enter("fresh.md");
+    await inline("file").fill("fresh.md");
+    await shell.keyboard.press("Enter");
     await row("src/fresh.md").waitFor();
     await page.getByRole("tab", { name: "fresh.md", selected: true }).waitFor();
     await right("src");
     await action("新建文件夹").click();
-    await enter("empty");
+    await inline("directory").fill("empty");
+    await shell.keyboard.press("Enter");
     await row("src/empty").waitFor();
     await tree.locator("button").first().click({ button: "right" });
     await menu.waitFor();

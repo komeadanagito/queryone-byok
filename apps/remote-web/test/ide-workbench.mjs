@@ -41,7 +41,8 @@ async function openWorkbench(t) {
     const { ProjectIde } = await import("/src/components/layout/ProjectIde.tsx");
     const { MessagesTimeline } = await import("/src/components/chat/MessagesTimeline.tsx");
     const mount = document.querySelector("#root");
-    mount.style.cssText = "position:relative; display:flex; padding:36px 0 30px; height:100vh";
+    mount.classList.add("ide-window");
+    mount.style.cssText = "position:relative; display:flex; height:100vh";
     const app = createRoot(mount);
     flushSync(() =>
       app.render([
@@ -66,6 +67,29 @@ async function openWorkbench(t) {
   return { page, shell, button };
 }
 
+test("the toolbar shows the terminal as a bottom pane and chat as a solid bubble", options, async (t) => {
+  const { button } = await openWorkbench(t);
+  const [frame, bottom] = await button("终端")
+    .locator("svg rect")
+    .evaluateAll((rects) =>
+      rects.map((rect) => {
+        const { x, y, width, height } = rect.getBoundingClientRect();
+        return { x, y, width, height, fill: getComputedStyle(rect).fill };
+      }),
+    );
+  assert.ok(frame && bottom && frame.width > frame.height && bottom.fill !== "none");
+  assert.ok(
+    bottom.y >= frame.y + frame.height / 2 &&
+      bottom.y + bottom.height < frame.y + frame.height &&
+      bottom.x > frame.x &&
+      bottom.x + bottom.width < frame.x + frame.width,
+    "the terminal is inset at the bottom of the window",
+  );
+  const bubble = button("对话栏").locator("svg path");
+  assert.equal(await bubble.count(), 1);
+  assert.notEqual(await bubble.evaluate((path) => getComputedStyle(path).fill), "none");
+});
+
 test(
   "chat header keeps new chat immediately left of project conversations even with a long title",
   options,
@@ -80,15 +104,22 @@ test(
         overview: { ...overview, workspaces: [{ ...project, chats: [{ ...project.chats[0], label }] }] },
       });
     }, title);
-    assert.equal(await button("项目对话").count(), 0);
-    await button("对话栏").click();
+    assert.equal(await button("对话栏").getAttribute("aria-pressed"), "true");
+    const history = page.getByRole("navigation", { name: "项目对话" });
+    assert.equal(await history.count(), 0);
     const header = page.locator("[data-chat-tabs]");
     const create = header.getByRole("button", { name: "新建对话" });
     const list = header.getByRole("button", { name: "项目对话" });
     await header.getByTitle(title).waitFor();
+    const outline = await list.locator('svg rect[stroke="currentColor"]').boundingBox({ timeout: 1500 });
+    const pane = await list.locator('svg rect[fill="currentColor"]').boundingBox({ timeout: 1500 });
+    assert.ok(outline.width > outline.height, "the history icon is a landscape window");
     assert.ok(
-      await list.locator("svg.lucide-message-square-text").isVisible(),
-      "project conversations shows one speech bubble with a list of messages",
+      pane.x > outline.x + outline.width / 2 &&
+        pane.x + pane.width < outline.x + outline.width &&
+        pane.y > outline.y &&
+        pane.y + pane.height < outline.y + outline.height,
+      "the window contains a filled, inset right sidebar",
     );
     for (const width of [1192, 900]) {
       await shell.setViewportSize({ width, height: 720 });
@@ -102,10 +133,19 @@ test(
       assert.ok(inset >= 0 && inset <= 10);
       assert.ok(await header.evaluate((el) => el.scrollWidth <= el.clientWidth));
       await list.click();
-      await page.getByRole("navigation", { name: "项目对话" }).waitFor();
+      await history.waitFor();
+      const first = await history.getByRole("button").first().boundingBox();
+      const top = (await history.boundingBox()).y;
+      assert.ok(first.y >= top && first.y - top <= 8, "history starts at the top without a heading");
+      const scales = await history
+        .locator(".thread-current")
+        .evaluate((row) =>
+          row.getAnimations().some((a) => a.effect.getKeyframes().some((f) => f.scale || f.transform)),
+        );
+      assert.equal(scales, false, "the current task stays sharp when history opens");
       await header.getByTitle(title).waitFor();
       await list.click();
-      await page.getByRole("navigation", { name: "项目对话" }).waitFor({ state: "hidden" });
+      await history.waitFor({ state: "hidden" });
     }
     await create.click();
     await header.locator("span[title='新建对话']").waitFor();
@@ -364,12 +404,51 @@ test(
   },
 );
 
+test("opening long work details keeps the prompt and disclosure in place in the narrow chat", options, async (t) => {
+  const { page, shell } = await openWorkbench(t);
+  await shell.setViewportSize({ width: 1080, height: 720 });
+  await page.evaluate(() => {
+    const {useRemoteStore} = window.ideTest;
+    useRemoteStore.setState({
+      chat: {session: "one", open:true, running:false},
+      rows: [
+        {key:"user", kind:"human", text:"检查修改"},
+        ...Array.from({ length: 25 }, (_, i) => ({
+          key:"run"+i, kind:"tool", tool:{kind:"run", title:"Run", command:"npm test "+i, output:"passed"},
+        })),
+        {key:"answer", kind:"assistant", blocks:[{kind:"paragraph", runs:[{text:"已完成"}]}]},
+      ],
+    });
+  });
+  const row = page.locator('[data-group-key="user"]');
+  const prompt = row.getByText("检查修改", {exact:true});
+  await prompt.waitFor();
+  assert.ok((await prompt.boundingBox()).width >= (await row.boundingBox()).width * .95);
+  const summary = page.getByRole("button",{name:/25 个执行步骤/});
+  const top = (await summary.boundingBox()).y;
+  await summary.click();
+  await page.getByText("npm test 0",{exact:true}).waitFor();
+  await page.waitForTimeout(100);
+  assert.ok(Math.abs((await summary.boundingBox()).y - top) <= 1);
+  await page.getByRole("button",{name:"回到底部"}).click();
+  await page.getByText("已完成",{exact:true}).waitFor();
+  assert.ok((await page.getByText("已完成",{exact:true}).boundingBox()).y < 720);
+  await page.evaluate(() => {
+    const {useRemoteStore} = window.ideTest;
+    useRemoteStore.setState(state => ({
+      place: {...state.place, session: "two"}, chat: {...state.chat, session: "two"},
+      rows: state.rows.map(row => ({...row})),
+    }));
+  });
+  await page.waitForTimeout(100);
+  assert.equal(await summary.getAttribute("aria-expanded"), "false", "another conversation starts collapsed even when step keys match");
+});
+
 test(
   "streaming and remeasuring an IDE conversation keeps the bottom pinned until the reader scrolls up",
   options,
   async (t) => {
-    const { page, button } = await openWorkbench(t);
-    await button("对话栏").click();
+    const { page } = await openWorkbench(t);
     const chat = page.locator("main .topbar-scroll-fade");
     await chat.waitFor();
     const result = await chat.evaluate(async (el) => {
@@ -474,7 +553,6 @@ test(
       };
       window.appendReplies(48);
     });
-    await toggle.click();
     await chat.waitFor();
     await page.waitForFunction(() => {
       const el = document.querySelector("main .topbar-scroll-fade");
@@ -532,6 +610,15 @@ test(
     await settle();
     const gap = await chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
     assert.ok(gap > 1000, "dragging the scroll thumb should also pause automatic following, gap=" + gap);
+    const markerAtTop = () => chat.evaluate(el => {
+      const top = el.getBoundingClientRect().top;
+      const visible = [...el.querySelectorAll("[data-group-key]")].find(row => row.getBoundingClientRect().top >= top);
+      return [visible?.dataset.groupKey, Math.round(visible?.getBoundingClientRect().top - top)];
+    });
+    const reading = await markerAtTop();
+    await page.evaluate(() => window.appendReplies(260));
+    await settle();
+    assert.deepEqual(await markerAtTop(), reading, "a new reply should leave the paragraph under the thumb in place");
   },
 );
 
@@ -569,6 +656,7 @@ test(
     await screen.filter({ hasText: "ready-powershell" }).waitFor();
     const face = await screen.evaluate((el) => getComputedStyle(el).fontFamily);
     assert.match(face, /JetBrains Mono/);
+    assert.equal((await dock.locator(".terminal-bar").boundingBox()).height, 41);
     await termTab("本地").click();
     assert.ok(
       await dock.evaluate((el) => el.ownerDocument.activeElement?.matches(".xterm-helper-textarea")),
@@ -576,6 +664,9 @@ test(
     );
     await button("选择终端").press("ArrowDown");
     await choice("Ubuntu").waitFor();
+    assert.equal((await choice("Ubuntu").boundingBox()).height, 24);
+    if (process.env.QUERYONE_IDE_SHOTS)
+      await shell.screenshot({ path: process.env.QUERYONE_IDE_SHOTS + "/shells.png" });
     await shell.keyboard.press("ArrowDown");
     assert.equal(await choice("Command Prompt").evaluate((el) => el === document.activeElement), true);
     await shell.keyboard.press("Enter");
@@ -617,6 +708,9 @@ test(
     await button("选择终端").click();
     await choice("设置").click();
     const settings = page.getByRole("dialog", { name: "终端设置" });
+    if (process.env.QUERYONE_IDE_SHOTS)
+      await shell.screenshot({ path: process.env.QUERYONE_IDE_SHOTS + "/shell-settings.png" });
+    assert.equal((await settings.getByLabel("默认终端").boundingBox()).height, 28);
     await settings.getByLabel("默认终端").selectOption({ label: "Command Prompt" });
     await settings.getByLabel("字号").fill("16");
     await settings.getByRole("button", { name: "确定" }).click();
@@ -656,7 +750,6 @@ test(
         if (value.rows) window.sizes.push(value.rows);
       });
     });
-    await button("对话栏").click();
     await button("终端").click();
     await page.waitForFunction(() => window.sizes.length > 0);
     const dock = page.locator("[data-ide-terminal]");

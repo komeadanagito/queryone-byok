@@ -347,6 +347,22 @@ export interface RemoteActivity {
 }
 
 export type AgentId = "claude_code" | "codex" | "antigravity" | "opencode";
+export type AccountTool = "codex" | "claude_code" | "opencode" | "grok";
+export interface AgentAccount {
+  id: string;
+  name: string;
+  provider: string;
+  active: boolean;
+  api_key: boolean;
+  saved: boolean;
+  plan_label: string | null;
+}
+export type AccountAction =
+  | { action: "login" }
+  | { action: "connect"; provider: string; key: string }
+  | { action: "import"; json: string }
+  | { action: "rename"; id: string; name: string }
+  | { action: "save" | "switch" | "remove"; id: string };
 export type AgentMode = "direct" | "gateway";
 
 export interface ClaudeModelSlot {
@@ -431,7 +447,7 @@ export interface AgentAuthProfile {
   content: string;
 }
 
-export type CliToolId = "cursor" | "zed" | "delta" | "claude_code" | "codex" | "antigravity" | "opencode";
+export type CliToolId = "cursor" | "grok" | "zed" | "delta" | "claude_code" | "codex" | "antigravity" | "opencode";
 
 export interface CliToolStatus {
   id: CliToolId;
@@ -442,7 +458,6 @@ export interface CliToolStatus {
   update_available: boolean;
   can_update: boolean;
   install_hint: string | null;
-  download_url: string | null;
   error: string | null;
 }
 
@@ -482,7 +497,7 @@ export interface QuotaWindow {
 
 export interface ProviderQuota {
   provider_id: string;
-  status: "ok" | "not_logged_in" | "unsupported" | "error";
+  status: "ok" | "not_logged_in" | "unsupported" | "error" | "unauthorized" | "unavailable";
   plan_label: string | null;
   balance: number | null;
   limit: number | null;
@@ -881,7 +896,7 @@ const packagedDesktop = desktop.native
   || window.location.hostname === "tauri.localhost";
 const API_ROOT = "/__byok-api__/api";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function apiResponse(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${API_ROOT}${path}`, {
@@ -902,8 +917,46 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(message || `${response.status} ${response.statusText}`);
   }
+  return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiResponse(path, init);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+async function readLogin(response: Response, onLink?: (url: string) => void): Promise<AgentAccount[]> {
+  if (!response.body) throw new Error("login_failed");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error("login_failed");
+      buffer += value;
+      const messages = buffer.split("\n");
+      buffer = messages.pop()!;
+      for (const message of messages) {
+        if (!message) continue;
+        const event = JSON.parse(message) as { url?: string; message?: string; accounts?: AgentAccount[] };
+        if (event.message) throw new Error(event.message);
+        if (event.accounts) return event.accounts;
+        if (event.url) onLink?.(event.url);
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+async function agentAccounts(
+  id: AccountTool, action?: AccountAction, signal?: AbortSignal, onLink?: (url: string) => void,
+): Promise<AgentAccount[]> {
+  const path = `/agents/${id}/accounts`;
+  const init = action ? { method: "POST", body: JSON.stringify(action), signal } : { signal };
+  if (action?.action === "login") return readLogin(await apiResponse(path, init), onLink);
+  return request<AgentAccount[]>(path, init);
 }
 
 export const api = {
@@ -1008,6 +1061,9 @@ export const api = {
     request<CliToolStatus>(`/agents/${encodeURIComponent(id)}/cli-status?check_latest=${checkLatest ? "true" : "false"}`),
   updateCliTool: (id: CliToolId) =>
     request<CliToolUpdateResult>(`/agents/${encodeURIComponent(id)}/cli-update`, { method: "POST" }),
+  agentAccounts,
+  accountPlan: (tool: "grok" | "opencode", id: string, signal: AbortSignal) =>
+    request<{plan_label: string | null; denied: boolean}>(`/agents/${tool}/accounts/${encodeURIComponent(id)}/plan`, { signal }),
   calls: (query?: CallPageQuery) => {
     const params = new URLSearchParams();
     params.set("limit", String(query?.limit ?? 500));

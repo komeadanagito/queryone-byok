@@ -44,14 +44,21 @@ export interface ProseBlock {
   type?: string;
   runs?: ProseRun[];
   text?: string;
-  lang?: string;
+  info?: string;
   depth?: number;
   marker?: string;
   rows?: string[][];
 }
 
+export interface FileChange {
+  path: string;
+  diff: string;
+  fragment?: boolean;
+  truncated?: boolean;
+}
+
 export interface ToolInfo {
-  kind?: "read" | "edit" | "run" | "search" | "tool" | string;
+  kind?: "read" | "edit" | "run" | "search" | "mcp" | "tool" | string;
   title?: string;
   detail?: string;
   command?: string;
@@ -59,6 +66,8 @@ export interface ToolInfo {
   path?: string;
   added?: number;
   removed?: number;
+  changes?: FileChange[];
+  omitted?: number;
 }
 
 export interface TodoItem {
@@ -75,6 +84,7 @@ export interface TranscriptRow {
   images?: number;
   imageIds?: string[];
   seconds?: number;
+  workSeconds?: number;
   wait?: string;
   blocks?: ProseBlock[];
   tool?: ToolInfo;

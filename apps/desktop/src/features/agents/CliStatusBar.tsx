@@ -1,16 +1,16 @@
-import { openCodeIcon } from "../../shared/ui/icons";
-//! Compact T3 Code-style CLI installation, version check, and one-click update strip for agent pages.
+//! Displays installation and update actions for one desktop app or CLI.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { IconifyIcon } from "@iconify/react/offline";
 import { api, type CliToolId, type CliToolStatus } from "../../shared/api";
 import antigravityIconUrl from "../../shared/assets/icons/antigravity.svg";
 import cursorIconUrl from "../../shared/assets/icons/cursor.svg";
+import grokIconUrl from "../../../../../server/plugins/build-in/grok-auth/assets/grok.svg?inline";
 import deltaIconUrl from "../../shared/assets/icons/delta.png";
 import { Button } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import controls from "../../shared/ui/Controls.module.scss";
 import { Icon } from "../../shared/ui/Icon";
-import { claudeIcon, openAiIcon, refreshIcon, zedIcon } from "../../shared/ui/icons";
+import { claudeIcon, openAiIcon, openCodeIcon, refreshIcon, zedIcon } from "../../shared/ui/icons";
 import { useMessage } from "../../shared/ui/message";
 import styles from "./CliStatusBar.module.scss";
 
@@ -29,6 +29,8 @@ function toolIconFor(toolId: CliToolId): { icon?: IconifyIcon; src?: string } {
       return { src: deltaIconUrl };
     case "cursor":
       return { src: cursorIconUrl };
+    case "grok":
+      return { src: grokIconUrl };
     case "antigravity":
       return { src: antigravityIconUrl };
   }
@@ -83,6 +85,8 @@ export function CliStatusBar({
   }, [check]);
 
   const runUpdate = async () => {
+    if (updating || checking) return;
+    const installing = !status?.installed;
     setUpdating(true);
     try {
       const result = await api.updateCliTool(toolId);
@@ -90,7 +94,9 @@ export function CliStatusBar({
       setStatus(result.status);
       const version = result.status.installed_version;
       message(
-        version
+        installing
+          ? version ? t("{tool} 已安装 v{version}", { tool: label, version }) : t("{tool} 安装完成", { tool: label })
+          : version
           ? t("{tool} 已更新至 v{version}", { tool: label, version })
           : t("{tool} 更新完成", { tool: label }),
       );
@@ -101,24 +107,10 @@ export function CliStatusBar({
     }
   };
 
-  const openDownload = () => {
-    if (!status?.download_url) return;
-    void api.openExternalUrl(status.download_url).catch((cause) => {
-      message(cause instanceof Error ? cause.message : String(cause));
-    });
-  };
-
   const showUpdateBtn = Boolean(
     status &&
       status.can_update &&
       (status.update_available || !status.installed || toolId === "antigravity"),
-  );
-
-  const showDownloadBtn = Boolean(
-    status &&
-      !status.can_update &&
-      status.download_url &&
-      (!status.installed || status.update_available),
   );
 
   const toolIcon = toolIconFor(toolId);
@@ -149,7 +141,7 @@ export function CliStatusBar({
         ) : (
           <>
             <span className={styles.badge} data-tone="missing">{t("未安装")}</span>
-            {status.install_hint && <code className={styles.hint}>{status.install_hint}</code>}
+            {status.install_hint && <code className={styles.hint} title={status.install_hint}>{status.install_hint}</code>}
           </>
         )}
       </div>
@@ -173,20 +165,10 @@ export function CliStatusBar({
             onClick={() => void runUpdate()}
           >
             {updating
-              ? t("更新中…")
+              ? status?.installed ? t("更新中…") : t("安装中…")
               : !status?.installed
-              ? t("一键安装")
+              ? t("安装")
               : t("更新")}
-          </Button>
-        )}
-        {showDownloadBtn && (
-          <Button
-            size="small"
-            variant="primary"
-            disabled={checking}
-            onClick={openDownload}
-          >
-            {status?.installed ? t("下载新版") : t("前往下载")}
           </Button>
         )}
       </div>

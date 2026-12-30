@@ -173,6 +173,16 @@ impl App {
         self.harness.clone()
     }
 
+    pub fn inline_completer(&self) -> crate::local_app::inline::InlineCompleter {
+        crate::local_app::inline::InlineCompleter(
+            self.registry
+                .conversations()
+                .dependencies()
+                .provider
+                .clone(),
+        )
+    }
+
     pub fn store(&self) -> Store {
         self.store.clone()
     }

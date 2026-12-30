@@ -20,6 +20,8 @@ export async function hostPage(t) {
   await shell.route("**/__byok-api__/api/remote/agent/index.html", (route) =>
     route.fulfill({
       contentType: "text/html",
+      // The embedded desktop page rejects data-URL images, including editor decorations.
+      headers: { "Content-Security-Policy": "img-src 'self' blob: https:;" },
       body: '<div id="root"></div>',
     }),
   );

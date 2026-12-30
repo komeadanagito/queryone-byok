@@ -1,14 +1,32 @@
 //! Verifies source presentation and prevents stale Git replies from crossing projects.
 import { expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
+import { indentMore } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
+import { CompletionContext, type CompletionSource } from "@codemirror/autocomplete";
 import { language } from "../IdeFile";
 import { parser } from "../ideSyntax";
 import { changeBlocks, changedLines, projectPath } from "./changes";
+import { createDraft } from "./Editor";
 import { useRemoteStore } from "~/transport/store";
 import type { CommandReply } from "~/lib/protocol";
 
 vi.mock("~/lib/theme", () => ({ readStoredTheme: () => "auto", applyThemeToDom: () => "light" }));
+
+it.each([
+  ["new.js", "", "    "],
+  ["src/app.ts", "const value =\n  42;", "    "],
+  ["main.py", "# title\n # comment", "    "],
+  ["config.json", "{\n        \"value\": 1\n}", "    "],
+  ["src/main.go", "package main\n\t\twork()", "\t"],
+  ["build/Makefile", "build:", "\t"],
+])("adds one four-column indent in %s without rewriting the other lines", (path, text, unit) => {
+  const { state } = createDraft("/project", path, text, () => {}, [], true, true);
+  let edited = state;
+  indentMore({ state, dispatch: (tr) => (edited = tr.state) });
+  expect(edited.doc.toString()).toBe(unit + text);
+  expect(edited.tabSize).toBe(4);
+});
 
 it("highlights new and replaced lines without counting diff headers, context or removed lines", () => {
   const patch = [
@@ -55,11 +73,41 @@ it("highlights Dockerfiles, project configuration and Python code by file type",
     ["Cargo.toml", "TOML", "[package]\nname = 'test'"],
     [".github/jobs.yml", "YAML", "name: build"],
     ["index.py", "Python", "print('Hello')"],
+    ["types.pyi", "Python", "def hello() -> str: ..."],
+    ["main.cpp", "C++", "int main() {}"],
+    ["mod.c", "C", "int x = 0;"],
+    ["lib.cjs", "JavaScript", "const f = 0;"],
+    ["lib.mts", "TypeScript", "const f: string = '';"],
+    ["Cargo.lock", "TOML", "version = 4"],
   ] as const) {
     expect(language(file)).toBe(name);
     const state = EditorState.create({ doc, extensions: [await parser(file)] });
     expect(syntaxTree(state).topNode.firstChild, file).not.toBeNull();
   }
+});
+
+it("Cargo keys are scoped to their own table and never suggested in strings, comments or unrelated TOML", async () => {
+  const labels = async (snippet: string, path = "nested/Cargo.toml") => {
+    const pos = snippet.indexOf("|");
+    const state = EditorState.create({ doc: snippet.replace("|", ""), extensions: [await parser(path)] });
+    const context = new CompletionContext(state, pos, true);
+    const results = await Promise.all(
+      state.languageDataAt<CompletionSource>("autocomplete", pos).map((source) => source(context)),
+    );
+    return results.flatMap((r) => r?.options.map((item) => item.label) ?? []);
+  };
+  expect(await labels("[workspace]\nm|")).toContain("members");
+  expect(await labels("[package]\nna|")).toContain("name");
+  expect(await labels("[profile.dev]\nstrip = false\n[profile.release]\ns|")).toContain("strip");
+  expect(await labels("[profile.dev]\ns|\nstrip = false")).not.toContain("strip");
+  for (const source of [
+    '[package]\nname = "a|"',
+    "[profile.dev]\n# s|",
+    "[workspace]\nmembers = [\n  s|\n]",
+    "[profile.dev]\ndebug = 1\nfoo = '''\ns|\n'''",
+  ])
+    expect(await labels(source)).toEqual([]);
+  expect(await labels("[profile.dev]\ns|", "prefs.toml")).toEqual([]);
 });
 
 it("a late diff cannot replace the preview of another project or file", async () => {

@@ -1,8 +1,10 @@
-//! Renders cursor-byok structured assistant prose blocks in T3 Code's editorial markdown style.
+//! Presents structured replies and copyable code in the conversation column.
 import { proseLinks } from "./ProseLinks";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, FileCode2 } from "lucide-react";
 import { memo, useState } from "react";
 
+import { code, fenceInfo } from "../CodeLine";
+import { IdeFile } from "../layout/IdeFile";
 import { getCopy } from "~/lib/i18n";
 import type { ProseBlock, ProseRun } from "~/lib/protocol";
 import { cn } from "~/lib/utils";
@@ -15,7 +17,7 @@ function renderRuns(runs: ProseRun[] | undefined) {
       return (
         <code
           key={idx}
-          className="rounded-md border border-border/70 bg-code px-1.5 py-0.5 font-mono text-[0.84em] text-foreground"
+          className="rounded bg-foreground/[0.055] px-1 py-px font-mono text-[0.86em] text-foreground"
         >
           {proseLinks(run)}
         </code>
@@ -39,9 +41,10 @@ function renderRuns(runs: ProseRun[] | undefined) {
   });
 }
 
-function CodeBlock({ text, lang }: { text: string; lang?: string }) {
+const CodeBlock = memo(function CodeBlock({ text, info }: { text: string; info?: string }) {
   const locale = useRemoteStore((s) => s.locale);
   const copy = getCopy(locale);
+  const { lang, title } = fenceInfo(info);
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -55,40 +58,42 @@ function CodeBlock({ text, lang }: { text: string; lang?: string }) {
   };
 
   return (
-    <div className="group/code relative my-2.5 overflow-hidden rounded-[14px] border border-border bg-code">
-      <div className="flex items-center justify-between border-b border-border/70 bg-foreground/[0.025] px-3 py-1.5 text-[11px] text-muted-foreground">
-        <span className="font-mono lowercase">{lang || "code"}</span>
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex items-center gap-1.5 border-b border-border/80 bg-muted/45 px-3 py-1.5 text-xs text-muted-foreground [&>svg]:shrink-0">
+        {title ? <IdeFile path={title} /> : <FileCode2 size={14} />}
+        {title && <span className="truncate text-foreground" title={title}>{title}</span>}
+        <span className="truncate font-mono text-[11px]">{lang || (!title && copy.artifacts.kinds.code)}</span>
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] hover:bg-accent hover:text-foreground"
         >
           {copied ? <CheckIcon className="size-3 text-success" /> : <CopyIcon className="size-3" />}
           <span>{copied ? copy.timeline.copied : copy.timeline.copy}</span>
         </button>
       </div>
       <pre className="overflow-x-auto px-3.5 py-3 font-mono text-[12.5px] leading-relaxed text-foreground/92">
-        <code>{text}</code>
+        <code>{code(text, lang || title || "")}</code>
       </pre>
     </div>
   );
-}
+});
 
 export const AssistantBlocks = memo(function AssistantBlocks({ blocks }: { blocks: ProseBlock[] }) {
   return (
-    <div className="space-y-2.5 text-[14.5px] leading-[1.68] text-foreground/94 select-text">
+    <div className="text-[14.5px] leading-[1.7] text-foreground/95 select-text [overflow-wrap:anywhere] [&>*+*]:mt-2.5 [&>.reply-item+.reply-item]:mt-1">
       {blocks.map((item, idx) => {
         const kind = item.kind ?? item.type ?? "paragraph";
 
         if (kind === "code") {
-          return <CodeBlock key={idx} text={item.text ?? ""} lang={item.lang} />;
+          return <CodeBlock key={idx} text={item.text ?? ""} info={item.info} />;
         }
 
         if (kind === "heading") {
           return (
             <h3
               key={idx}
-              className="pt-2 text-[15.5px] font-semibold tracking-[-0.02em] text-foreground first:pt-0"
+              className="pt-1.5 text-[15px] font-semibold text-foreground first:pt-0"
             >
               {renderRuns(item.runs)}
             </h3>
@@ -112,7 +117,7 @@ export const AssistantBlocks = memo(function AssistantBlocks({ blocks }: { block
             <div
               key={idx}
               className={cn(
-                "flex items-baseline gap-2.5",
+                "reply-item flex items-baseline gap-2 pl-1",
                 depth === 1 && "pl-4",
                 depth === 2 && "pl-8",
                 depth >= 3 && "pl-12",
@@ -120,7 +125,7 @@ export const AssistantBlocks = memo(function AssistantBlocks({ blocks }: { block
             >
               <span
                 aria-hidden="true"
-                className="shrink-0 font-mono text-xs text-muted-foreground/80 select-none"
+                className="shrink-0 text-[0.9em] text-secondary-label select-none"
               >
                 {item.marker || "•"}
               </span>
@@ -136,7 +141,7 @@ export const AssistantBlocks = memo(function AssistantBlocks({ blocks }: { block
               key={idx}
               className="my-2 overflow-x-auto rounded-[12px] border border-border bg-card"
             >
-              <table className="w-full border-collapse text-left text-[13px]">
+              <table className="w-full border-collapse text-left text-[13px] [overflow-wrap:normal]">
                 <thead>
                   <tr className="border-b border-border bg-muted/60">
                     {(head ?? []).map((cell, cIdx) => (

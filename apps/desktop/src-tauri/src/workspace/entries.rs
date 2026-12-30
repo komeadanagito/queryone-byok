@@ -1,7 +1,7 @@
 //! Creates, renames and recycles individual entries within a local IDE project.
 use std::{
     fs,
-    io::{self, Error, ErrorKind},
+    io::{self, Error, ErrorKind, Write},
     path::{Path, PathBuf},
 };
 
@@ -89,12 +89,20 @@ fn existing_entry(root: &Path, path: &str, directory: bool) -> io::Result<PathBu
     Ok(entry)
 }
 
-fn create_entry(root: &Path, folder: &str, name: &str, directory: bool) -> io::Result<()> {
+fn create_entry(root: &Path, folder: &str, name: &str, contents: Option<&str>) -> io::Result<()> {
     let path = entry_path(root, folder, name)?;
-    if directory {
-        fs::create_dir(path)
-    } else {
-        fs::File::create_new(path).map(drop)
+    match contents {
+        None => fs::create_dir(path),
+        Some("") => fs::File::create_new(path).map(drop),
+        Some(text) => {
+            // Publish the complete template without racing a second creator or truncating its file.
+            let mut pending = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+            pending.write_all(text.as_bytes())?;
+            pending
+                .persist_noclobber(path)
+                .map(drop)
+                .map_err(|e| e.error)
+        }
     }
 }
 
@@ -147,9 +155,9 @@ pub async fn workspace_create(
     root: String,
     folder: String,
     name: String,
-    directory: bool,
+    contents: Option<String>,
 ) -> Result<(), String> {
-    run(move || create_entry(Path::new(&root), &folder, &name, directory)).await
+    run(move || create_entry(Path::new(&root), &folder, &name, contents.as_deref())).await
 }
 
 #[tauri::command]

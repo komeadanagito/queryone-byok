@@ -24,7 +24,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 57,
+          "line": 65,
           "column": 25
         }
       ]
@@ -88,7 +88,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 143,
+          "line": 135,
           "column": 18
         }
       ]
@@ -193,7 +193,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 970,
+          "line": 965,
           "column": 54
         }
       ]
@@ -207,7 +207,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1025,
+          "line": 1020,
           "column": 38
         }
       ]
@@ -253,7 +253,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1151,
+          "line": 1156,
           "column": 24
         },
         {
@@ -483,6 +483,18 @@
         }
       ]
     },
+    "093c3c8e596e8604": {
+      "source": "请输入 1 到 80 个字符的账号名称。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 13,
+          "column": 33
+        }
+      ]
+    },
     "099008ea7a42ebd1": {
       "source": "自定义 Headers 的值必须都是字符串",
       "kind": "text",
@@ -502,7 +514,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 105,
+          "line": 106,
           "column": 65
         },
         {
@@ -563,7 +575,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1081,
+          "line": 1076,
           "column": 29
         }
       ]
@@ -665,6 +677,18 @@
         }
       ]
     },
+    "0cbbbb82593461b0": {
+      "source": "此账号未提供订阅方案信息。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 160,
+          "column": 46
+        }
+      ]
+    },
     "0d041ab9c3f81e0a": {
       "source": "{name} 官方账号",
       "kind": "template",
@@ -676,6 +700,18 @@
           "file": "features/agents/AgentProviderPage.tsx",
           "line": 1626,
           "column": 16
+        }
+      ]
+    },
+    "0d0cbac2eee54113": {
+      "source": "重命名",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 81,
+          "column": 30
         }
       ]
     },
@@ -831,6 +867,18 @@
         }
       ]
     },
+    "102524f903068ee2": {
+      "source": "粘贴已订阅 Go 的 OpenCode 工作区 API Key。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/OpenCodeLogin.tsx",
+          "line": 32,
+          "column": 9
+        }
+      ]
+    },
     "104ba630b29b16fe": {
       "source": "空闲页 {size}",
       "kind": "template",
@@ -859,6 +907,18 @@
           "file": "features/models/CursorModelTestResult.tsx",
           "line": 21,
           "column": 95
+        }
+      ]
+    },
+    "10afc2eaae470b41": {
+      "source": "仅在主动请求补全时，将当前文件的相对路径和光标附近的代码发给所选模型，可能产生费用。选择仅用于当前项目。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/remote/CompletionModel.tsx",
+          "line": 99,
+          "column": 14
         }
       ]
     },
@@ -1052,7 +1112,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 840,
+          "line": 845,
           "column": 15
         },
         {
@@ -1069,7 +1129,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 514,
+          "line": 519,
           "column": 13
         }
       ]
@@ -1081,12 +1141,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 963,
+          "line": 958,
           "column": 63
         },
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 151,
+          "line": 143,
           "column": 65
         },
         {
@@ -1132,7 +1192,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1017,
+          "line": 1012,
           "column": 47
         }
       ]
@@ -1146,7 +1206,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 820,
+          "line": 825,
           "column": 17
         }
       ]
@@ -1177,13 +1237,13 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 53,
+          "line": 54,
           "column": 29
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 362,
-          "column": 85
+          "line": 359,
+          "column": 81
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
@@ -1315,6 +1375,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/agents/CliStatusBar.tsx",
+          "line": 168,
+          "column": 49
+        },
+        {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 196,
           "column": 29
@@ -1323,6 +1388,18 @@
           "file": "shell/AppLayout.tsx",
           "line": 229,
           "column": 34
+        }
+      ]
+    },
+    "19779e66852f82fc": {
+      "source": "账号名称",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 150,
+          "column": 78
         }
       ]
     },
@@ -1526,6 +1603,18 @@
         }
       ]
     },
+    "1ce356edc7bd25c5": {
+      "source": "输入服务商 ID 和对应的 API Key，例如 anthropic 或 openrouter。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/OpenCodeLogin.tsx",
+          "line": 31,
+          "column": 21
+        }
+      ]
+    },
     "1d19efc260a0a18f": {
       "source": "使用重置卡",
       "kind": "text",
@@ -1591,18 +1680,6 @@
           "file": "features/agents/AntigravityPage.tsx",
           "line": 546,
           "column": 31
-        }
-      ]
-    },
-    "1e2df9c3075ae9e4": {
-      "source": "登录",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1168,
-          "column": 26
         }
       ]
     },
@@ -1710,7 +1787,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 130,
+          "line": 132,
           "column": 76
         },
         {
@@ -1957,13 +2034,27 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 778,
+          "line": 783,
           "column": 15
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
           "line": 205,
           "column": 15
+        }
+      ]
+    },
+    "262641b54603ef61": {
+      "source": "{tool} · 账号管理",
+      "kind": "template",
+      "placeholders": [
+        "tool"
+      ],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 98,
+          "column": 45
         }
       ]
     },
@@ -2007,6 +2098,18 @@
         }
       ]
     },
+    "27995b172ec9bfae": {
+      "source": "请在桌面应用中管理本机账号。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 23,
+          "column": 25
+        }
+      ]
+    },
     "28384d7afd2e4fa6": {
       "source": "失败",
       "kind": "text",
@@ -2037,6 +2140,18 @@
         {
           "file": "features/remote/HostRequestPanel.tsx",
           "line": 31,
+          "column": 33
+        }
+      ]
+    },
+    "28cfb31e200bbe60": {
+      "source": "当前登录文件或配置无法解析，请先检查原文件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 11,
           "column": 33
         }
       ]
@@ -2105,6 +2220,18 @@
         }
       ]
     },
+    "29b43cd2237ed535": {
+      "source": "登录超时，请重新登录。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 20,
+          "column": 34
+        }
+      ]
+    },
     "29cffa0c4e1c80db": {
       "source": "绑定申请已过期",
       "kind": "text",
@@ -2165,6 +2292,18 @@
         }
       ]
     },
+    "2b6804ee0821b66f": {
+      "source": "当前登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 158,
+          "column": 67
+        }
+      ]
+    },
     "2c70c67f92d400c1": {
       "source": "{conversations} 个会话（清理统计时保留）",
       "kind": "template",
@@ -2214,6 +2353,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 74,
+          "column": 78
+        },
+        {
           "file": "features/agents/AgentProviderPage.tsx",
           "line": 1698,
           "column": 22
@@ -2240,7 +2384,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 79,
+          "line": 87,
           "column": 26
         },
         {
@@ -2479,7 +2623,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 418,
+          "line": 423,
           "column": 33
         },
         {
@@ -2508,7 +2652,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1158,
+          "line": 1163,
           "column": 35
         },
         {
@@ -2647,7 +2791,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 179,
+          "line": 171,
           "column": 17
         }
       ]
@@ -2673,7 +2817,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1062,
+          "line": 1057,
           "column": 62
         }
       ]
@@ -2724,6 +2868,30 @@
         }
       ]
     },
+    "329f2350f30c7857": {
+      "source": "已切换登录账号。已打开的 CLI 会话可能需要重启。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 136,
+          "column": 23
+        }
+      ]
+    },
+    "32ac551cd053dee9": {
+      "source": "已保存并启用 API Key。已打开的 CLI 会话可能需要重启。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 135,
+          "column": 36
+        }
+      ]
+    },
     "32c72a94d460b1b9": {
       "source": "Cursor 原生识图",
       "kind": "text",
@@ -2733,6 +2901,18 @@
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 30,
           "column": 31
+        }
+      ]
+    },
+    "335349c4f0fa5163": {
+      "source": "账号仅保存在本机。切换前自动保存当前账号，不更改模型和路由。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 171,
+          "column": 39
         }
       ]
     },
@@ -2817,7 +2997,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 925,
+          "line": 920,
           "column": 76
         },
         {
@@ -2875,7 +3055,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 890,
+          "line": 885,
           "column": 9
         }
       ]
@@ -3021,7 +3201,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 134,
+          "line": 126,
           "column": 45
         }
       ]
@@ -3202,7 +3382,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 163,
+          "line": 165,
           "column": 41
         },
         {
@@ -3219,7 +3399,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 144,
+          "line": 146,
           "column": 47
         },
         {
@@ -3310,8 +3490,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 100,
+          "column": 75
+        },
+        {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 89,
+          "line": 97,
           "column": 86
         },
         {
@@ -3321,7 +3506,7 @@
         },
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 125,
+          "line": 127,
           "column": 19
         },
         {
@@ -3388,7 +3573,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 457,
+          "line": 462,
           "column": 15
         },
         {
@@ -3405,7 +3590,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 146,
+          "line": 138,
           "column": 47
         }
       ]
@@ -3526,6 +3711,18 @@
         }
       ]
     },
+    "4542fec92a724561": {
+      "source": "账号操作失败，请刷新后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 24,
+          "column": 21
+        }
+      ]
+    },
     "45620a827beb3221": {
       "source": "无法连接中继",
       "kind": "text",
@@ -3552,6 +3749,20 @@
         }
       ]
     },
+    "46b525c71d1a783f": {
+      "source": "在 OpenCode 页面确认验证码 {code}。",
+      "kind": "template",
+      "placeholders": [
+        "code"
+      ],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 130,
+          "column": 39
+        }
+      ]
+    },
     "470049252e54de6a": {
       "source": "成功占比：{rate}",
       "kind": "template",
@@ -3573,7 +3784,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 515,
+          "line": 520,
           "column": 13
         }
       ]
@@ -3647,7 +3858,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1087,
+          "line": 1082,
           "column": 66
         }
       ]
@@ -3845,6 +4056,18 @@
         }
       ]
     },
+    "4b29ce8e40933160": {
+      "source": "取消编辑",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 100,
+          "column": 63
+        }
+      ]
+    },
     "4b458e6e147221d7": {
       "source": "系统会根据请求协议自动追加标准端点路径。",
       "kind": "text",
@@ -3895,7 +4118,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 488,
+          "line": 493,
           "column": 15
         }
       ]
@@ -3924,6 +4147,18 @@
         }
       ]
     },
+    "4d8859124a3c31c7": {
+      "source": "请先在模型配置中添加可用于补全的文本模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/remote/CompletionModel.tsx",
+          "line": 106,
+          "column": 13
+        }
+      ]
+    },
     "4d8b707e2a6b054c": {
       "source": "前往手机遥控设置",
       "kind": "text",
@@ -3931,7 +4166,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 128,
+          "line": 130,
           "column": 33
         }
       ]
@@ -3950,18 +4185,6 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 566,
           "column": 42
-        }
-      ]
-    },
-    "4d9c55f2b53af6de": {
-      "source": "已打开登录终端，完成登录后刷新此页面",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 852,
-          "column": 15
         }
       ]
     },
@@ -3996,7 +4219,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 627,
+          "line": 632,
           "column": 17
         }
       ]
@@ -4097,6 +4320,18 @@
         }
       ]
     },
+    "50d7896da6a67dae": {
+      "source": "使用 OpenCode 账号登录，或连接已订阅 OpenCode Go 的工作区。支持导入 auth.json。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 52,
+          "column": 29
+        }
+      ]
+    },
     "51cc4857a1bd2419": {
       "source": "登录后可用手机扫码配对，或从其他设备申请访问。",
       "kind": "text",
@@ -4176,6 +4411,18 @@
         }
       ]
     },
+    "531c764f9b4eea01": {
+      "source": "取消登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 100,
+          "column": 41
+        }
+      ]
+    },
     "534cb3fa8fbf373f": {
       "source": "读取",
       "kind": "text",
@@ -4235,6 +4482,18 @@
           "file": "features/settings/SettingsPage.tsx",
           "line": 232,
           "column": 26
+        }
+      ]
+    },
+    "54acf499c6bfe469": {
+      "source": "已导入，点击「切换」即可使用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 137,
+          "column": 35
         }
       ]
     },
@@ -4333,11 +4592,6 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/agents/CliStatusBar.tsx",
-          "line": 189,
-          "column": 46
-        },
-        {
           "file": "shell/AppLayout.tsx",
           "line": 229,
           "column": 77
@@ -4351,7 +4605,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 53,
+          "line": 54,
           "column": 41
         }
       ]
@@ -4390,6 +4644,18 @@
         }
       ]
     },
+    "570d6f379b23d589": {
+      "source": "文件格式不匹配，请选择当前工具的登录 JSON 文件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 9,
+          "column": 33
+        }
+      ]
+    },
     "57138a54c484a928": {
       "source": "更换账号或中继服务器会撤销所有设备的配对。",
       "kind": "text",
@@ -4424,7 +4690,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 106,
+          "line": 107,
           "column": 54
         },
         {
@@ -4458,7 +4724,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 789,
+          "line": 794,
           "column": 17
         }
       ]
@@ -4485,7 +4751,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 94,
+          "line": 100,
           "column": 13
         }
       ]
@@ -4629,7 +4895,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1015,
+          "line": 1010,
           "column": 46
         },
         {
@@ -4682,7 +4948,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 932,
+          "line": 927,
           "column": 36
         }
       ]
@@ -4756,7 +5022,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 970,
+          "line": 965,
           "column": 37
         }
       ]
@@ -4861,6 +5127,18 @@
           "file": "features/home/charts/DailyTokenUsageChart.tsx",
           "line": 170,
           "column": 15
+        }
+      ]
+    },
+    "60898080ee237dd2": {
+      "source": "当前工具使用系统钥匙串或非文件存储，无法通过登录文件切换账号。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 12,
+          "column": 38
         }
       ]
     },
@@ -4974,6 +5252,18 @@
         }
       ]
     },
+    "630aefd1f1ae7316": {
+      "source": "登录未完成，请检查浏览器中的授权结果，然后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 21,
+          "column": 33
+        }
+      ]
+    },
     "6320b4a8722a851f": {
       "source": "状态",
       "kind": "text",
@@ -4993,7 +5283,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 161,
+          "line": 163,
           "column": 53
         },
         {
@@ -5073,7 +5363,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 968,
+          "line": 1021,
           "column": 43
         }
       ]
@@ -5097,7 +5387,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 963,
+          "line": 1016,
           "column": 43
         }
       ]
@@ -5195,6 +5485,18 @@
         }
       ]
     },
+    "6651eef7a2a035aa": {
+      "source": "刷新账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 119,
+          "column": 77
+        }
+      ]
+    },
     "6730528dac875a04": {
       "source": "电脑已绑定",
       "kind": "text",
@@ -5286,6 +5588,18 @@
         }
       ]
     },
+    "69764e7db2f100b8": {
+      "source": "补全模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/remote/CompletionModel.tsx",
+          "line": 103,
+          "column": 45
+        }
+      ]
+    },
     "6a120f99e4f97607": {
       "source": "最忙的时段",
       "kind": "text",
@@ -5295,6 +5609,18 @@
           "file": "features/home/overview/Rhythm.tsx",
           "line": 84,
           "column": 11
+        }
+      ]
+    },
+    "6a1d9237f4931668": {
+      "source": "未找到对应的 CLI，请先安装后再登录。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 19,
+          "column": 34
         }
       ]
     },
@@ -5484,7 +5810,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 157,
+          "line": 159,
           "column": 41
         }
       ]
@@ -5552,6 +5878,18 @@
         }
       ]
     },
+    "7387a06c346757e5": {
+      "source": "另一个窗口正在管理账号，请稍后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 14,
+          "column": 25
+        }
+      ]
+    },
     "7392e20d61abaa07": {
       "source": "额外保存完整请求和流响应；默认只保存时间、状态与用量。",
       "kind": "text",
@@ -5583,7 +5921,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1057,
+          "line": 1052,
           "column": 74
         }
       ]
@@ -5643,7 +5981,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 78,
+          "line": 86,
           "column": 20
         }
       ]
@@ -5665,6 +6003,11 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 110,
+          "column": 55
+        },
         {
           "file": "features/agents/AgentProviderPage.tsx",
           "line": 1637,
@@ -5804,7 +6147,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 958,
+          "line": 1011,
           "column": 43
         }
       ]
@@ -5840,7 +6183,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 927,
+          "line": 922,
           "column": 36
         }
       ]
@@ -5915,6 +6258,23 @@
         }
       ]
     },
+    "7cf9dfc0064c9086": {
+      "source": "密钥无效或工作区未开通 OpenCode Go，请检查密钥和订阅。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 134,
+          "column": 44
+        },
+        {
+          "file": "features/agents/AgentProviderPage.tsx",
+          "line": 1117,
+          "column": 33
+        }
+      ]
+    },
     "7d0acfbe540b98ac": {
       "source": "设备迁移",
       "kind": "text",
@@ -5946,7 +6306,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 148,
+          "line": 150,
           "column": 16
         },
         {
@@ -6040,7 +6400,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 166,
+          "line": 158,
           "column": 35
         },
         {
@@ -6142,7 +6502,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 892,
+          "line": 907,
           "column": 21
         }
       ]
@@ -6180,8 +6540,20 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 87,
+          "line": 95,
           "column": 17
+        }
+      ]
+    },
+    "8278da79c2967e28": {
+      "source": "选择并补全",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/remote/CompletionModel.tsx",
+          "line": 94,
+          "column": 38
         }
       ]
     },
@@ -6308,7 +6680,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1016,
+          "line": 1011,
           "column": 45
         }
       ]
@@ -6360,6 +6732,18 @@
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 80,
           "column": 25
+        }
+      ]
+    },
+    "869d14d962c24e30": {
+      "source": "登录文件不能超过 1 MB。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 10,
+          "column": 29
         }
       ]
     },
@@ -6475,7 +6859,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 887,
+          "line": 882,
           "column": 11
         }
       ]
@@ -6566,7 +6950,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1027,
+          "line": 1022,
           "column": 36
         }
       ]
@@ -6578,6 +6962,11 @@
         "name"
       ],
       "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 88,
+          "column": 75
+        },
         {
           "file": "features/remote/AuthorizedClients.tsx",
           "line": 68,
@@ -6614,7 +7003,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1120,
+          "line": 1115,
           "column": 33
         }
       ]
@@ -6830,6 +7219,18 @@
         }
       ]
     },
+    "90c2126446f5308d": {
+      "source": "请在浏览器中完成授权，成功后自动切换账号。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 131,
+          "column": 25
+        }
+      ]
+    },
     "90dbfd83f7f9a281": {
       "source": "正在生成配对二维码…",
       "kind": "text",
@@ -6837,7 +7238,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 135,
+          "line": 137,
           "column": 41
         },
         {
@@ -7013,6 +7414,21 @@
         }
       ]
     },
+    "94597c3cb2b9915d": {
+      "source": "{tool} 已安装 v{version}",
+      "kind": "template",
+      "placeholders": [
+        "tool",
+        "version"
+      ],
+      "refs": [
+        {
+          "file": "features/agents/CliStatusBar.tsx",
+          "line": 98,
+          "column": 23
+        }
+      ]
+    },
     "946b3ffc02f026c0": {
       "source": "确定删除这个模型吗？",
       "kind": "text",
@@ -7032,8 +7448,25 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 150,
+          "line": 152,
           "column": 7
+        }
+      ]
+    },
+    "95195614801a2f1b": {
+      "source": "其他服务商",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/OpenCodeLogin.tsx",
+          "line": 25,
+          "column": 24
+        },
+        {
+          "file": "features/agents/accounts/OpenCodeLogin.tsx",
+          "line": 29,
+          "column": 35
         }
       ]
     },
@@ -7131,18 +7564,6 @@
         }
       ]
     },
-    "966917427423dd8a": {
-      "source": "下载新版",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/agents/CliStatusBar.tsx",
-          "line": 189,
-          "column": 34
-        }
-      ]
-    },
     "969c3784b6e62b6e": {
       "source": "请求与响应",
       "kind": "text",
@@ -7162,7 +7583,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1123,
+          "line": 1120,
           "column": 33
         }
       ]
@@ -7176,7 +7597,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 475,
+          "line": 480,
           "column": 15
         },
         {
@@ -7195,6 +7616,20 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 44,
           "column": 33
+        }
+      ]
+    },
+    "97b67836899815e1": {
+      "source": "重命名 {name}",
+      "kind": "template",
+      "placeholders": [
+        "name"
+      ],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 82,
+          "column": 75
         }
       ]
     },
@@ -7327,7 +7762,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 56,
+          "line": 64,
           "column": 19
         }
       ]
@@ -7426,6 +7861,18 @@
         }
       ]
     },
+    "9da3873d0d5947f8": {
+      "source": "登录新账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 104,
+          "column": 92
+        }
+      ]
+    },
     "9e356080c56877f8": {
       "source": "已关闭静默启动",
       "kind": "text",
@@ -7459,7 +7906,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 888,
+          "line": 883,
           "column": 11
         }
       ]
@@ -7578,8 +8025,8 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 176,
-          "column": 17
+          "line": 168,
+          "column": 37
         }
       ]
     },
@@ -7697,6 +8144,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 76,
+          "column": 84
+        },
+        {
           "file": "features/agents/AgentProviderPage.tsx",
           "line": 1224,
           "column": 54
@@ -7715,6 +8167,11 @@
           "file": "features/models/ModelWorkspace.tsx",
           "line": 409,
           "column": 187
+        },
+        {
+          "file": "features/remote/CompletionModel.tsx",
+          "line": 94,
+          "column": 51
         },
         {
           "file": "features/settings/AgentWindowSettingsCard.tsx",
@@ -7772,7 +8229,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 625,
+          "line": 630,
           "column": 17
         }
       ]
@@ -7865,6 +8322,23 @@
           "file": "features/remote/CloudEnvironments.tsx",
           "line": 135,
           "column": 29
+        }
+      ]
+    },
+    "a5e2d695ec4d7acb": {
+      "source": "服务商 ID",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/OpenCodeLogin.tsx",
+          "line": 37,
+          "column": 41
+        },
+        {
+          "file": "features/agents/accounts/OpenCodeLogin.tsx",
+          "line": 37,
+          "column": 66
         }
       ]
     },
@@ -8003,6 +8477,18 @@
         }
       ]
     },
+    "a7f2be27c9fa5bce": {
+      "source": "支持 .credentials.json 或包含 Claude Code 登录信息的 auth.json。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 51,
+          "column": 44
+        }
+      ]
+    },
     "a8036485f9227f2c": {
       "source": "拖动排序",
       "kind": "text",
@@ -8039,6 +8525,18 @@
         }
       ]
     },
+    "a80c42a8e9b694ac": {
+      "source": "连接并使用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/OpenCodeLogin.tsx",
+          "line": 43,
+          "column": 78
+        }
+      ]
+    },
     "a87ee639f34b4091": {
       "source": "筛选代理",
       "kind": "text",
@@ -8070,12 +8568,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 963,
+          "line": 958,
           "column": 52
         },
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 137,
+          "line": 129,
           "column": 60
         }
       ]
@@ -8087,7 +8585,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 38,
+          "line": 39,
           "column": 27
         }
       ]
@@ -8162,7 +8660,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 21,
+          "line": 22,
           "column": 43
         }
       ]
@@ -8447,13 +8945,18 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 118,
+          "column": 32
+        },
+        {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1132,
+          "line": 1137,
           "column": 42
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1136,
+          "line": 1141,
           "column": 35
         },
         {
@@ -8502,7 +9005,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 95,
+          "line": 101,
           "column": 13
         }
       ]
@@ -8569,7 +9072,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 905,
+          "line": 900,
           "column": 8
         },
         {
@@ -8596,7 +9099,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 824,
+          "line": 829,
           "column": 42
         },
         {
@@ -8698,6 +9201,18 @@
           "file": "features/models/ModelWorkspace.tsx",
           "line": 409,
           "column": 49
+        }
+      ]
+    },
+    "b2b3a58bd2401273": {
+      "source": "登录与账号管理",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 28,
+          "column": 17
         }
       ]
     },
@@ -8945,7 +9460,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 89,
+          "line": 97,
           "column": 109
         }
       ]
@@ -8986,7 +9501,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 918,
+          "line": 913,
           "column": 8
         },
         {
@@ -9032,17 +9547,17 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 111,
+          "line": 112,
           "column": 16
         },
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 112,
+          "line": 113,
           "column": 21
         },
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 124,
+          "line": 126,
           "column": 14
         }
       ]
@@ -9092,6 +9607,18 @@
           "file": "features/agents/AntigravityPage.tsx",
           "line": 539,
           "column": 31
+        }
+      ]
+    },
+    "babacf59e3f69084": {
+      "source": "无法打开浏览器，请检查默认浏览器设置后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 22,
+          "column": 28
         }
       ]
     },
@@ -9252,7 +9779,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 149,
+          "line": 151,
           "column": 7
         }
       ]
@@ -9351,6 +9878,20 @@
         }
       ]
     },
+    "c2558b741a535621": {
+      "source": "{tool} 安装完成",
+      "kind": "template",
+      "placeholders": [
+        "tool"
+      ],
+      "refs": [
+        {
+          "file": "features/agents/CliStatusBar.tsx",
+          "line": 98,
+          "column": 78
+        }
+      ]
+    },
     "c36a945ec66af298": {
       "source": "官方剩余额度",
       "kind": "text",
@@ -9422,6 +9963,11 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
+          "line": 1172,
+          "column": 24
+        },
+        {
+          "file": "features/agents/AgentProviderPage.tsx",
           "line": 1633,
           "column": 20
         },
@@ -9477,7 +10023,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1029,
+          "line": 1024,
           "column": 20
         }
       ]
@@ -9491,18 +10037,6 @@
           "file": "features/settings/AgentWindowSettingsCard.tsx",
           "line": 151,
           "column": 92
-        }
-      ]
-    },
-    "c5a01527da364abf": {
-      "source": "一键安装",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/agents/CliStatusBar.tsx",
-          "line": 178,
-          "column": 17
         }
       ]
     },
@@ -9537,7 +10071,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 118,
+          "line": 119,
           "column": 61
         }
       ]
@@ -9617,7 +10151,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 609,
+          "line": 614,
           "column": 15
         }
       ]
@@ -9641,7 +10175,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 824,
+          "line": 829,
           "column": 28
         },
         {
@@ -9834,7 +10368,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 151,
+          "line": 153,
           "column": 59
         },
         {
@@ -10049,7 +10583,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 797,
+          "line": 802,
           "column": 17
         },
         {
@@ -10139,6 +10673,11 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 132,
+          "column": 20
+        },
         {
           "file": "features/models/MagpieProvider.tsx",
           "line": 129,
@@ -10327,6 +10866,20 @@
         }
       ]
     },
+    "d7732c8b85508b12": {
+      "source": "支持 {tool} 的 auth.json。",
+      "kind": "template",
+      "placeholders": [
+        "tool"
+      ],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 53,
+          "column": 7
+        }
+      ]
+    },
     "d7e266bdc8064193": {
       "source": "分组名称",
       "kind": "text",
@@ -10399,7 +10952,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 676,
+          "line": 681,
           "column": 13
         }
       ]
@@ -10413,6 +10966,18 @@
           "file": "features/settings/AgentWindowSettingsCard.tsx",
           "line": 101,
           "column": 17
+        }
+      ]
+    },
+    "d9bf3f1afa60abf5": {
+      "source": "无法读取本机保存的账号，请检查当前系统用户和文件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 17,
+          "column": 26
         }
       ]
     },
@@ -10474,7 +11039,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 90,
+          "line": 98,
           "column": 53
         }
       ]
@@ -10513,6 +11078,18 @@
         }
       ]
     },
+    "dafb62a9623690b8": {
+      "source": "保存当前账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 79,
+          "column": 61
+        }
+      ]
+    },
     "db340a9896306d08": {
       "source": "测试已取消",
       "kind": "text",
@@ -10539,6 +11116,18 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 162,
           "column": 69
+        }
+      ]
+    },
+    "db94a32c1ad93d8c": {
+      "source": "无法读写本机登录文件，请检查文件权限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 18,
+          "column": 28
         }
       ]
     },
@@ -10614,7 +11203,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 21,
+          "line": 22,
           "column": 66
         }
       ]
@@ -10632,6 +11221,18 @@
           "file": "features/calls/CallList.tsx",
           "line": 92,
           "column": 7
+        }
+      ]
+    },
+    "dd8a06577676d05e": {
+      "source": "仅移除本机副本，保留 CLI 登录。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 164,
+          "column": 50
         }
       ]
     },
@@ -10683,6 +11284,18 @@
         }
       ]
     },
+    "dec3d11529f9a14e": {
+      "source": "移除保存的账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 87,
+          "column": 30
+        }
+      ]
+    },
     "deffada94761157b": {
       "source": "未记录该内容。开启「详细记录」后，新的调用会保存请求与响应。",
       "kind": "text",
@@ -10692,6 +11305,18 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 153,
           "column": 49
+        }
+      ]
+    },
+    "df06ab1026808898": {
+      "source": "打开授权页面",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 140,
+          "column": 92
         }
       ]
     },
@@ -10799,6 +11424,18 @@
         }
       ]
     },
+    "e0ab3149b6f450db": {
+      "source": "账号已发生变化，请刷新后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/useAccounts.ts",
+          "line": 16,
+          "column": 29
+        }
+      ]
+    },
     "e0c0eb3cba5ebcea": {
       "source": "留空表示保持原有密钥不变",
       "kind": "text",
@@ -10834,6 +11471,18 @@
           "file": "features/models/CursorModelTestResult.tsx",
           "line": 34,
           "column": 7
+        }
+      ]
+    },
+    "e11abcc619f9d3ca": {
+      "source": "AI 行内补全",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/remote/CompletionModel.tsx",
+          "line": 90,
+          "column": 14
         }
       ]
     },
@@ -10971,7 +11620,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1014,
+          "line": 1009,
           "column": 42
         }
       ]
@@ -11008,6 +11657,18 @@
         }
       ]
     },
+    "e3df9b5e000860f0": {
+      "source": "暂无账号，可登录或导入登录文件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 170,
+          "column": 74
+        }
+      ]
+    },
     "e3fee05f688708b4": {
       "source": "LLM 调用",
       "kind": "text",
@@ -11029,6 +11690,18 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 155,
           "column": 54
+        }
+      ]
+    },
+    "e48ea3a0d31b81bb": {
+      "source": "方案未知",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 161,
+          "column": 40
         }
       ]
     },
@@ -11181,7 +11854,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1056,
+          "line": 1051,
           "column": 86
         },
         {
@@ -11232,13 +11905,25 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 144,
+          "line": 146,
           "column": 30
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
           "line": 152,
           "column": 30
+        }
+      ]
+    },
+    "e8f88f51ccb085ea": {
+      "source": "安装",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/CliStatusBar.tsx",
+          "line": 170,
+          "column": 17
         }
       ]
     },
@@ -11273,7 +11958,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 90,
+          "line": 98,
           "column": 83
         }
       ]
@@ -11283,11 +11968,6 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
-        {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1171,
-          "column": 26
-        },
         {
           "file": "features/agents/AgentProviderPage.tsx",
           "line": 1181,
@@ -11367,7 +12047,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 89,
+          "line": 97,
           "column": 59
         }
       ]
@@ -11393,6 +12073,18 @@
           "file": "features/settings/SettingsPage.tsx",
           "line": 276,
           "column": 16
+        }
+      ]
+    },
+    "ee7dea070d88bb3c": {
+      "source": "确认移除",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 76,
+          "column": 72
         }
       ]
     },
@@ -11448,6 +12140,18 @@
           "file": "features/models/AcpProvider.tsx",
           "line": 118,
           "column": 20
+        }
+      ]
+    },
+    "eff514b8b83f29ff": {
+      "source": "切换",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 94,
+          "column": 64
         }
       ]
     },
@@ -11538,7 +12242,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 456,
+          "line": 461,
           "column": 15
         }
       ]
@@ -11613,6 +12317,18 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 158,
           "column": 21
+        }
+      ]
+    },
+    "f5c706146971c096": {
+      "source": "登录 OpenCode",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 104,
+          "column": 73
         }
       ]
     },
@@ -11870,7 +12586,7 @@
       "refs": [
         {
           "file": "features/agents/CliStatusBar.tsx",
-          "line": 166,
+          "line": 158,
           "column": 23
         },
         {
@@ -11891,6 +12607,18 @@
           "file": "shell/AppLayout.tsx",
           "line": 226,
           "column": 14
+        }
+      ]
+    },
+    "fb94866f66619d82": {
+      "source": "已移除保存的副本，当前登录不受影响。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/agents/accounts/AccountManager.tsx",
+          "line": 138,
+          "column": 35
         }
       ]
     },
@@ -11945,7 +12673,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 822,
+          "line": 827,
           "column": 17
         }
       ]
@@ -11957,7 +12685,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 80,
+          "line": 88,
           "column": 27
         }
       ]
@@ -11969,17 +12697,17 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 891,
+          "line": 886,
           "column": 9
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 939,
+          "line": 934,
           "column": 32
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 943,
+          "line": 938,
           "column": 25
         }
       ]
@@ -12015,7 +12743,7 @@
       "refs": [
         {
           "file": "features/remote/AgentPage.tsx",
-          "line": 141,
+          "line": 143,
           "column": 20
         },
         {
@@ -12054,12 +12782,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 975,
+          "line": 970,
           "column": 36
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 979,
+          "line": 974,
           "column": 24
         }
       ]
@@ -12085,7 +12813,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1086,
+          "line": 1081,
           "column": 29
         }
       ]

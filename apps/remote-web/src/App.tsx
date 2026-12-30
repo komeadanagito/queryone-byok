@@ -156,7 +156,7 @@ export function App() {
           {!ide && <AppSidebar />}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {!ide && <WorkspaceHeader onOpenIde={() => { useRemoteStore.getState().setDiffPanelOpen(false); setIdeOpen(true); }} />}
-            <div className={ide ? "relative flex min-h-0 min-w-0 flex-1 overflow-hidden pt-9 pb-[30px]" : "flex min-h-0 min-w-0 flex-1 overflow-hidden"}>
+            <div className={ide ? "ide-window relative flex min-h-0 min-w-0 flex-1 overflow-hidden" : "flex min-h-0 min-w-0 flex-1 overflow-hidden"}>
               {ide && root && <Suspense fallback={null}><ProjectIde root={root} zh={locale === "zh"} exit={() => setIdeOpen(false)} /></Suspense>}
               <ChatView />
               {!ide && <DiffPanel />}

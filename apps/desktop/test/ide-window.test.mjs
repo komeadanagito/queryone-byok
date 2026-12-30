@@ -26,10 +26,18 @@ async function openIde(t, sync) {
     window.entries = [];
     window.terminals = [];
     window.gitHub = [];
+    window.ideJobs = [];
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
       invoke: async (command, args) => {
+        if (command === "workspace_ide") {
+          const { root, id, request, output } = args;
+          window.ideJobs.push([root, id, request.type]);
+          if (request.type === "watch") output.onmessage({ type: "files", paths: ["Dockerfile"] });
+          if (request.type === "read" && request.path === "missing") throw new Error("file not found");
+          return request.type === "read" ? "FROM " + root.split("/").at(-1) : null;
+        }
         if (command === "workspace_save") window.saves.push(args);
         if (["workspace_create", "workspace_rename", "workspace_delete"].includes(command))
           window.entries.push([command, args]);
@@ -67,6 +75,9 @@ async function openIde(t, sync) {
     chats: [{ id, label: "Agent " + id, agent: "codex", state: "idle" }],
   }));
   const login = { authenticated: false, urls: [], browserAvailable: true };
+  await page.route("**/__byok-api__/api/models",route=>route.fulfill({json:[
+    {model_hash:"sample-model",display_name:"Local model",model_id:"code",base_url:"http://localhost",group_name:"Sample",type:"openai"},
+  ]}));
   await page.route("**/desktop/open-external-url", (route) => {
     login.urls.push(route.request().postDataJSON().url);
     if (!login.browserAvailable) return route.fulfill({ status: 500, body: "Browser unavailable" });
@@ -167,6 +178,202 @@ async function openIde(t, sync) {
 }
 
 test(
+  "all IDE controls remain clickable beside the brand and window buttons at minimum width during a run",
+  options,
+  async (t) => {
+    const { page, frame, button, brand } = await openIde(t);
+    await page.setViewportSize({ width: 900, height: 620 });
+    if (engine === "chromium")
+      await brand.evaluate((el) => {
+        el.style.width = "200px";
+      });
+    await button("语言服务").click();
+    await button("信任项目并启用").click();
+    await page.keyboard.press("Escape");
+    await button("运行配置").click();
+    await button("编辑运行配置").click();
+    await frame.getByLabel("配置名称").fill("Integration test configuration with a long title");
+    await frame.getByLabel("可执行文件").fill("node");
+    await button("保存配置").click();
+    await button("运行").click();
+    await button("停止运行").waitFor();
+    const buttons = [
+      "切换项目",
+      "运行配置",
+      "运行",
+      "调试",
+      "运行测试",
+      "停止运行",
+      "随处搜索",
+      "终端",
+      "对话栏",
+      "返回 Agent",
+    ];
+    for (const width of [900, 1080, 1440]) {
+      await page.setViewportSize({ width, height: 720 });
+      await frame.locator("[data-ide-toolbar]").evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(requestAnimationFrame);
+      });
+      let right = engine === "chromium" ? await brand.evaluate((el) => el.getBoundingClientRect().right) : 0;
+      const gap = await page.evaluate(() => {
+        const doc = document.querySelector("iframe").contentDocument;
+        const start = doc.querySelector(".ide-project-switch").getBoundingClientRect().right;
+        const end = doc.querySelector(".ide-run-choice").getBoundingClientRect().left;
+        const item = document.elementFromPoint((start + end) / 2, 17);
+        const drag = document.querySelector("[data-tauri-drag-region]").getBoundingClientRect();
+        return { start, end, draggable: item?.hasAttribute("data-tauri-drag-region"), width: drag.width };
+      });
+      assert.ok(
+        gap.width >= 44 && gap.draggable,
+        "blank title space must remain draggable at " + width + " " + JSON.stringify(gap),
+      );
+      for (const name of buttons) {
+        const item = button(name);
+        const box = await item.boundingBox();
+        assert.ok(
+          box && box.width >= 22 && box.x >= right - 0.5 && box.x + box.width <= width,
+          name + " overlaps the previous control at " + width,
+        );
+        right = box.x + box.width;
+        if (await item.isEnabled()) await item.click({ trial: true, timeout: 2000 });
+      }
+    }
+  },
+);
+
+test(
+  "IDE completion model selection requires explicit consent and only returns its stable id",
+  options,
+  async (t) => {
+    const { page, frame } = await openIde(t);
+    const choose = () =>
+      frame.locator("[data-project-ide]").evaluate(() => {
+        window.modelResult = "waiting";
+        const event = new CustomEvent("ide-completion-model", {
+          cancelable: true,
+          detail: {
+            model: "",
+            complete: true,
+            signal: new AbortController().signal,
+            resolve: (value) => {
+              window.modelResult = value;
+            },
+          },
+        });
+        return !window.frameElement.dispatchEvent(event);
+      });
+    const result = () => frame.locator("[data-project-ide]").evaluate(() => window.modelResult);
+    assert.equal(await choose(), true);
+    const dialog = page.getByRole("dialog", { name: "AI 行内补全" });
+    await dialog.waitFor();
+    const submit = dialog.getByRole("button", { name: "选择并补全" });
+    assert.equal(await submit.isEnabled(), false);
+    await dialog.getByRole("button", { name: /补全模型/ }).click();
+    await page.getByRole("option", { name: /Local model/ }).click();
+    assert.equal(await result(), "waiting");
+    await submit.click();
+    assert.equal(await result(), "sample-model");
+    await choose();
+    await dialog.locator(":focus").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await result(), null);
+  },
+);
+
+test(
+  "a replacement completion model picker dismisses the original and never submits an aborted request",
+  options,
+  async (t) => {
+    const { page, frame } = await openIde(t);
+    const host = frame.locator("[data-project-ide]");
+    const responses = () => host.evaluate(() => window.replies);
+    const choose = (name) =>
+      host.evaluate((_, name) => {
+        window.replies ??= [];
+        window.picker = new AbortController();
+        const detail = Object.freeze({
+          model: "sample-model",
+          complete: true,
+          signal: window.picker.signal,
+          resolve: (value) => window.replies.push([name, value]),
+        });
+        return !window.frameElement.dispatchEvent(
+          new CustomEvent("ide-completion-model", { cancelable: true, detail }),
+        );
+      }, name);
+    assert.equal(await choose("first"), true);
+    const dialog = page.getByRole("dialog", { name: "AI 行内补全" });
+    await dialog.waitFor({ timeout: 3000 });
+    assert.equal(await choose("next"), true);
+    assert.deepEqual(await responses(), [["first", null]]);
+    await host.evaluate(() => window.picker.abort());
+    await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(await responses(), [["first", null]]);
+  },
+);
+
+test(
+  "desktop IDE streams file changes and closes the right subscription on cancellation",
+  options,
+  async (t) => {
+    const { page, frame } = await openIde(t);
+    const result = await frame.locator("[data-project-ide]").evaluate(async () => {
+      const controller = new AbortController();
+      const events = [];
+      const reply = await new Promise((resolve, reject) => {
+        const handled = !window.frameElement.dispatchEvent(
+          new CustomEvent("workspace-tool", {
+            cancelable: true,
+            detail: {
+              id: "watch-test",
+              action: "ide",
+              value: {
+                root: "/repo/alpha",
+                request: { type: "watch" },
+                signal: controller.signal,
+                emit: (event) => events.push(event),
+                resolve,
+                reject,
+              },
+            },
+          }),
+        );
+        if (!handled) resolve("unhandled");
+      });
+      controller.abort();
+      return { reply, events };
+    });
+    assert.deepEqual(result, { reply: null, events: [{ type: "files", paths: ["Dockerfile"] }] });
+    await page.waitForFunction(() =>
+      window.ideJobs.some(([, id, type]) => id === "watch-test" && type === "stop"),
+    );
+  },
+);
+
+test("the Python chooser stays inside the native title bar and creates a test with one desktop request", options, async (t) => {
+  const { page, frame, button } = await openIde(t);
+  await page.setViewportSize({ width: 1523, height: 933 });
+  await button("新建").click();
+  await button("Python 文件").click();
+  const chooser = frame.getByRole("dialog", { name: "新建 Python 文件" });
+  const bounds = await chooser.boundingBox();
+  assert.deepEqual([bounds.width, bounds.height], [343, 156]);
+  assert.ok(Math.abs(bounds.x - 582) <= 1 && Math.abs(bounds.y - 407) <= 1, JSON.stringify(bounds));
+  await chooser.getByRole("textbox").fill("test_numbers");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await chooser.waitFor({ state: "hidden" });
+  const requests = await page.evaluate(() => window.entries);
+  assert.equal(requests.length, 1);
+  const [[command, { root, folder, name, contents }]] = requests;
+  assert.deepEqual([command, root, folder, name], ["workspace_create", "/repo/alpha", "", "test_numbers.py"]);
+  assert.match(contents, /class .+\(unittest.TestCase\)/);
+  assert.equal(await page.evaluate(() => window.saves.length), 0);
+});
+
+test(
   "IDE context operations reach the main window with the chosen project and relative entry",
   options,
   async (t) => {
@@ -196,10 +403,10 @@ test(
 );
 
 test(
-  "the title bar keeps the chat toggle while new chat precedes project conversations in the chat header",
+  "the title bar opens with chat visible and project history closed on every IDE entry",
   options,
   async (t) => {
-    const { frame, button } = await openIde(t);
+    const { page, frame, button } = await openIde(t);
     const icons = frame.locator("[data-ide-toolbar] .ide-icon");
     const metrics = await icons.evaluateAll((buttons) =>
       buttons.map((el) => {
@@ -221,7 +428,10 @@ test(
     assert.equal(new Set(metrics.map((m) => m.path)).size, 3);
     assert.ok(metrics.every((m) => m.size >= 19 && m.hit >= 30 && m.mid === metrics[0].mid));
     const chat = button("对话栏");
-    if ((await chat.getAttribute("aria-pressed")) !== "true") await chat.click();
+    assert.equal(await chat.getAttribute("aria-pressed"), "true");
+    const history = frame.getByRole("navigation", { name: "项目对话" });
+    assert.equal(await history.count(), 0);
+    await frame.getByText("Message in alpha", { exact: true }).waitFor();
     const header = frame.locator("[data-chat-tabs]");
     assert.deepEqual(
       await header
@@ -231,7 +441,8 @@ test(
     );
     const list = button("项目对话");
     await list.click();
-    await frame.getByRole("navigation", { name: "项目对话" }).waitFor();
+    await history.waitFor();
+    assert.equal(await history.innerText(), "Agent alpha");
     assert.equal(await list.getAttribute("aria-pressed"), "true");
     const settledColor = async (el) => {
       // Opening the list moves the button out from under the pointer, interrupting its hover transition.
@@ -247,6 +458,15 @@ test(
     await chat.click();
     assert.equal(await chat.getAttribute("aria-pressed"), "false");
     assert.equal(await list.count(), 0);
+    await chat.click();
+    await list.click();
+    await history.waitFor();
+    await button("返回 Agent").click();
+    await page.locator("[data-agent-switch] button").click();
+    await header.waitFor();
+    assert.equal(await chat.getAttribute("aria-pressed"), "true");
+    assert.equal(await list.getAttribute("aria-pressed"), "false");
+    assert.equal(await history.count(), 0);
   },
 );
 
@@ -256,7 +476,6 @@ test(
   async (t) => {
     const sync = { reads: 0, sent: [], output: "$ npm test\nPASS alpha\n› not a draft\n  gpt-5 · project" };
     const { frame, button } = await openIde(t, sync);
-    if ((await button("对话栏").getAttribute("aria-pressed")) !== "true") await button("对话栏").click();
     const input = frame.locator("textarea:visible").last();
     await input.waitFor();
     if (engine === "chromium") assert.match(await input.getAttribute("placeholder"), /排队发送/);
@@ -290,7 +509,6 @@ test(
   async (t) => {
     const sync = { reads: 0, sent: [], refuseStop: true };
     const { frame, button } = await openIde(t, sync);
-    await button("对话栏").click();
     const input = frame.locator("textarea:visible").last();
     await input.fill("保留这条草稿");
     const stop = button("停止生成");
@@ -317,7 +535,6 @@ test(
   async (t) => {
     const sync = { reads: 0, sent: [], commands: ["status", "diff", "review"] };
     const { frame, button, page } = await openIde(t, sync);
-    await button("对话栏").click();
     const input = frame.locator("textarea:visible").last();
     await input.fill("/sta");
     const menu = frame.getByRole("listbox", { name: "斜杠指令" });
@@ -367,7 +584,6 @@ test(
 test("slash navigation wraps, and status and terminal output share the same space", options, async (t) => {
   const sync = { reads: 0, sent: [], pane: "local terminal output" };
   const { frame, button } = await openIde(t, sync);
-  await button("对话栏").click();
   const input = frame.locator("textarea:visible").last();
   await input.fill("/");
   const menu = frame.getByRole("listbox", { name: "斜杠指令" });
@@ -400,7 +616,6 @@ test(
   async (t) => {
     const sync = { reads: 0, sent: [], pane: "shell output\n".repeat(50) };
     const { frame, button } = await openIde(t, sync);
-    await button("对话栏").click();
     await button("查看原终端").click();
     const output = frame.locator("pre").filter({ hasText: "shell output" });
     await output.waitFor();

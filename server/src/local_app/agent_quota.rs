@@ -1,4 +1,4 @@
-//! Queries official 5h/weekly usage and relay balance/quota for Claude Code and Codex.
+//! Queries official agent usage windows and relay balance or quota.
 use std::{fs, path::Path};
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -7,7 +7,10 @@ use serde::Serialize;
 use serde_json::Value;
 use url::Url;
 
-use super::agents::{AgentId, AgentProvider};
+use super::{
+    agent_accounts::{Accounts, Tool},
+    agents::{AgentId, AgentProvider},
+};
 use crate::plugin::PluginDescriptor;
 
 const CODEX_USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
@@ -34,7 +37,7 @@ pub struct ProviderQuota {
 }
 
 impl ProviderQuota {
-    fn error(provider_id: &str, status: &str, message: impl Into<String>) -> Self {
+    pub(super) fn error(provider_id: &str, status: &str, message: impl Into<String>) -> Self {
         Self {
             provider_id: provider_id.to_owned(),
             status: status.to_owned(),
@@ -160,9 +163,52 @@ async fn fetch_official_quota_in(
     match agent_id {
         AgentId::Codex => fetch_codex_official(client, home, provider_id).await,
         AgentId::ClaudeCode => fetch_claude_official(client, home, provider_id).await,
-        AgentId::Opencode => ProviderQuota::error(provider_id, "unsupported", "OpenCode"),
+        AgentId::Opencode => {
+            if let Ok(accounts) = Accounts::system(Tool::Opencode) {
+                if let Some(quota) = accounts.go_usage(provider_id, None).await {
+                    return quota;
+                }
+            }
+            ProviderQuota::error(provider_id, "unsupported", "OpenCode")
+        }
         AgentId::Antigravity => fetch_agy(provider_id).await,
     }
+}
+
+pub(super) fn parse_go_usage(id: &str, body: &Value) -> Option<ProviderQuota> {
+    let usage = body.get("usage")?;
+    let mut windows = Vec::new();
+    for (meter, label) in [
+        ("rolling", "5h"),
+        ("weekly", "weekly"),
+        ("monthly", "monthly"),
+    ] {
+        let window = &usage[meter];
+        let used_percent = window["percent"].as_f64()?;
+        if !(0.0..=100.0).contains(&used_percent)
+            || !matches!(window["status"].as_str(), Some("ok" | "rate-limited"))
+        {
+            return None;
+        }
+        let reset = window["resetsAt"].as_str()?;
+        DateTime::parse_from_rfc3339(reset).ok()?;
+        windows.push(QuotaWindow {
+            label: label.into(),
+            used_percent,
+            remaining_percent: 100.0 - used_percent,
+            reset_at: Some(reset.into()),
+        });
+    }
+    Some(ProviderQuota {
+        provider_id: id.into(),
+        status: "ok".into(),
+        plan_label: Some("OpenCode Go".into()),
+        windows,
+        balance: None,
+        limit: None,
+        unit: None,
+        message: None,
+    })
 }
 
 async fn fetch_agy(id: &str) -> ProviderQuota {
@@ -238,7 +284,7 @@ async fn fetch_codex_official(
     home: &Path,
     provider_id: &str,
 ) -> ProviderQuota {
-    let auth_path = home.join(".codex").join("auth.json");
+    let auth_path = Tool::Codex.file(home);
     let Ok(raw) = fs::read_to_string(&auth_path) else {
         return ProviderQuota::error(provider_id, "not_logged_in", "未检测到 Codex 本地登录凭证");
     };
@@ -295,7 +341,7 @@ async fn fetch_claude_official(
     home: &Path,
     provider_id: &str,
 ) -> ProviderQuota {
-    let cred_path = home.join(".claude").join(".credentials.json");
+    let cred_path = Tool::ClaudeCode.file(home);
     let Ok(raw) = fs::read_to_string(&cred_path) else {
         return ProviderQuota::error(
             provider_id,
@@ -538,7 +584,7 @@ fn extract_chatgpt_account_id(access_token: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn codex_plan_label(plan: Option<&str>) -> Option<String> {
+pub(super) fn codex_plan_label(plan: Option<&str>) -> Option<String> {
     let raw = plan?.trim();
     if raw.is_empty() {
         return None;
@@ -546,6 +592,8 @@ fn codex_plan_label(plan: Option<&str>) -> Option<String> {
     let mapped = match raw.to_ascii_lowercase().as_str() {
         "plus" => "ChatGPT Plus",
         "pro" => "ChatGPT Pro",
+        "prolite" | "pro_lite" => "ChatGPT Pro Lite",
+        "edu" => "ChatGPT Edu",
         "team" => "ChatGPT Team",
         "business" => "ChatGPT Business",
         "enterprise" => "ChatGPT Enterprise",
@@ -556,13 +604,14 @@ fn codex_plan_label(plan: Option<&str>) -> Option<String> {
     Some(mapped.to_owned())
 }
 
-fn claude_plan_label(plan: Option<&str>) -> Option<String> {
+pub(super) fn claude_plan_label(plan: Option<&str>) -> Option<String> {
     let raw = plan?.trim();
     if raw.is_empty() {
         return None;
     }
     let mapped = match raw.to_ascii_lowercase().as_str() {
         "max" => "Claude Max",
+        "free" => "Claude Free",
         "pro" => "Claude Pro",
         "team" => "Claude Team",
         "enterprise" => "Claude Enterprise",

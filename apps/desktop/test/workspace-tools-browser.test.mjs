@@ -50,8 +50,9 @@ test('file tabs keep the code and draft intact across tool changes', {
   updateJob("running");
   const job=sidebar.getByRole("button",{name:/Background task/}).first();
   await job.waitFor();
-  const logo=job.getByAltText("Cursor");
+  const logo=job.getByAltText("Grok Build",{exact:true});
   assert.equal(await logo.count(),1);
+  assert.equal(await logo.getAttribute("src"),"./cursor.svg");
   const ring=job.locator(".agent-orbit");
   assert.ok((await ring.boundingBox()).width>(await logo.boundingBox()).width);
   assert.equal(await logo.evaluate(el=>el.getAnimations().length),0);
@@ -353,18 +354,18 @@ test('file tabs keep the code and draft intact across tool changes', {
   const track=agent("Codex").locator("..");
   assert.ok(await track.evaluate(el=>parseFloat(getComputedStyle(el).borderRadius)>=el.offsetHeight/2));
   const pill=track.locator(".group-indicator");
-  await agent("Cursor").click();
+  await agent("Grok Build").click();
   await agent("Antigravity").click();
   assert.equal(await agent("Antigravity").getAttribute("aria-pressed"),"true");
   await pill.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   const target=await agent("Antigravity").boundingBox();
   assert.ok(Math.abs((await pill.boundingBox()).x-target.x)<1);
   await page.emulateMedia({reducedMotion:"reduce"});
-  await agent("Cursor").click();
+  await agent("Grok Build").click();
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await bounce(),false);
   assert.ok(await pill.evaluate(el=>el.getAnimations({subtree:true}).every(a=>a.effect.getComputedTiming().endTime<1)));
-  assert.ok(Math.abs((await pill.boundingBox()).x-(await agent("Cursor").boundingBox()).x)<1);
+  assert.ok(Math.abs((await pill.boundingBox()).x-(await agent("Grok Build").boundingBox()).x)<1);
 });
 
 test("browser bounds follow the Agent panel, hiding on tool changes and restoring without navigation", {

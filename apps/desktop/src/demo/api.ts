@@ -396,6 +396,7 @@ export function installDemoApi() {
       const id = path.split("/")[2] ?? "cursor";
       const versions: Record<string, [string, string]> = {
         cursor: ["3.32.24", "3.34.14"],
+        grok: ["1.0.70", "1.0.122"],
         opencode: ["1.19.6", "1.19.6"],
         claude_code: ["2.1.337", "2.1.337"],
         codex: ["0.174.0", "0.174.0"],
@@ -409,11 +410,13 @@ export function installDemoApi() {
         installed_version,
         latest_version,
         update_available: installed_version !== latest_version,
-        can_update: id === "claude_code" || id === "codex" || id === "opencode" || id === "antigravity",
+        can_update: id === "grok" || id === "claude_code" || id === "codex" || id === "opencode" || id === "antigravity",
         install_hint: null,
-        download_url: "https://queryone.casa",
         error: null,
       });
+    }
+    if (path.startsWith("/agents/") && path.endsWith("/accounts")) {
+      return new Response(JSON.stringify({ message: "demo" }), { status: 400 });
     }
     if (path.startsWith("/agents/") && path.endsWith("/quotas")) return json([]);
     if (path.startsWith("/agents/")) {
@@ -421,6 +424,9 @@ export function installDemoApi() {
       const emptySlot = { display_name: "", model_id: "", support_1m: false };
       return json({
         status: { id, installed: true, config_path: id === "opencode" ? "~/.config/opencode/opencode.json" : "~/.config", live_model: null, live_base_url: null },
+        auth_file_path: null,
+        auth_profiles: [],
+        active_auth_profile_id: "",
         providers: [
           {
             id: "official",

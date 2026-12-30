@@ -7,7 +7,7 @@ import type { ProseRun } from "~/lib/protocol";
 const urlStart = /^https?:\/\//i;
 const absolute = /^(?:[a-z]:[\\/]|\/(?!\/))/i;
 const references =
-  /https?:\/\/[^\s<>"'，。；！？、（）【】]+|(?:[a-z]:[\\/]|\/|\.{1,2}\/|[\w@.-]+[\\/])[^\s<>"'，。；！？、（）【】]+\.[a-z0-9]+/gi;
+  /https?:\/\/[^\s<>"'，。；！？、（）【】]+|(?:[a-z]:[\\/]|\/|\.{1,2}\/|[\w@.-]+[\\/])[^\s<>"'，。；！？、（）【】]+\.[a-z0-9]+(?:(?::|#L)\d+(?::\d+)?)?/gi;
 
 function filePath(raw: string) {
   let path = raw;
@@ -31,7 +31,9 @@ function filePath(raw: string) {
 
 function link(label: string, target: string, key: number) {
   const url = urlStart.test(target) ? browserAddress(target) : null;
-  const file = url ? undefined : filePath(target);
+  const position = !url && /(?::|#L)([1-9]\d{0,8})(?::\d+)?$/i.exec(target);
+  const line = position ? Number(position[1]) : undefined;
+  const file = url ? undefined : filePath(position ? target.slice(0, position.index) : target);
   if (!url && !file) return label;
   return (
     <a
@@ -54,7 +56,7 @@ function link(label: string, target: string, key: number) {
         if (file && !window.matchMedia("(min-width:768px)").matches)
           return store.setPreviewFilePath(file);
         window.dispatchEvent(
-          new CustomEvent("workspace-link", { detail: { url, file } }),
+          new CustomEvent("workspace-link", { detail: { url, file, line } }),
         );
       }}
     >
@@ -65,8 +67,10 @@ function link(label: string, target: string, key: number) {
 
 export function proseLinks(run: ProseRun) {
   if (run.href) return link(run.text, run.href, 0);
-  if (run.style === "code" && !urlStart.test(run.text))
+  if (run.style === "code" && !urlStart.test(run.text)) {
+    if (/^v?\d+(?:\.\d+)+(?:[-+][\w.-]+)?$/i.test(run.text)) return run.text;
     return link(run.text, run.text, 0);
+  }
   const pieces = [];
   let start = 0;
   for (const match of run.text.matchAll(references)) {

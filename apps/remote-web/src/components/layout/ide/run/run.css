@@ -1,0 +1,163 @@
+/* IDE execution targets and the resizable bottom console. */
+.ide-run-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 117px;
+}
+.ide-run-toolbar:has(.ide-stop) {
+  min-width: 148px;
+}
+.ide-run-toolbar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ide-icon);
+  height: 28px;
+  min-width: 28px;
+  flex: none;
+  border-radius: 5px;
+}
+.ide-run-toolbar button:hover:enabled,
+.ide-run-toolbar button[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--ide-icon) 14%, transparent);
+}
+.ide-run-toolbar button:disabled {
+  opacity: 0.4;
+}
+.ide-run-toolbar button.ide-play {
+  color: light-dark(#238247, #76cb87);
+}
+.ide-run-toolbar button.ide-stop {
+  color: #d84c55;
+}
+.ide-run-toolbar button.ide-run-choice {
+  flex: 0 1 auto;
+  gap: 6px;
+  max-width: min(20vw, 215px);
+  min-width: 24px;
+  padding-inline: 6px;
+  color: var(--ide-text);
+  font-size: 13px;
+}
+.ide-run-choice svg {
+  flex: none;
+}
+.ide-profiles {
+  width: 292px;
+  font-size: 13px;
+}
+.ide-tool-popup.ide-profiles button {
+  display: flex;
+  justify-content: flex-start;
+  height: var(--ide-row);
+  width: 100%;
+  gap: 9px;
+  color: var(--ide-text);
+}
+.ide-tool-popup.ide-profiles button:enabled:is(:hover,:focus-visible) { background: var(--ide-selected); outline: 0; }
+.ide-profiles button[aria-current=true] svg:last-child { color: var(--ide-blue); }
+.ide-profiles .lucide-play { color: light-dark(#208449, #76cb87); }
+.ide-profiles svg {
+  color: var(--ide-icon);
+  flex: none;
+}
+.ide-config {
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+.ide-config label {
+  display: grid;
+  grid-template-columns: 145px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.ide-execution {
+  background: var(--ide-paper);
+  min-width: 0;
+  flex: none;
+}
+.ide-run-header {
+  height: var(--ide-strip);
+  background: var(--ide-panel);
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-inline: 12px 6px;
+  gap: 10px;
+  border-bottom: 1px solid var(--ide-border);
+}
+.ide-run-header strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ide-run-caption {
+  position: relative;
+  padding-inline: 10px;
+  height: var(--ide-strip);
+  line-height: var(--ide-strip);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ide-run-caption::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ide-active);
+}
+[data-project-ide] .ide-run-header .ide-icon { width: 26px; height: 26px; border-radius: 4px; }
+.ide-output,
+.ide-console-input {
+  font: 14px/21px var(--ide-mono);
+  letter-spacing: -.4px;
+}
+.ide-output {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 7px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ide-output [data-command] {
+  color: var(--ide-subtle);
+}
+.ide-run-link {
+  display: block;
+  text-align: left;
+  color: var(--ide-blue);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ide-run-link:hover {
+  text-decoration: underline;
+}
+.ide-console-input {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ide-icon);
+  padding: 5px 10px;
+  border-top: 1px solid var(--ide-border);
+}
+.ide-console-input input {
+  flex: 1;
+  background: none;
+  outline: none;
+  color: var(--ide-text);
+}
+@media (max-width: 940px) {
+  .ide-run-toolbar button.ide-run-choice {
+    max-width: 118px;
+  }
+}
+@media (max-width: 800px) {
+  .ide-run-toolbar button.ide-run-choice span {
+    display: none;
+  }
+}

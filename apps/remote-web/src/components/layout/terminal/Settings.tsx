@@ -26,7 +26,7 @@ export function Settings({
         if (!open) close();
       }}
     >
-      <DialogPopup aria-label={title} size="sm" className="rounded-xl">
+      <DialogPopup aria-label={title} size="sm" className="terminal-settings-dialog">
         <form
           className="terminal-settings"
           onSubmit={(e) => {

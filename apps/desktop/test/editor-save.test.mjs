@@ -36,3 +36,11 @@ test("only the main desktop window can start GitHub browser authorization", () =
   assert.ok(main.permissions.includes("allow-workspace-github-login"));
   assert.ok(!JSON.parse(read("capabilities/dashboard.json")).permissions.includes("allow-workspace-github-login"));
 });
+
+test("local IDE jobs are available only to the main desktop webview", () => {
+  assert.ok(read("build.rs").includes('"workspace_ide"'));
+  const main = JSON.parse(read("capabilities/default.json"));
+  assert.deepEqual(main.webviews, ["main"]);
+  assert.ok(main.permissions.includes("allow-workspace-ide"));
+  assert.ok(!JSON.parse(read("capabilities/dashboard.json")).permissions.includes("allow-workspace-ide"));
+});

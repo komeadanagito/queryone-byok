@@ -10,7 +10,7 @@ vi.mock("~/lib/theme", () => ({
 }));
 vi.mock("./TerminalPanel", () => ({ TerminalPanel: () => null }));
 
-it("starts with the project switcher and an expanded chat panel", () => {
+it("opens the editor and chat together with three tool windows and the history list closed", () => {
   vi.stubGlobal("window", {
     location: { pathname: "/__byok-api__/api/remote/agent/index.html" },
     frameElement: null,
@@ -38,10 +38,10 @@ it("starts with the project switcher and an expanded chat panel", () => {
     expect(html).toContain("最近的文件");
     expect(html).toContain("/repo/app");
     expect(html).toContain('data-chat="true"');
-    expect(html).toContain('aria-label="对话栏"');
+    expect(toolbar).toMatch(/<button[^>]*aria-pressed="true"[^>]*aria-label="对话栏"/);
     expect(html).toContain('aria-label="新建对话"');
-    expect(html).toContain('aria-label="项目对话"');
-    expect(html).toContain("lucide-panel-right");
+    expect(html).toMatch(/<button[^>]*aria-label="项目对话"[^>]*aria-pressed="false"/);
+    expect(html).not.toContain('id="ide-project-conversations"');
     expect(html).not.toContain("收起对话栏");
     expect(html.match(/role="separator" aria-orientation="vertical"/g)).toHaveLength(2);
     expect(html).not.toContain('aria-label="源代码管理"');
@@ -57,7 +57,7 @@ it("starts with the project switcher and an expanded chat panel", () => {
   }
 });
 
-it("shows all agents and older conversations only from the open project", async () => {
+it("starts history with the current project's conversations without a heading or total", async () => {
   const state = useRemoteStore.getInitialState();
   const before = state.overview;
   try {
@@ -78,6 +78,7 @@ it("shows all agents and older conversations only from the open project", async 
     const { ProjectConversations } = await import("./ProjectConversations");
     const html = renderToStaticMarkup(<ProjectConversations root="/repo/app" zh />);
     expect(html).toContain('role="separator" aria-orientation="vertical" aria-label="项目对话"');
+    expect(html.replace(/<[^>]*>/g, "").trimStart()).toMatch(/^Active task/);
     expect(html).toContain("Active task");
     expect(html).toContain("Older task");
     expect(html).not.toContain("Unrelated task");

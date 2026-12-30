@@ -1,0 +1,207 @@
+/* Keep completion and documentation aligned with the IDE editor theme. */
+.ide-status .ide-language,
+.ide-status .ide-problems {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ide-subtle);
+}
+.ide-status .ide-language:hover,
+.ide-status .ide-problems:hover {
+  color: var(--ide-blue);
+}
+.ide-status .ide-language[data-state="failed"] {
+  color: light-dark(#9d5018, #f4bc80);
+}
+.ide-language[data-state="ready"] svg {
+  color: light-dark(#31845a, #78c795);
+}
+.ide-inspections {
+  position: absolute;
+  z-index: 3;
+  top: 3px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 2px;
+  border-radius: 4px;
+  background: var(--ide-paper);
+  color: var(--ide-subtle);
+  font-size: 12px;
+  user-select: none;
+}
+.ide-editor:has(.cm-panels-top) .ide-inspections { display: none; }
+.ide-inspections button, .ide-inspections span { display: flex; align-items: center; gap: 3px; }
+.ide-inspections button { height: 20px; min-width: 18px; padding-inline: 2px; border-radius: 4px; }
+.ide-inspections button:only-child { color: light-dark(#38ab59,#73c991); }
+.ide-inspections button:hover { background: var(--ide-hover); }
+.ide-inspections [data-severity=error] svg { color: #e15755; }
+.ide-inspections [data-severity=warning] svg { color: #ce961f; }
+.ide-issue-track {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 10px;
+  pointer-events: none;
+  z-index: 2;
+}
+.ide-issue-track button {
+  position: absolute;
+  width: 100%;
+  height: 8px;
+  pointer-events: auto;
+  color: var(--ide-active);
+}
+.ide-issue-track button::before {
+  content: "";
+  display: block;
+  background: currentColor;
+  height: 2px;
+}
+.ide-issue-track button:hover::before { height: 4px; }
+.ide-issue-track [data-severity="1"] { color: #db5c5c; }
+.ide-issue-track [data-severity="2"] { color: #daa332; }
+.ide-editor .cm-editor .cm-lintRange {
+  /* The desktop CSP blocks CodeMirror's default SVG data URLs. */
+  background-image: none;
+  text-decoration: wavy underline 1px light-dark(#83868e,#92969f);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 1px;
+}
+.ide-editor .cm-editor .cm-lintRange-error { text-decoration-color: light-dark(#f13c3e,#ff7575); }
+.ide-editor .cm-editor .cm-lintRange-warning { text-decoration-color: light-dark(#d79a23,#edbb57); }
+.ide-editor .cm-editor .cm-tooltip {
+  color: var(--ide-text);
+  border: 1px solid var(--ide-outline);
+  background: var(--ide-popup);
+  box-shadow: var(--ide-shadow);
+  border-radius: 8px;
+  font: 14px/22px var(--ide-mono);
+  letter-spacing: -.4px;
+  max-width: min(600px, calc(100vw - 48px));
+  z-index: 50;
+}
+.ide-editor .cm-editor .cm-tooltip-autocomplete {
+  /* Anchor the label, not the icon, at the start of the word. */
+  width: min(500px, calc(100vw - 64px));
+  margin-left: -32px;
+  display: flex;
+  flex-direction: column;
+}
+.ide-editor .cm-editor .cm-tooltip-autocomplete > ul {
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  max-height: min(294px, 36vh);
+  height: auto;
+  font: inherit;
+}
+.ide-editor .cm-editor .cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: var(--ide-row);
+  line-height: var(--ide-row);
+  border-radius: 4px;
+  cursor: default;
+}
+.ide-editor .cm-editor .cm-tooltip-autocomplete > ul > li:hover {
+  background: var(--ide-hover);
+}
+.ide-editor .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  color: var(--ide-text);
+  background: var(--ide-selected);
+}
+.ide-editor .cm-editor .cm-tooltip-autocomplete > ul > li:first-child[aria-selected] {
+  background: var(--ide-inactive);
+}
+.ide-editor .cm-editor .cm-tooltip-autocomplete::after {
+  content: "";
+  height: 26px;
+  flex-shrink: 0;
+  background: var(--ide-panel);
+  border-top: 1px solid var(--ide-border);
+  border-radius: 0 0 7px 7px;
+}
+.ide-editor .cm-editor .cm-completionIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  color: light-dark(#797f8d, #a3a6b7);
+  opacity: 1;
+  font: 500 10px/12px var(--ide-ui);
+  letter-spacing: normal;
+}
+.ide-editor .cm-editor .cm-completionIcon::after { content: "A"; font-size: inherit; }
+.ide-editor .cm-editor :is(.cm-completionIcon-property,.cm-completionIcon-variable,.cm-completionIcon-field) {
+  color: light-dark(#9c46fb, #cd92ff);
+}
+.ide-editor .cm-editor .cm-completionIcon-property::after { content: "P"; }
+.ide-editor .cm-editor .cm-completionIcon-variable::after { content: "V"; }
+.ide-editor .cm-editor .cm-completionIcon-field::after { content: "F"; }
+.ide-editor .cm-editor :is(.cm-completionIcon-function,.cm-completionIcon-method) { color: var(--ide-blue); }
+.ide-editor .cm-editor .cm-completionIcon-method::after { content: "M"; }
+.ide-editor .cm-editor .cm-completionIcon-function::after { content: "ƒ"; font-size: 12px; }
+.ide-editor .cm-editor :is(.cm-completionIcon-class,.cm-completionIcon-interface,.cm-completionIcon-type) { color: light-dark(#248349,#68c078); }
+.ide-editor .cm-editor .cm-completionIcon-class::after { content: "C"; }
+.ide-editor .cm-editor .cm-completionIcon-interface::after { content: "I"; }
+.ide-editor .cm-editor .cm-completionIcon-type::after { content: "T"; }
+.ide-editor .cm-editor .cm-completionIcon-constant::after { content: "C"; }
+.ide-editor .cm-editor .cm-completionIcon-keyword::after { content: "K"; }
+.ide-editor .cm-editor .cm-completionIcon-enum::after { content: "E"; }
+.ide-editor .cm-editor .cm-completionIcon-namespace::after { content: "N"; }
+.ide-editor .cm-editor .cm-completionMatchedText {
+  color: var(--ide-active);
+  text-decoration: none;
+}
+.ide-editor .cm-completionLabel, .ide-editor .cm-completionDetail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ide-editor .cm-editor .cm-completionLabel { flex: 0 0 auto; max-width: calc(100% - 20px); }
+.ide-editor .cm-editor .cm-completionDetail {
+  margin-left: auto;
+  padding-left: 6px;
+  color: light-dark(#818594,#a8adbd);
+  font-style: normal;
+}
+.ide-completion-doc {
+  padding: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 210px;
+  overflow: auto;
+}
+.ide-editor .cm-editor .cm-tooltip :is(p, pre) {
+  margin: 4px;
+  white-space: pre-wrap;
+}
+.ide-issues button {
+  text-align: left;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.ide-repair {
+  color: var(--ide-blue, var(--primary));
+  white-space: nowrap;
+}
+.ide-issues svg {
+  margin-top: 3px;
+}
+.ide-editor :is(.ide-ghost, .ide-ghost-loading) {
+  white-space: pre;
+  pointer-events: none;
+  color: var(--ide-subtle);
+  opacity: 0.78;
+}
+.ide-editor .ide-ghost-loading {
+  color: var(--ide-blue);
+}

@@ -12,6 +12,7 @@ import { useMessage } from "../../shared/ui/message";
 import { AccessLink, Countdown } from "./AccessLink";
 import { canPair, canPairLan } from "./remoteAccess";
 import { connectWorkspaceTools } from "./workspaceTools";
+import { CompletionModel } from "./CompletionModel";
 import styles from "./AgentPage.module.scss";
 
 export function AgentPage() {
@@ -117,6 +118,7 @@ export function AgentPage() {
     </div>
     <iframe ref={frame} className={styles.workspace} title={t("Agent 工作区")} data-native-tools={desktop.native ? "" : undefined}
       src={`/__byok-api__/api/remote/agent/index.html?lang=${document.documentElement.lang}`} />
+    {desktop.native && <CompletionModel frame={frame} />}
     <Modal
       open={qrOpen}
       compact

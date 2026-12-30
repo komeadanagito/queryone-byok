@@ -1,0 +1,234 @@
+/* Compact dialogs, file reviews and keyboard-accessible project actions. */
+.ide-dialog > header,
+.ide-dialog > footer,
+.ide-review,
+.ide-search-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 10px;
+  flex-shrink: 0;
+}
+.ide-dialog > header,
+.ide-dialog > footer,
+.ide-review {
+  background: var(--ide-panel);
+  border-bottom: 1px solid var(--ide-border);
+}
+.ide-dialog > header {
+  min-height: 39px;
+  padding: 5px 8px 5px 12px;
+  gap: 4px;
+}
+.ide-dialog > header > button:last-child { color: var(--ide-icon); padding-inline: 6px; }
+.ide-dialog > header strong {
+  font-weight: 600;
+  padding-left: 4px;
+}
+.ide-dialog > footer {
+  border-top: 1px solid var(--ide-border);
+  border-bottom: 0;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.ide-dialog > footer button:not([data-primary]) { border: 1px solid var(--ide-input); background: var(--ide-popup); }
+.ide-dialog > footer button { min-height: 28px; padding-inline: 12px; }
+.ide-dialog > footer small { min-width: 0; }
+.ide-dialog strong { font-weight: 600; }
+.ide-dialog :is(code, pre) { font-family: var(--ide-mono); }
+.ide-dialog > [role="alert"] {
+  color: var(--destructive);
+  padding: 7px 14px;
+  overflow-wrap: anywhere;
+}
+.ide-dialog button,
+.ide-review button,
+.ide-tool-popup button {
+  cursor: pointer;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px;
+  min-height: var(--ide-row);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.ide-dialog button:hover:enabled,
+.ide-review button:hover,
+.ide-tool-popup button:hover:enabled {
+  background: var(--ide-hover);
+}
+.ide-dialog button[aria-pressed="true"] {
+  color: var(--ide-blue);
+  background: var(--ide-selected);
+}
+.ide-dialog button[data-primary],
+.ide-tool-popup button[data-primary] {
+  background: var(--ide-active);
+  color: #fff;
+  padding-inline: 13px;
+  min-height: 28px;
+}
+.ide-dialog button[data-primary]:hover:enabled,
+.ide-tool-popup button[data-primary]:hover:enabled {
+  background: #2054c4;
+}
+.ide-dialog button:disabled,
+.ide-tool-popup button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.ide-dialog :is(input:not([type="checkbox"]),select,textarea),
+body:has([data-project-ide]) .terminal-settings :is(input,select) {
+  min-width: 0;
+  border: 1px solid var(--ide-input);
+  border-radius: 4px;
+  background: var(--ide-paper);
+  padding: 4px 8px;
+  font: 13px/18px var(--ide-ui);
+  color: var(--ide-text);
+}
+.ide-dialog :is(input:not([type="checkbox"]), select),
+body:has([data-project-ide]) .terminal-settings :is(input,select) { height: 28px; }
+.ide-dialog textarea { resize: vertical; min-height: 48px; max-height: 30vh; }
+.ide-dialog input::placeholder, .ide-dialog textarea::placeholder { color: var(--ide-subtle); }
+.ide-dialog button:focus-visible, .ide-finder button:focus-visible,
+body:has([data-project-ide]) .terminal-settings :is(input,select,button):focus-visible,
+.ide-dialog :is(input, select, textarea):focus {
+  outline: 2px solid var(--ide-active);
+  outline-offset: -1px;
+}
+.ide-dialog small,
+.ide-tool-popup small {
+  color: var(--ide-subtle);
+  font-size: 12px;
+}
+.ide-patches summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 12px;
+  cursor: pointer;
+  background: var(--ide-panel);
+}
+.ide-patches summary::before {
+  content: "›";
+  transform: rotate(90deg);
+}
+.ide-patches details:not([open]) summary::before {
+  transform: none;
+}
+.ide-patch-lines {
+  padding: 5px 0;
+  border-top: 1px solid var(--ide-border);
+}
+.ide-patch-lines pre {
+  display: flex;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 14px/22px var(--ide-mono);
+  letter-spacing: -.4px;
+}
+.ide-patch-lines pre span {
+  flex: 0 0 54px;
+  color: var(--ide-subtle);
+  text-align: right;
+  margin-right: 15px;
+}
+.ide-patch-lines pre[data-old] {
+  background: light-dark(#fff0ef, #472929);
+  box-shadow: inset 3px 0 #d37869;
+}
+.ide-patch-lines pre[data-new] {
+  background: light-dark(#eaf8e9, #203b2b);
+  box-shadow: inset 3px 0 #79c983;
+}
+.ide-review {
+  font-size: 12px;
+  flex-wrap: wrap;
+  padding: 4px 9px;
+}
+.ide-review span {
+  margin-right: auto;
+}
+.ide-review button {
+  color: var(--ide-blue);
+}
+.ide-review[role="alert"] {
+  background: light-dark(#fff5da, #413821);
+}
+.ide-change-navigation {
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ide-subtle);
+  gap: 2px;
+}
+.ide-change-navigation button { color: inherit; padding: 3px; }
+.ide-review .ide-keep { color: white; background: #2465d3; }
+.ide-review .ide-keep:hover { background: #1655b8; }
+.ide-editor .cm-editor.cm-merge-b .cm-changedLine,
+.ide-editor .cm-editor .cm-inlineChangedLine {
+  background: light-dark(#dff6eb, #1b392d);
+}
+.ide-editor .cm-editor.cm-merge-b .cm-changedText { background: light-dark(#c6ecdc, #23533a); }
+.ide-editor .cm-editor .cm-deletedChunk { background: light-dark(#ffeded, #482627); }
+.ide-editor .cm-editor .cm-deletedChunk .cm-deletedText { background: light-dark(#ffd8d8, #613335); }
+.ide-editor .cm-editor .cm-deletedChunk .cm-chunkButtons {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 4px;
+  z-index: 1;
+}
+.ide-editor .cm-editor .cm-chunkButtons button {
+  font: 12px/20px system-ui;
+  padding: 0 8px;
+  margin: 0;
+  border-radius: 5px;
+  border: 1px solid var(--ide-border);
+}
+.ide-editor .cm-editor .cm-chunkButtons button[name="accept"] {
+  background: light-dark(#14784b, #16784e);
+  color: white;
+}
+.ide-editor .cm-editor .cm-chunkButtons button[name="reject"] {
+  background: var(--ide-paper);
+  color: var(--ide-text);
+}
+.ide-editor .cm-editor .cm-chunkButtons button:hover { border-color: var(--ide-outline); }
+.ide-result-list {
+  overflow: auto;
+  min-height: 80px;
+  max-height: min(54vh, 520px);
+  padding: 3px 6px;
+  border-top: 1px solid var(--ide-border);
+}
+.ide-result-list button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 7px;
+  height: var(--ide-row);
+  text-align: left;
+}
+.ide-dialog .ide-result-list button:is([aria-selected="true"], :enabled:hover) {
+  background: var(--ide-selected);
+}
+.ide-result-list mark {
+  background: light-dark(#ffdf89, #755d29);
+  color: inherit;
+}
+.ide-result-list code {
+  font: 13px/18px var(--ide-mono);
+  white-space: pre;
+}
+.ide-result-list svg {
+  flex-shrink: 0;
+}
+.ide-status button {
+  color: var(--ide-blue);
+  padding-inline: 3px;
+  white-space: nowrap;
+}

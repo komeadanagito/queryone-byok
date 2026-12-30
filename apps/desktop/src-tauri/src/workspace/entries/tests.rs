@@ -85,15 +85,30 @@ fn rename_and_delete_reject_roots_git_metadata_stale_types_and_paths_outside_the
 }
 
 #[test]
+fn a_template_is_visible_in_full_or_not_created_and_never_overwrites_another_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let contents = "from unittest import TestCase\n\n# 测试\n";
+    create_entry(root, "", "test_a.py", Some(contents)).unwrap();
+    let path = root.join("test_a.py");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
+    let error = create_entry(root, "", "test_a.py", Some("overwrite")).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
+    assert!(create_entry(root, "", "../escape.py", Some(contents)).is_err());
+    assert_eq!(root.read_dir().unwrap().count(), 1);
+}
+
+#[test]
 fn new_project_entries_never_replace_files_or_leave_the_chosen_folder() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    create_entry(root, "", "src", true).unwrap();
-    create_entry(root, "src", "示例.py", false).unwrap();
+    create_entry(root, "", "src", None).unwrap();
+    create_entry(root, "src", "示例.py", Some("")).unwrap();
     let file = root.join("src/示例.py");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
     std::fs::write(&file, "existing").unwrap();
-    assert!(create_entry(root, "src", "示例.py", false).is_err());
+    assert!(create_entry(root, "src", "示例.py", Some("")).is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "existing");
     for (folder, name) in [
         ("src", "../outside"),
@@ -105,7 +120,7 @@ fn new_project_entries_never_replace_files_or_leave_the_chosen_folder() {
         ("missing", "file"),
     ] {
         assert!(
-            create_entry(root, folder, name, false).is_err(),
+            create_entry(root, folder, name, Some("")).is_err(),
             "{folder}/{name}"
         );
     }
@@ -113,7 +128,7 @@ fn new_project_entries_never_replace_files_or_leave_the_chosen_folder() {
     {
         let other = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(other.path(), root.join("linked")).unwrap();
-        assert!(create_entry(root, "linked", "outside", false).is_err());
+        assert!(create_entry(root, "linked", "outside", Some("")).is_err());
     }
 }
 
@@ -123,8 +138,8 @@ fn new_project_entries_never_replace_files_or_leave_the_chosen_folder() {
 fn the_windows_recycle_bin_recovers_the_selected_file_and_nonempty_folder() {
     let project = tempfile::tempdir().unwrap();
     let root = project.path();
-    create_entry(root, "", "临时目录", true).unwrap();
-    create_entry(root, "临时目录", "test.txt", false).unwrap();
+    create_entry(root, "", "临时目录", None).unwrap();
+    create_entry(root, "临时目录", "test.txt", Some("")).unwrap();
     let file = root.join("临时目录/test.txt");
     fs::write(&file, "recover me").unwrap();
     for (path, directory) in [("临时目录/test.txt", false), ("临时目录", true)] {

@@ -1,11 +1,13 @@
 //! Exposes the local desktop application integration.
 pub(crate) mod account;
+pub(crate) mod agent_accounts;
 pub mod agent_quota;
 pub mod agents;
 pub mod browser_host;
 mod ca;
 pub mod claude_desktop;
 pub mod cli_tools;
+pub mod inline;
 mod proxy;
 mod settings;
 pub mod ssh_molten;

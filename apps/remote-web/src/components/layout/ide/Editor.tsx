@@ -1,8 +1,7 @@
 //! Preserves each file's edit history, disk snapshot, cursor and scroll position across tabs.
-import { useLayoutEffect, useEffect, useReducer, useRef, useState } from "react";
-import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
+import { Compartment, EditorState, type ChangeDesc, type Text } from "@codemirror/state";
 import {
-  Decoration,
   EditorView,
   drawSelection,
   highlightActiveLine,
@@ -11,9 +10,8 @@ import {
   keymap,
   lineNumbers,
   rectangularSelection,
-  type DecorationSet,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
 import {
   acceptCompletion,
@@ -22,33 +20,40 @@ import {
   closeBracketsKeymap,
   completeAnyWord,
 } from "@codemirror/autocomplete";
-import { gotoLine, highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { editorSearch } from "./find";
 import { useRemoteStore } from "~/transport/store";
+import { isImagePreview } from "~/lib/utils";
 import { preview } from "../Files";
-import { language } from "../IdeFile";
-import { parser, syntax } from "../ideSyntax";
-import { changeBlocks, changedLines, type Change } from "./changes";
+import { parser, syntax, syntaxName } from "../ideSyntax";
+import { changeBlocks, changedLines } from "./changes";
+import { markers, savedDocument, setChanges } from "./lineMarkers";
+import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
+import { configLimit, localChecks } from "./language/config";
+import { localTools, readText } from "./project/native";
 
+const tabSize = 4;
 const fileSyntax = new Compartment();
-const setChanges = StateEffect.define<Change[]>();
-const markers = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(value, transaction) {
-    for (const effect of transaction.effects) {
-      if (!effect.is(setChanges)) continue;
-      const doc = transaction.newDoc;
-      return Decoration.set(
-        effect.value.map(({ line, kind }) =>
-          Decoration.line({ class: "ide-line-" + kind }).range(doc.line(Math.min(line, doc.lines)).from),
-        ),
-        true,
-      );
-    }
-    return value.map(transaction.changes);
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
 
+function insertIndent(view: EditorView) {
+  const { state } = view;
+  if (state.readOnly) return false;
+  if (state.selection.ranges.some((range) => !range.empty)) return indentMore(view);
+  view.dispatch(state.replaceSelection(state.facet(indentUnit)), {
+    scrollIntoView: true,
+    userEvent: "input.indent",
+  });
+  return true;
+}
+
+function extensionsFor(path: string, grammar: Awaited<ReturnType<typeof parser>>) {
+  return [
+    grammar,
+    syntaxName(path) === "Cargo.toml"
+      ? []
+      : EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
+  ];
+}
 export async function loadDraft(
   root: string,
   path: string,
@@ -56,7 +61,12 @@ export async function loadDraft(
   zh: boolean,
   writable: boolean,
 ) {
-  const data = await preview(path);
+  if (isImagePreview(path)) return null;
+  if (writable && localTools(root)) {
+    const text = await readText(root, path);
+    return createDraft(root, path, text, refresh, await parser(path).catch(() => []), zh, true);
+  }
+  const data = await preview(root, path);
   if (!data || data.truncated || data.contentType.startsWith("image/")) return null;
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
     Uint8Array.from(atob(data.bodyBase64), (c) => c.charCodeAt(0)),
@@ -68,6 +78,7 @@ export async function loadDraft(
 export type Draft = {
   path: string;
   language: string;
+  checked?: boolean;
   state: EditorState;
   saved: Text;
   original: string;
@@ -77,11 +88,17 @@ export type Draft = {
   scroll: number;
   left: number;
   indent: string;
-  cursor?: () => void;
-  save: () => void;
+  view?: EditorView;
+  review?: Text;
+  conflict?: string;
+  save: () => Promise<boolean>;
+  savedOnDisk?: () => void;
+  beforeSave?: () => Promise<void>;
+  remember?: () => void;
+  mapLines?: (before: Text, changes: ChangeDesc) => void;
 };
 
-function createDraft(
+export function createDraft(
   root: string,
   path: string,
   original: string,
@@ -90,97 +107,122 @@ function createDraft(
   zh: boolean,
   writable: boolean,
 ): Draft {
-  function save() {
-    if (draft.busy || !draft.dirty) return;
-    const snapshot = draft.state.doc;
-    const text = snapshot.toString().replaceAll("\n", draft.original.includes("\r\n") ? "\r\n" : "\n");
+  async function save() {
+    if (draft.busy || draft.conflict !== undefined) return false;
+    if (!draft.dirty) return true;
+    if (!window.frameElement || draft.state.readOnly) return false;
     draft.busy = true;
     refresh();
-    window.frameElement?.dispatchEvent(
-      new CustomEvent("workspace-tool", {
-        detail: {
-          action: "save",
-          value: {
-            root,
-            path: draft.path,
-            original: draft.original,
-            text,
-            resolve(ok: boolean, reason?: string) {
-              draft.busy = false;
-              draft.error = ok ? "" : reason || "unknown";
-              if (ok) {
-                draft.original = text;
-                draft.saved = snapshot;
-                draft.dirty = !draft.state.doc.eq(snapshot);
-                const store = useRemoteStore.getState();
-                if (store.place?.workspace === root) void store.refreshGit();
-              }
-              refresh();
+    if (draft.beforeSave) {
+      try {
+        await draft.beforeSave();
+      } catch (error) {
+        draft.busy = false;
+        draft.error = String(error);
+        refresh();
+        return false;
+      }
+    }
+    const snapshot = draft.state.doc;
+    const text = snapshot.toString().replaceAll("\n", draft.original.includes("\r\n") ? "\r\n" : "\n");
+    return new Promise<boolean>((done) =>
+      window.frameElement!.dispatchEvent(
+        new CustomEvent("workspace-tool", {
+          detail: {
+            action: "save",
+            value: {
+              root,
+              path: draft.path,
+              original: draft.original,
+              text,
+              resolve(ok: boolean, reason?: string) {
+                draft.busy = false;
+                draft.error = ok ? "" : reason || "unknown";
+                if (ok) {
+                  draft.original = text;
+                  draft.saved = snapshot;
+                  draft.dirty = !draft.state.doc.eq(snapshot);
+                  draft.savedOnDisk?.();
+                  const store = useRemoteStore.getState();
+                  if (store.place?.workspace === root) void store.refreshGit();
+                }
+                refresh();
+                done(ok && !draft.dirty);
+              },
             },
           },
-        },
-      }),
+        }),
+      ),
     );
   }
-  const indent =
-    /^( {1,8}|\t)\S/m.exec(original)?.[1] ?? (/\.(py|rs|go|java|cpp|cs|sh)$/i.test(path) ? "    " : "  ");
+  // A continuation line can start at any column. Only infer tabs, never the space width.
+  const useTabs =
+    /(?:^|[\\/])(?:GNU)?Makefile$|\.mk$/i.test(path) || /^[ \t]+\S/m.exec(original)?.[0].startsWith("\t");
+  const indent = useTabs ? "\t" : " ".repeat(tabSize);
   const state = EditorState.create({
     doc: original,
     extensions: [
       EditorView.updateListener.of((update) => {
         draft.state = update.state;
-        if (update.selectionSet || update.docChanged) draft.cursor?.();
+        if (update.selectionSet || update.docChanged) {
+          draft.remember?.();
+        }
+        if (
+          update.state.facet(localChecks) &&
+          update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setDiagnosticsEffect)))
+        ) {
+          draft.checked = draft.state.doc.length <= configLimit;
+          refresh();
+        }
         if (!update.docChanged) return;
+        draft.mapLines?.(update.startState.doc, update.changes);
         const dirty = !update.state.doc.eq(draft.saved);
         if (dirty !== draft.dirty) {
           draft.dirty = dirty;
           refresh();
         }
       }),
-      fileSyntax.of(grammar),
+      fileSyntax.of(extensionsFor(path, grammar)),
       markers,
       EditorState.readOnly.of(!writable),
       EditorView.editable.of(writable),
       EditorView.contentAttributes.of({ tabindex: "0" }),
-      EditorState.tabSize.of(4),
+      EditorState.tabSize.of(tabSize),
       indentUnit.of(indent),
       indentOnInput(),
       closeBrackets(),
-      autocompletion(),
-      EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
+      autocompletion({ interactionDelay: 0 }),
       drawSelection(),
       rectangularSelection(),
       highlightSpecialChars(),
       highlightSelectionMatches(),
-      search({ top: true }),
+      editorSearch(zh),
       EditorState.phrases.of(
         zh
           ? {
-              Find: "查找",
-              Replace: "替换",
-              next: "下一个",
-              previous: "上一个",
-              all: "全部",
-              "match case": "区分大小写",
-              regexp: "正则表达式",
-              "by word": "全字匹配",
-              replace: "替换",
-              "replace all": "全部替换",
               close: "关闭",
-              "Go to line": "转到行",
-              go: "转到",
+              "Accept change": "接受改动",
+              "Reject change": "拒绝改动",
             }
           : {},
       ),
       syntax,
       bracketMatching(),
-      history(),
+      history({ joinToEvent: (tr, adjacent) => adjacent || tr.isUserEvent("input.type.import") }),
       lineNumbers(),
-      foldGutter(),
+      foldGutter({
+        markerDOM(open) {
+          const mark = document.createElement("span");
+          mark.toggleAttribute("data-folded", !open);
+          mark.title = zh ? (open ? "折叠" : "展开") : open ? "Fold" : "Expand";
+          return mark;
+        },
+      }),
       highlightActiveLine(),
       highlightActiveLineGutter(),
       keymap.of([
-        { key: "Mod-g", run: gotoLine },
+        { key: "F2", run: nextDiagnostic, shift: previousDiagnostic },
+        { win: "Ctrl-Shift-z", run: redo, preventDefault: true },
         { key: "Tab", run: acceptCompletion },
         ...closeBracketsKeymap,
         {
@@ -190,7 +232,7 @@ function createDraft(
             return true;
           },
         },
-        indentWithTab,
+        { key: "Tab", run: insertIndent, shift: indentLess },
         ...searchKeymap,
         ...foldKeymap,
         ...defaultKeymap,
@@ -200,7 +242,7 @@ function createDraft(
   });
   const draft: Draft = {
     path,
-    language: language(path),
+    language: syntaxName(path),
     original,
     state,
     saved: state.doc,
@@ -215,13 +257,22 @@ function createDraft(
   return draft;
 }
 
-export function Editor({ draft, changedPath }: { draft: Draft; changedPath?: string }) {
+export function Editor({
+  draft,
+  changedPath,
+  inspection,
+}: {
+  draft: Draft;
+  changedPath?: string;
+  inspection?: ReactNode;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   const [blocks, setBlocks] = useState<ReturnType<typeof changeBlocks>>([]);
   const path = draft.path;
   useLayoutEffect(() => {
     const view = new EditorView({ parent: host.current!, state: draft.state });
+    draft.view = view;
     editor.current = view;
     view.scrollDOM.scrollTop = draft.scroll;
     view.scrollDOM.scrollLeft = draft.left;
@@ -229,12 +280,13 @@ export function Editor({ draft, changedPath }: { draft: Draft; changedPath?: str
     return () => {
       draft.scroll = view.scrollDOM.scrollTop;
       draft.left = view.scrollDOM.scrollLeft;
+      draft.view = undefined;
       view.destroy();
       editor.current = null;
     };
   }, [draft]);
   useEffect(() => {
-    const next = language(path);
+    const next = syntaxName(path);
     if (draft.language === next) return;
     let live = true;
     void parser(path)
@@ -242,12 +294,16 @@ export function Editor({ draft, changedPath }: { draft: Draft; changedPath?: str
       .then((grammar) => {
         if (!live || draft.path !== path || !editor.current) return;
         draft.language = next;
-        editor.current.dispatch({ effects: fileSyntax.reconfigure(grammar) });
+        draft.checked = false;
+        editor.current.dispatch({ effects: fileSyntax.reconfigure(extensionsFor(path, grammar)) });
       });
     return () => {
       live = false;
     };
   }, [draft, path]);
+  useLayoutEffect(() => {
+    editor.current?.dispatch({ effects: savedDocument.of(draft.saved) });
+  }, [draft, draft.saved]);
   useEffect(() => {
     let live = true;
     async function highlight() {
@@ -266,6 +322,7 @@ export function Editor({ draft, changedPath }: { draft: Draft; changedPath?: str
   return (
     <div className="ide-editor">
       <div ref={host} className="h-full" />
+      {inspection}
       <div
         className="ide-overview"
         aria-hidden
@@ -278,27 +335,11 @@ export function Editor({ draft, changedPath }: { draft: Draft; changedPath?: str
             style={{
               top: ((line - 1) * 100) / draft.saved.lines + "%",
               height: (count * 100) / draft.saved.lines + "%",
+              maxHeight: 5 * count,
             }}
           />
         ))}
       </div>
     </div>
-  );
-}
-
-export function CursorPosition({ draft }: { draft: Draft }) {
-  const [, refresh] = useReducer((n) => n + 1, 0);
-  useLayoutEffect(() => {
-    draft.cursor = refresh;
-    return () => {
-      draft.cursor = undefined;
-    };
-  }, [draft]);
-  const head = draft.state.selection.main.head;
-  const line = draft.state.doc.lineAt(head);
-  return (
-    <span className="shrink-0 tabular-nums">
-      {line.number}:{head - line.from + 1}
-    </span>
   );
 }

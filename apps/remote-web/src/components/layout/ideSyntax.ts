@@ -25,12 +25,17 @@ export const syntax = syntaxHighlighting(
     {
       tag: tags.comment,
       color: "light-dark(#818594,#858991)",
+      fontStyle: "italic",
     },
     { tag: [tags.propertyName, tags.attributeName], color: "light-dark(#871094,#c77dbb)" },
   ]),
 );
+export function syntaxName(path: string) {
+  return /(?:^|[\\/])cargo\.toml$/i.test(path) ? "Cargo.toml" : language(path);
+}
+
 export async function parser(path: string) {
-  const type = language(path);
+  const type = syntaxName(path);
   switch (type) {
     case "Dockerfile":
       return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/dockerfile")).dockerFile);
@@ -41,7 +46,14 @@ export async function parser(path: string) {
     case "Go":
       return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/go")).go);
     case "TOML":
-      return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/toml")).toml);
+    case "Cargo.toml":
+      return (await import("./ide/language/toml")).tomlExtensions(type === "Cargo.toml");
+    case "C":
+    case "C++":
+    case "C/C++": {
+      const clike = await import("@codemirror/legacy-modes/mode/clike");
+      return StreamLanguage.define(type === "C" ? clike.c : clike.cpp);
+    }
     case "YAML":
       return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/yaml")).yaml);
     case "Rust":
@@ -49,7 +61,8 @@ export async function parser(path: string) {
     case "Python":
       return (await import("@codemirror/lang-python")).python();
     case "JSON":
-      return (await import("@codemirror/lang-json")).json();
+    case "JSONC":
+      return (await import("./ide/language/json")).jsonExtensions(type === "JSONC");
     case "HTML":
       return (await import("@codemirror/lang-html")).html();
     case "CSS":

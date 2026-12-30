@@ -5,7 +5,7 @@ import { InlineEntry } from "./EntryDialog";
 
 it("renders new files as an inline tree row instead of a dialog", () => {
   const html = renderToStaticMarkup(
-    <InlineEntry kind="file" folder="" zh submit={() => {}} cancel={() => {}} />,
+    <InlineEntry kind="file" folder="" zh name="" change={() => {}} submit={() => {}} cancel={() => {}} />,
   );
   expect(html).toContain('data-inline-entry="file"');
   expect(html).toContain('aria-label="文件名"');

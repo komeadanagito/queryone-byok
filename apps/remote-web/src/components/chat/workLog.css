@@ -1,0 +1,190 @@
+/* Compact execution details share the width of the surrounding conversation. */
+.work-log {
+  --work-code: var(--font-mono);
+  --work-edge: color-mix(in srgb, var(--foreground) 13%, transparent);
+  min-width: 0;
+  padding-block: 3px;
+  color: var(--secondary-label);
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.work-log :is(button:enabled, summary) { cursor: pointer; }
+.work-log :is(button, summary):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
+.work-summary, .work-heading, .work-row, .work-line, .work-marks, .change-counts {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  text-align: left;
+}
+.work-summary, .work-line, .work-path {
+  min-height: 28px;
+  border-radius: 7px;
+}
+.work-summary, .work-heading {
+  width: 100%;
+}
+.work-summary {
+  padding-inline: 3px;
+  gap: 5px;
+}
+.work-summary > span:first-child, .work-marks, .tool-icon, .work-chevron, .change-counts { flex: none; }
+.work-summary:is(:hover,:focus-visible), .work-line:is(button,summary):hover, .work-path:hover {
+  color: var(--foreground);
+}
+.work-chevron { color: var(--muted-foreground); }
+[aria-expanded=true] > .work-chevron, .work-exploration[open] > summary .work-chevron { transform: rotate(90deg); }
+.work-marks {
+  margin-inline: 4px;
+  gap: 6px;
+  color: var(--secondary-label);
+}
+.tool-icon { width: 15px; height: 15px; }
+.tool-mcp {
+  display: inline-block;
+  background: currentColor;
+  mask: center / contain no-repeat;
+}
+.work-title, .work-extra, .work-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-extra {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.work-list, .work-exploration > div {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.work-list { padding-block: 6px 4px; }
+.work-row { padding-inline: 3px; }
+.work-line { padding-right: 2px; }
+.work-line .work-extra { flex: 1 1 auto; }
+.work-line[aria-expanded=true] .work-title { white-space: normal; overflow-wrap: anywhere; }
+.work-path {
+  color: var(--foreground);
+  font-family: var(--work-code);
+  font-size: 12px;
+}
+.work-path:hover { text-decoration: underline; text-underline-offset: 3px; }
+.work-exploration summary { padding-inline: 3px; list-style: none; }
+.work-exploration summary::-webkit-details-marker { display: none; }
+.work-exploration > div {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+  gap: 1px;
+}
+.work-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--work-edge);
+  border-radius: 12px;
+  background: var(--card);
+}
+.work-heading { padding: 7px 10px; min-height: 34px; }
+.work-heading:enabled:hover { background: var(--muted); color: var(--foreground); }
+.work-heading > .work-chevron { margin-left: auto; }
+.work-step[data-failed=true] .work-line, .work-card[data-failed=true] .work-heading { color: var(--destructive); }
+.work-output, .work-thought {
+  min-width: 0;
+  overflow: auto;
+  max-height: min(40vh, 320px);
+  scrollbar-width: thin;
+  color: var(--secondary-label);
+}
+.work-output {
+  font: 12px/1.6 var(--work-code, var(--font-mono));
+  tab-size: 4;
+}
+.work-command-title, .work-output pre, .work-thought {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.work-command-title { min-width: 0; color: var(--foreground); font: 12px/1.6 var(--work-code); }
+.work-output pre { font: inherit; }
+.work-output .work-command { color: var(--foreground); }
+.work-command + pre { margin-top: 5px; }
+.work-card .work-output {
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--border);
+}
+.work-card:has([aria-expanded=false]) .work-output {
+  overflow: hidden;
+  max-height: calc(1.6em * 4 + 15px);
+  color: var(--muted-foreground);
+}
+.work-card:has([aria-expanded=false]) .work-output pre { white-space: pre; }
+.work-detail summary { color: var(--muted-foreground); font-size: 12px; }
+.work-step .work-output, .work-detail .work-output, .work-thought {
+  margin-left: 10px;
+  border-left: 1px solid var(--border);
+  padding: 3px 12px;
+}
+.work-thought { line-height: 1.65; }
+.change-card { position: relative; }
+.change-counts {
+  font: 12px/1.4 var(--work-code);
+  gap: 5px;
+}
+.change-lines {
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  max-height: min(50vh, 420px);
+  font: 12px/20px var(--work-code);
+  scrollbar-width: thin;
+  tab-size: 4;
+}
+.change-lines[data-open=false] { overflow: hidden; }
+.change-lines > div { min-width: 100%; width: max-content; }
+.change-lines > div > div { display: flex; color: var(--foreground); white-space: pre; padding-right: 12px; }
+.change-lines code { font: inherit; }
+.change-break { border-top: 4px solid var(--secondary); }
+.change-sign, .change-number {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.change-number { width: 5ch; text-align: right; }
+.change-sign { width: 25px; text-align: center; }
+.change-lines [data-sign="+"] {
+  background: var(--diff-addition);
+  box-shadow: inset 3px 0 color-mix(in srgb, var(--diff-addition-foreground) 50%, transparent);
+}
+.change-lines [data-sign="-"] {
+  background: var(--diff-deletion);
+  box-shadow: inset 3px 0 color-mix(in srgb, var(--diff-deletion-foreground) 50%, transparent);
+}
+.change-lines [data-sign="+"] .change-sign { color: var(--diff-addition-foreground); }
+.change-lines [data-sign="-"] .change-sign { color: var(--diff-deletion-foreground); }
+.change-fold {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 24px;
+  place-items: center;
+  background: var(--card);
+  color: var(--secondary-label);
+}
+.change-fold[aria-expanded=false] {
+  margin-top: -18px;
+  padding-top: 10px;
+  height: 32px;
+  background: linear-gradient(transparent, var(--card) 64%);
+}
+.change-fold[aria-expanded=false] svg { background: var(--card); border-radius: 50%; }
+.change-fold:hover { color: var(--foreground); background-color: var(--muted); }
+.work-truncated { font-size: 12px; color: var(--muted-foreground); padding: 4px 10px; }
+@media (pointer: coarse) {
+  .work-log :is(button, summary) { min-height: 40px; }
+  .change-fold[aria-expanded=false] { margin-top: 0; }
+}

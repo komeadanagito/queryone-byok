@@ -113,16 +113,40 @@ fn view(call: &ToolCallContent, result: Option<&ToolResultContent>) -> ToolView 
                 ..ToolView::default()
             }
         }
-        "StrReplace" | "Write" => step("edit", &file_name(&text("path")), String::new()),
+        "StrReplace" | "Write" => {
+            let path = text("path");
+            let mut tool = step("edit", &file_name(&path), String::new());
+            let value = result.and_then(|r| serde_json::from_str::<Value>(&r.content).ok());
+            let success = value
+                .as_ref()
+                .map(|v| &v["success"])
+                .unwrap_or(&Value::Null);
+            if let Some(diff) = success["diff_string"]
+                .as_str()
+                .or_else(|| success["diffString"].as_str())
+            {
+                tool.patch(&path, diff);
+            } else {
+                tool.replacement(&path, &call.arguments);
+            }
+            tool.path = path;
+            tool
+        }
         "EditNotebook" => step("edit", &file_name(&text("target_notebook")), String::new()),
         "Delete" => step("edit", "Delete", file_name(&text("path"))),
-        "Read" => step("read", "Read", file_name(&text("path"))),
+        "Read" => ToolView {
+            path: text("path"),
+            ..step("read", "Read", file_name(&text("path")))
+        },
         "Grep" => step("search", "Grep", text("pattern")),
         "Glob" => step("search", "Find", text("glob_pattern")),
         "SemanticSearch" => step("search", "Search", text("query")),
         "WebSearch" => step("search", "Search the web", text("search_term")),
         "WebFetch" => step("tool", "Fetch", text("url")),
-        "CallMcpTool" => step("tool", &text("toolName"), text("server")),
+        "CallMcpTool" => step("mcp", &text("toolName"), text("server")),
+        "ListMcpResources" | "ReadMcpResource" | "GetMcpTools" | "McpAuth" => {
+            step("mcp", &call.name, text("server"))
+        }
         "Task" => step("tool", "Subagent", text("description")),
         "CreatePlan" => ToolView {
             output: text("plan"),
@@ -248,6 +272,35 @@ mod tests {
         assert_eq!(rows[2]["tool"]["detail"], "main.rs");
         assert_eq!(rows[2]["status"], "loading");
         assert_eq!(shown(&messages, false)[2]["status"], Value::Null);
+    }
+
+    #[test]
+    fn work_log_keeps_the_mcp_server_and_file_reference_in_saved_conversations() {
+        let messages = [
+            user("1", "<user_query>change</user_query>"),
+            assistant(
+                "2",
+                "",
+                vec![
+                    (
+                        "m",
+                        "CallMcpTool",
+                        json!({"toolName":"lookup","server":"docs","arguments":{"token":"private-input"}}),
+                    ),
+                    (
+                        "e",
+                        "StrReplace",
+                        json!({"path":"src/app.py","old_string":"a\n","new_string":"b\n"}),
+                    ),
+                ],
+            ),
+        ];
+        let rows = shown(&messages, false);
+        assert_eq!(rows[1]["tool"]["kind"], "mcp");
+        assert_eq!(rows[1]["tool"]["detail"], "docs");
+        assert!(!rows.to_string().contains("private-input"));
+        assert_eq!(rows[2]["tool"]["path"], "src/app.py");
+        assert_eq!(rows[2]["tool"]["changes"][0]["fragment"], true);
     }
 
     #[test]

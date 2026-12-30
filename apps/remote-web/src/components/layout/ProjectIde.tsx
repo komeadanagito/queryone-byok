@@ -1,6 +1,8 @@
 //! Composes the project tool windows, source editor and optional Agent panes inside one desktop frame.
 import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
+  Bell,
+  BellDot,
   ChevronRight,
   Code2,
   Eye,
@@ -8,7 +10,7 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   MessageSquare,
-  PanelRight,
+  MessagesSquare,
   Plus,
 } from "lucide-react";
 import { workspaceTitle } from "~/lib/utils";
@@ -23,12 +25,20 @@ import { ProjectConversations } from "./ProjectConversations";
 import { TerminalPanel } from "./DesktopTerminal";
 import { WorkspaceTools } from "./WorkspaceTools";
 import { CommitPanel } from "./ide/CommitPanel";
-import { CursorPosition, Editor } from "./ide/Editor";
+import { Editor } from "./ide/Editor";
+import { CursorPosition } from "./ide/CursorPosition";
 import { FileFinder, Welcome, type Finder } from "./ide/Navigation";
 import { PullRequests } from "./ide/PullRequests";
 import { Toolbar } from "./ide/Toolbar";
+import { PanelIcon } from "./ide/WindowIcons";
 import { projectPath } from "./ide/changes";
+import type { Entry } from "./ide/entryPaths";
 import { useDocuments } from "./ide/useDocuments";
+import { DiskReview } from "./ide/project/DiskReview";
+import { useProjectActions } from "./ide/project/useProjectActions";
+import { useLanguage } from "./ide/language/useLanguage";
+import { useExecution } from "./ide/run/useExecution";
+import { useAgent } from "./ide/agent/AgentActions";
 import "./ide/ide.css";
 
 type Panel = "project" | "commit" | "pulls";
@@ -45,16 +55,29 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
   const listLabel = zh ? "项目对话" : "Project conversations";
   const title = active?.label || newChatLabel;
   const [panel, setPanel] = useState<Panel | null>("project");
+  const [selection, select] = useState<Entry>();
   const [finder, find] = useState<Finder>();
   const [terminal, setTerminal] = useState<"closed" | "open" | "hidden">("closed");
-  const toggleTerminal = () => setTerminal((value) => (value === "open" ? "hidden" : "open"));
   const [chat, setChat] = useState(true);
   const [list, setList] = useState(false);
   const [width, setWidth] = useState(1280);
+  const docs = useDocuments(root, native, zh);
+  const project = useProjectActions(root, docs, zh);
+  const code = useLanguage(root, docs, zh, project.showPreview);
+  const agent = useAgent(root, docs.rendered ? null : docs.editing, code.issues, zh);
+  const execution = useExecution(root, docs, code, zh, () =>
+    setTerminal((value) => (value === "open" ? "hidden" : value)),
+  );
+  const toggleTerminal = () => {
+    execution.hide();
+    setTerminal((value) => (value === "open" ? "hidden" : "open"));
+  };
   const { path, tabs, editing, rendered, togglePreview, dirty, recent, open, close, canLeave, entries } =
-    useDocuments(root, native, zh);
+    docs;
   const changedPath = status?.files.find((file) => projectPath(root, status.root, file.path) === path)?.path;
   const visible = chat && width < (list ? 1280 : 1024) ? null : panel;
+  const trail = selection?.path ?? path;
+  useLayoutEffect(() => select(undefined), [root, path, visible]);
   const hide = () => setPanel(null);
   function toggle(next: Panel) {
     if (chat && width < 1024) setChat(false);
@@ -92,7 +115,46 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
   }, []);
 
   useEffect(() => {
-    let lastShift = -Infinity;
+    if (finder) return;
+    let started = -Infinity;
+    let lastTap = -Infinity;
+    const reset = () => {
+      started = lastTap = -Infinity;
+    };
+    // CodeMirror consumes selection keys before bubbling. Count only complete, unmodified Shift taps.
+    function press(e: KeyboardEvent) {
+      if (
+        e.key !== "Shift" ||
+        e.repeat ||
+        e.isComposing ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        document.querySelector('[role="dialog"]') ||
+        (e.target instanceof Element && e.target.closest("main, .xterm, textarea, input, select"))
+      )
+        return reset();
+      started = e.timeStamp;
+    }
+    function release(e: KeyboardEvent) {
+      if (e.key !== "Shift" || e.timeStamp - started >= 400) return reset();
+      if (e.timeStamp - lastTap < 400) find("everywhere");
+      lastTap = e.timeStamp;
+      started = -Infinity;
+    }
+    window.addEventListener("keydown", press, true);
+    window.addEventListener("keyup", release, true);
+    window.addEventListener("pointerdown", reset, true);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", press, true);
+      window.removeEventListener("keyup", release, true);
+      window.removeEventListener("pointerdown", reset, true);
+      window.removeEventListener("blur", reset);
+    };
+  }, [finder, root]);
+
+  useEffect(() => {
     function keyboard(e: KeyboardEvent) {
       if (
         e.defaultPrevented ||
@@ -111,12 +173,6 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
       if (target?.closest("main, .xterm, textarea, input, select")) return;
       const key = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
-      if (key === "shift" && !mod && !e.altKey) {
-        if (e.timeStamp - lastShift < 400) find("everywhere");
-        lastShift = e.timeStamp;
-        return;
-      }
-      lastShift = -Infinity;
       if (mod && e.shiftKey && key === "n") find("files");
       else if (mod && !e.shiftKey && key === "e") find("recent");
       else if (e.altKey && key === "1") toggle("project");
@@ -129,6 +185,7 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
   });
 
   const label = rendered ? (zh ? "显示源码" : "Show source") : zh ? "预览 Markdown" : "Preview Markdown";
+  const Notices = code.issues.length ? BellDot : Bell;
   const previewButton =
     editing && /\.(md|markdown)$/i.test(path) ? (
       <button
@@ -144,6 +201,7 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
   return (
     <section data-project-ide="" data-chat={chat} data-list={chat && list}>
       <Toolbar
+        controls={execution.toolbar}
         name={name}
         root={root}
         zh={zh}
@@ -180,7 +238,7 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
               aria-controls={list ? "ide-project-conversations" : undefined}
               onClick={() => setList((open) => !open)}
             >
-              <PanelRight size={18} strokeWidth={1.8} aria-hidden />
+              <PanelIcon side="right" />
             </button>
           </div>
         </div>
@@ -206,10 +264,18 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
           <aside data-files="" key={root} hidden={!visible}>
             <div hidden={visible !== "project"}>
               <IdeExplorer
-                entries={entries}
+                entries={{
+                  ...entries,
+                  change: (from, to) => {
+                    entries.change(from, to);
+                    execution.entryChanged(from, to);
+                  },
+                }}
                 name={name}
                 root={root}
                 path={path}
+                selection={selection}
+                select={select}
                 open={open}
                 zh={zh}
                 hide={hide}
@@ -222,10 +288,11 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
             </div>
             {visible === "pulls" && <PullRequests name={name} zh={zh} hide={hide} native={native} />}
           </aside>
-          <div className="ide-workbench" data-empty={!path}>
+          <div className="ide-workbench" data-empty={!path} onFocusCapture={() => select(undefined)}>
             {visible && <Divider pane="files" label={zh ? "工具窗口" : "Tool windows"} />}
             <WorkspaceTools
               ide={{
+                actions: agent,
                 files: tabs,
                 path,
                 open,
@@ -233,10 +300,18 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
                 save: editing?.save,
                 toggle: previewButton,
                 dirty,
-                openTerminal: native ? () => setTerminal("open") : undefined,
+                openTerminal: native
+                  ? () => {
+                      execution.hide();
+                      setTerminal("open");
+                    }
+                  : undefined,
               }}
             />
             <div className="flex min-h-0 flex-1 flex-col">
+              {code.banner}
+              {editing && <DiskReview draft={editing} zh={zh} refresh={docs.refresh} source={!rendered}
+                comparison={docs.comparison} closeComparison={docs.closeComparison} />}
               {editing?.error && (
                 <p role="alert" className="p-2 text-destructive">
                   {editing.error.includes("changed on disk")
@@ -255,10 +330,10 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
                 rendered ? (
                   <MarkdownDocument doc={editing.state.doc} save={editing.save} />
                 ) : (
-                  <Editor draft={editing} changedPath={changedPath} />
+                  <Editor draft={editing} changedPath={changedPath} inspection={code.inspection} />
                 )
               ) : editing === null ? (
-                <Preview key={path} path={path} zh={zh} />
+                <Preview key={root + ":" + path} root={root} path={path} zh={zh} />
               ) : (
                 <p role="status" className="m-auto text-muted-foreground">
                   {zh ? "正在打开…" : "Opening…"}
@@ -267,6 +342,7 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
             </div>
           </div>
         </div>
+        {execution.panel}
         {terminal !== "closed" && TerminalPanel && (
           <div data-ide-terminal="" hidden={terminal === "hidden"}>
             <Divider pane="terminal" label={zh ? "调整终端高度" : "Resize terminal"} />
@@ -283,23 +359,52 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
           </div>
         )}
       </div>
+      {!chat && (
+        <nav className="ide-rail ide-right" aria-label={zh ? "辅助工具" : "More tools"}>
+          {docs.local && (
+            <button
+              className="ide-icon"
+              aria-label={zh ? "项目问题" : "Project problems"}
+              title={(zh ? "项目问题" : "Project problems") + " · " + code.issues.length}
+              onClick={code.showProblems}
+            >
+              <Notices size={19} strokeWidth={1.7} />
+            </button>
+          )}
+          <button
+            className="ide-icon"
+            aria-label={zh ? "打开对话栏" : "Open chat"}
+            title={zh ? "打开对话栏" : "Open chat"}
+            onClick={() => setChat(true)}
+          >
+            <MessagesSquare size={19} strokeWidth={1.7} />
+          </button>
+        </nav>
+      )}
       <footer className="ide-status">
-        <div className="ide-breadcrumbs" title={path || root}>
+        <div className="ide-breadcrumbs" title={trail || root}>
           <Folder size={13} />
           {name}
-          {path &&
-            path.split("/").map((part, i, parts) => (
+          {trail &&
+            trail.split("/").map((part, i, parts) => (
               <span key={i}>
                 <ChevronRight size={12} />
-                {i === parts.length - 1 ? <IdeFile path={path} /> : <Folder size={13} />}
+                {i === parts.length - 1 && !selection?.directory ? (
+                  <IdeFile path={trail} />
+                ) : (
+                  <Folder size={13} />
+                )}
                 {part}
               </span>
             ))}
         </div>
+        {project.status}
+        {execution.status}
+        {code.status}
         {editing && (
           <>
             {editing.state.readOnly && <span>{zh ? "只读" : "Read-only"}</span>}
-            {!rendered && <CursorPosition draft={editing} />}
+            {!rendered && <CursorPosition draft={editing} zh={zh} />}
             <span>{editing.original.includes("\r\n") ? "CRLF" : "LF"}</span>
             <span>UTF-8</span>
             <span>
@@ -309,10 +414,15 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
                   ? editing.indent.length + " 个空格"
                   : editing.indent.length + " spaces"}
             </span>
-            <span>{language(path)}</span>
+            {(!docs.local || !code.trusted || language(path) !== "TypeScript") && (
+              <span>{language(path)}</span>
+            )}
           </>
         )}
       </footer>
+      {project.dialogs}
+      {execution.dialogs}
+      {code.dialogs}
       {finder && (
         <FileFinder
           mode={finder}
@@ -320,7 +430,15 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
           recent={recent}
           open={open}
           dismiss={() => find(undefined)}
-          actions={tools.map((tool) => ({ ...tool, run: () => toggle(tool.id) }))}
+          searchSymbols={code.searchSymbols}
+          go={docs.go}
+          actions={[
+            ...tools.map((tool) => ({ ...tool, run: () => toggle(tool.id) })),
+            ...project.actions,
+            ...code.actions,
+            ...execution.actions,
+            ...agent,
+          ]}
         />
       )}
     </section>

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Globe, MessageCircle, SquareTerminal } from "lucide-react";
 import { useRemoteStore } from "~/transport/store";
 import { Dialog, DialogHeader, DialogPopup } from "../ui/dialog";
-import { ShellCommandBlock } from "../chat/WorkLog";
+import { ShellCommandBlock } from "../chat/WorkStep";
 import { browserAddress } from "./browser";
 
 export function TerminalOutput({ zh }: { zh: boolean }) {

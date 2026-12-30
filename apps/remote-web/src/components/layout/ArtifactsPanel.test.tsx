@@ -23,11 +23,11 @@ describe("ArtifactsPanel", () => {
         key: "a1",
         kind: "assistant",
         blocks: [
-          { kind: "code", lang: "html", text: "<html><head><title>Landing</title></head><body><h1>Hi</h1></body></html>" },
-          { kind: "code", lang: "xml", text: "<svg viewBox=\"0 0 10 10\"><title>Badge</title><circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>" },
-          { kind: "code", lang: "markdown", text: "# Release Notes\n\n- Fixed heartbeat" },
-          { kind: "code", lang: "ts", text: "// src/math.ts\nexport const add = (a: number, b: number) => a + b;" },
-          { kind: "code", lang: "txt", text: "   " },
+          { kind: "code", info: "html", text: "<html><head><title>Landing</title></head><body><h1>Hi</h1></body></html>" },
+          { kind: "code", info: "xml", text: "<svg viewBox=\"0 0 10 10\"><title>Badge</title><circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>" },
+          { kind: "code", info: "markdown", text: "# Release Notes\n\n- Fixed heartbeat" },
+          { kind: "code", info: "ts", text: "// src/math.ts\nexport const add = (a: number, b: number) => a + b;" },
+          { kind: "code", info: "txt", text: "   " },
         ],
       },
       {
@@ -111,7 +111,7 @@ describe("ArtifactsPanel", () => {
         {
           key: "a1",
           kind: "assistant",
-          blocks: [{ kind: "code", lang: "html", text: "<h1>Preview Widget</h1>" }],
+          blocks: [{ kind: "code", info: "html", text: "<h1>Preview Widget</h1>" }],
         },
       ];
 

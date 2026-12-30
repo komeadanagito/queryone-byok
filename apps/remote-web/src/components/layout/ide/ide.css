@@ -1,26 +1,43 @@
 /* Project window geometry and colors. The Agent chat remains a sibling of the editor. */
 @import "./tools.css";
 @import "./editor.css";
+@import "./project/tools.css";
+@import "./popups.css";
 
+/* The menus are portalled outside the workspace. Only IDE variables cross that boundary. */
+:root:has([data-project-ide]) {
+  --ide-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --ide-mono: "JetBrains Mono", Consolas, monospace;
+  --ide-titlebar: 40px;
+  --ide-strip: 41px;
+  --ide-row: 24px;
+  --ide-panel: light-dark(#f7f8fa, #2b2d30);
+  --ide-paper: light-dark(#fff, #1e1f22);
+  --ide-popup: light-dark(#fff, #2b2d30);
+  --ide-border: light-dark(#ebecf0, #393b40);
+  --ide-subtle: light-dark(#6c707e, #a8adbd);
+  --ide-icon: light-dark(#6c707e, #b4b8c2);
+  --ide-active: #3574f0;
+  --ide-selected: light-dark(#d4e2ff, #2e436e);
+  --ide-inactive: light-dark(#dfe1e5, #43454a);
+  --ide-hover: light-dark(#ebecf0, #393b40);
+  --ide-text: light-dark(#0f1114, #dfe1e5);
+  --ide-blue: light-dark(#1754c4, #75a7ff);
+  --ide-input: light-dark(#c9ccd6, #4e5157);
+  --ide-outline: light-dark(#b9bdc9, #54575d);
+  --ide-shadow: 0 2px 8px light-dark(#0001, #0004), 0 14px 34px light-dark(#0003, #0006);
+}
+.ide-window {
+  padding-block: var(--ide-titlebar) 30px;
+}
 [data-project-ide] {
-  --ide-panel: light-dark(#f7f8fa, #1d1d1e);
-  --ide-paper: light-dark(#fff, #131314);
-  --ide-border: light-dark(#e8eaf0, #303032);
-  --ide-subtle: light-dark(#70778a, #a4a4ad);
-  --ide-icon: light-dark(#666e80, #b0b2bc);
-  --ide-active: light-dark(#3574f0, #447ee8);
-  --ide-selected: light-dark(#d4e2ff, #2c4264);
-  --ide-hover: light-dark(#e8eaf0, #303033);
-  --ide-text: light-dark(#141619, #e2e2e5);
-  --ide-blue: light-dark(#1551bd, #75a7ff);
-  --ide-input: light-dark(#c8ccd9, #46464c);
   --chat-width: clamp(300px, var(--chat-preferred, var(--chat-size, clamp(330px, 30vw, 560px))), 100vw - var(--list-width, 0px) - 295px - var(--tree-min, 0px));
   width: calc(100% - var(--chat-width));
   min-width: 0;
   display: flex;
   background: var(--ide-panel);
   color: var(--ide-text);
-  font: 13px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font: 13px/18px var(--ide-ui);
   user-select: none;
 }
 [data-project-ide]:has([data-files]:not([hidden])) { --tree-min: 205px; }
@@ -35,13 +52,13 @@
 [data-project-ide][data-chat=false] { width: 100%; }
 [data-project-ide][data-chat=false] + main { display: none; }
 [data-project-ide][data-chat=true] { border-right: 1px solid var(--ide-border); }
-[data-project-ide] + main { margin-top: 40px; }
+[data-project-ide] + main { margin-top: var(--ide-strip); }
 [data-project-ide] + main .topbar-scroll-fade { mask-image: none; -webkit-mask-image: none; }
 [data-chat-tabs] {
   position: absolute;
-  inset: 36px 0 auto auto;
+  inset: var(--ide-titlebar) 0 auto auto;
   width: var(--chat-width);
-  height: 40px;
+  height: var(--ide-strip);
   display: flex;
   gap: 8px;
   align-items: center;
@@ -59,13 +76,33 @@
   --chat-preferred: calc(var(--combined-size, var(--chat-size, clamp(330px, 30vw, 560px)) + var(--list-default)) - var(--list-width));
   width: calc(100% - var(--chat-width) - var(--list-width));
 }
-#ide-project-conversations { width: var(--list-width); }
+#ide-project-conversations {
+  top: var(--ide-titlebar);
+  width: var(--list-width);
+  background: var(--ide-panel);
+  color: var(--ide-text);
+  border-color: var(--ide-border);
+}
+#ide-project-conversations .thread-current { animation: none; }
 [data-project-ide][data-list=true] [data-chat-tabs] { right: var(--list-width); }
 [data-project-ide][data-list=true] + main { margin-right: var(--list-width); }
 
 [data-project-ide] button:enabled, .ide-finder button, .ide-project-menu button { cursor: pointer; }
 [data-project-ide] button:focus-visible { outline: 2px solid var(--ide-active); outline-offset: -2px; }
 [data-project-ide] svg { flex-shrink: 0; }
+[data-project-ide] button,
+.ide-window [data-project-ide] button:enabled > svg:only-child:not(.animate-spin) {
+  transition: none;
+  scale: none;
+}
+[data-project-ide] :is(.ide-tree, .ide-changes, .ide-pr-results, .cm-scroller, .ide-issues) {
+  --app-scrollbar-width: 10px;
+  --app-scrollbar-thumb: light-dark(#dddddf, #4e5157);
+  --app-scrollbar-thumb-hover: light-dark(#adafb3, #676b72);
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+[data-project-ide] ::-webkit-scrollbar-thumb { border-radius: 0; }
 [data-project-ide] .ide-icon {
   width: 30px;
   height: 30px;
@@ -87,7 +124,7 @@
 [data-ide-toolbar] {
   position: absolute;
   inset: 0 0 auto;
-  height: 36px;
+  height: var(--ide-titlebar);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -149,6 +186,8 @@
 .ide-breadcrumbs, .ide-breadcrumbs span { display: flex; gap: 6px; align-items: center; }
 .ide-breadcrumbs { min-width: 0; margin-right: auto; overflow: hidden; }
 .ide-breadcrumbs > svg:first-child { color: var(--ide-blue); }
+.ide-status .ide-cursor-position { color: inherit; font-variant-numeric: tabular-nums; }
+.ide-status .ide-cursor-position:hover { color: var(--ide-blue); }
 @media (width < 1024px) {
   [data-ide-toolbar] { gap: 6px; }
   .ide-status { gap: 10px; }

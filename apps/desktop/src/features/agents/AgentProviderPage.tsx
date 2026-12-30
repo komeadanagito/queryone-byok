@@ -47,6 +47,7 @@ import { addIcon, claudeIcon, editIcon, openAiIcon, openCodeIcon, refreshIcon, t
 import { useMessage } from "../../shared/ui/message";
 import { CliStatusBar } from "./CliStatusBar";
 import { PluginAddPanel, PluginSettingsPanel } from "../plugins/PluginResourcePanels";
+import { AccountManager } from "./accounts/AccountManager";
 import cliStyles from "./CliStatusBar.module.scss";
 import styles from "./AgentProviderPage.module.scss";
 
@@ -340,6 +341,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
   const [discovering, setDiscovering] = useState(false);
   const [quotas, setQuotas] = useState<Record<string, ProviderQuota>>(() => quotaCache.get(agentId) ?? {});
   const [refreshingQuotas, setRefreshingQuotas] = useState(false);
+  const quotaGeneration = useRef(0);
   const primaryModelBox = useRef<ComboboxHandle>(null);
   const authFileInput = useRef<HTMLInputElement>(null);
 
@@ -350,9 +352,11 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
 
   const refreshQuotas = useCallback(
     async (providerId?: string) => {
+      const generation = quotaGeneration.current;
       setRefreshingQuotas(true);
       try {
         const list = await api.agentQuotas(agentId, providerId);
+        if (generation !== quotaGeneration.current) return;
         setQuotas((prev) => {
           const next = providerId ? { ...prev } : {};
           for (const item of list) {
@@ -362,9 +366,9 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
           return next;
         });
       } catch (cause) {
-        if (providerId) report(cause);
+        if (providerId && generation === quotaGeneration.current) report(cause);
       } finally {
-        setRefreshingQuotas(false);
+        if (generation === quotaGeneration.current) setRefreshingQuotas(false);
       }
     },
     [agentId, report],
@@ -846,16 +850,6 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     }
   };
 
-  const loginOfficial = async () => {
-    const command = isClaude ? "claude login" : isOpenCode ? "opencode auth login" : "codex login";
-    try {
-      await api.openTerminalWithCommand(command);
-      message(t("已打开登录终端，完成登录后刷新此页面"));
-    } catch (cause) {
-      report(cause);
-    }
-  };
-
   const providerBrandIconSrc = (provider: AgentProvider, pluginMeta: PluginDescriptor | null): string | null => {
     if (provider.is_official) return null;
     if (pluginMeta?.icon) return pluginMeta.icon;
@@ -1119,6 +1113,8 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                           <span className={styles.quotaPlaceholder}>
                             {!quota && refreshingQuotas
                               ? t("额度加载中…")
+                              : agentId === "opencode" && quota?.status === "unauthorized"
+                              ? t("密钥无效或工作区未开通 OpenCode Go，请检查密钥和订阅。")
                               : quota?.status === "error" && quota.message
                               ? quota.message
                               : t("暂无官方额度数据")}
@@ -1130,6 +1126,14 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                 </div>
 
                 <div className={styles.providerActions}>
+                  {provider.is_official && agentId !== "antigravity" && (
+                    <AccountManager tool={agentId} label={title} disabled={busy} onChanged={() => {
+                      quotaGeneration.current++;
+                      quotaCache.delete(agentId);
+                      setQuotas({});
+                      void load();
+                    }} />
+                  )}
                   <TooltipTrigger label={t("刷新")}>
                     <button
                       type="button"
@@ -1164,14 +1168,9 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                     </button>
                   )}
                   {provider.is_official && (
-                    <>
-                      <Button size="small" disabled={busy} onClick={() => void loginOfficial()}>
-                        {t("登录")}
-                      </Button>
-                      <Button size="small" disabled={busy} onClick={() => setAuthProfileModalOpen(true)}>
-                        {t("账号管理")}
-                      </Button>
-                    </>
+                    <Button size="small" disabled={busy} onClick={() => setAuthProfileModalOpen(true)}>
+                      {t("认证文件")}
+                    </Button>
                   )}
                   {isPlugin && pluginMeta && (
                     <>

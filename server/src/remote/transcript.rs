@@ -1,4 +1,5 @@
 //! Builds one conversation, as the phone shows it, from Cursor's session events.
+mod changes;
 mod context;
 use std::collections::{HashMap, VecDeque};
 
@@ -32,6 +33,8 @@ pub(super) struct Row {
     todos: Vec<Todo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     seconds: Option<u32>,
+    #[serde(rename = "workSeconds", skip_serializing_if = "Option::is_none")]
+    work_seconds: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<&'static str>,
 }
@@ -69,7 +72,6 @@ impl Row {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub(super) struct ToolView {
-    /// What the step does: run, edit, read, search or tool.
     pub kind: &'static str,
     pub title: String,
     /// The file the step is about, for the preview; empty for the rest.
@@ -85,6 +87,35 @@ pub(super) struct ToolView {
     pub added: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed: Option<i32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<changes::FileChange>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub omitted: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+impl ToolView {
+    pub fn identify_mcp(&mut self) {
+        if let Some((server, tool)) = self
+            .title
+            .strip_prefix("mcp__")
+            .and_then(|s| s.split_once("__"))
+        {
+            self.kind = "mcp";
+            self.detail = server.into();
+            self.title = tool.into();
+        }
+    }
+
+    pub fn replacement(&mut self, path: &str, input: &Value) {
+        if let (Some(old), Some(new)) = (input["old_string"].as_str(), input["new_string"].as_str())
+        {
+            self.compare(path, old, new, true);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -465,6 +496,20 @@ impl Transcript {
     pub fn start_turn(&mut self, turn_id: String) {
         self.error = None;
         self.running = Some(turn_id);
+    }
+
+    pub fn work_duration(&mut self, ms: Option<u64>, start: usize) {
+        let Some(ms) = ms else { return };
+        if let Some(row) = self
+            .rows
+            .iter_mut()
+            .skip(start)
+            .rev()
+            .take_while(|r| r.kind != "human")
+            .find(|r| matches!(r.kind, "tool" | "thinking") && r.todos.is_empty())
+        {
+            row.work_seconds = Some(ms.div_ceil(1000));
+        }
     }
 
     pub fn finish_turn(&mut self, error: Option<String>) {
@@ -951,6 +996,7 @@ impl Transcript {
             tool: None,
             todos: Vec::new(),
             seconds: None,
+            work_seconds: None,
             status: None,
         });
         self.last()
@@ -1001,11 +1047,21 @@ fn failed(tool: &Tool) -> bool {
             .as_ref()
             .and_then(|result| result.result.as_ref())
             .is_some_and(|result| !matches!(result, Shell::Success(_))),
+        Tool::McpToolCall(call) => call
+            .result
+            .as_ref()
+            .and_then(|r| r.result.as_ref())
+            .is_some_and(|result| !matches!(result, pb::mcp_tool_result::Result::Success(_))),
         Tool::EditToolCall(call) => call
             .result
             .as_ref()
             .and_then(|result| result.result.as_ref())
             .is_some_and(|result| !matches!(result, pb::edit_result::Result::Success(_))),
+        Tool::GenerateImageToolCall(call) => call
+            .result
+            .as_ref()
+            .and_then(|result| result.result.as_ref())
+            .is_some_and(|result| matches!(result, pb::generate_image_result::Result::Error(_))),
         _ => false,
     }
 }
@@ -1060,6 +1116,14 @@ fn view(tool: &Tool) -> ToolView {
             {
                 view.added = done.lines_added;
                 view.removed = done.lines_removed;
+                let path = path.filter(|p| !p.is_empty()).unwrap_or(&done.path);
+                view.path = path.into();
+                view.title = file_name(path);
+                if let Some(diff) = done.diff_string.as_deref().filter(|s| !s.is_empty()) {
+                    view.patch(path, diff);
+                } else if let Some(old) = done.before_full_file_content.as_deref() {
+                    view.compare(path, old, &done.after_full_file_content, false);
+                }
             }
             view
         }
@@ -1118,9 +1182,53 @@ fn view(tool: &Tool) -> ToolView {
                 .unwrap_or_default(),
         ),
         Tool::McpToolCall(call) => {
-            let args = call.args.clone().unwrap_or_default();
-            step("tool", &args.tool_name, args.provider_identifier)
+            let Some(args) = &call.args else {
+                return step("mcp", "MCP", String::new());
+            };
+            let name = if args.tool_name.is_empty() {
+                &args.name
+            } else {
+                &args.tool_name
+            };
+            let server = if args.provider_identifier.is_empty() {
+                &args.server_identifier
+            } else {
+                &args.provider_identifier
+            };
+            step("mcp", name, server.clone())
         }
+        Tool::ListMcpResourcesToolCall(call) => step(
+            "mcp",
+            "List resources",
+            call.args
+                .as_ref()
+                .and_then(|a| a.server.clone())
+                .unwrap_or_default(),
+        ),
+        Tool::ReadMcpResourceToolCall(call) => step(
+            "mcp",
+            "Read resource",
+            call.args
+                .as_ref()
+                .map(|a| a.server.clone())
+                .unwrap_or_default(),
+        ),
+        Tool::GetMcpToolsToolCall(call) => step(
+            "mcp",
+            "List tools",
+            call.args
+                .as_ref()
+                .and_then(|a| a.server.clone())
+                .unwrap_or_default(),
+        ),
+        Tool::McpAuthToolCall(call) => step(
+            "mcp",
+            "Authorize",
+            call.args
+                .as_ref()
+                .map(|a| a.server_identifier.clone())
+                .unwrap_or_default(),
+        ),
         Tool::TaskToolCall(call) => step(
             "tool",
             "Subagent",
@@ -1139,7 +1247,26 @@ fn view(tool: &Tool) -> ToolView {
                 ..ToolView::default()
             }
         }
-        Tool::UpdateTodosToolCall(_) => step("tool", "Todos", String::new()),
+        Tool::UpdateTodosToolCall(_) | Tool::ReadTodosToolCall(_) => {
+            step("tool", "Todos", String::new())
+        }
+        Tool::ReadLintsToolCall(_) => step("tool", "ReadLints", String::new()),
+        Tool::GenerateImageToolCall(call) => {
+            let mut image = step("tool", "GenerateImage", String::new());
+            if let Some(pb::generate_image_result::Result::Success(done)) = call
+                .result
+                .as_ref()
+                .and_then(|result| result.result.as_ref())
+            {
+                image.path.clone_from(&done.file_path);
+            }
+            image
+        }
+        Tool::ComputerUseToolCall(_) => step("tool", "ComputerUse", String::new()),
+        Tool::RecordScreenToolCall(_) => step("tool", "RecordScreen", String::new()),
+        Tool::PrManagementToolCall(_) => step("tool", "Git PR", String::new()),
+        Tool::WriteShellStdinToolCall(_) => step("tool", "Terminal", String::new()),
+        Tool::FetchToolCall(_) => step("tool", "Fetch", String::new()),
         Tool::AskQuestionToolCall(_) => step("tool", "Question", String::new()),
         Tool::SwitchModeToolCall(_) => step("tool", "Switch mode", String::new()),
         _ => step("tool", "Tool", String::new()),
@@ -1338,6 +1465,112 @@ mod tests {
     fn shown(transcript: &mut Transcript) -> Value {
         transcript.flush_markdown();
         serde_json::to_value(transcript.rows()).unwrap()
+    }
+
+    #[test]
+    fn work_log_opens_the_image_grok_build_generated_without_copying_inline_data() {
+        use pb::generate_image_result::Result as Image;
+        let generated = |result| pb::ToolCall {
+            tool: Some(Tool::GenerateImageToolCall(pb::GenerateImageToolCall {
+                result: Some(pb::GenerateImageResult {
+                    result: Some(result),
+                }),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let mut transcript = Transcript::default();
+        let path = r"E:\project\.creator\temp\preview.png";
+        transcript.apply(ran(
+            "picture",
+            generated(Image::Success(pb::GenerateImageSuccess {
+                file_path: path.into(),
+                image_data: "private-inline-image".into(),
+            })),
+        ));
+        transcript.apply(ran(
+            "failed",
+            generated(Image::Error(pb::GenerateImageError {
+                error: "generation failed".into(),
+            })),
+        ));
+        let rows = shown(&mut transcript);
+        assert_eq!(rows[0]["tool"]["path"], path);
+        assert_eq!(rows[0]["tool"]["title"], "GenerateImage");
+        assert!(!rows.to_string().contains("private-inline-image"));
+        assert_eq!(rows[1]["status"], "error");
+        assert!(rows[1]["tool"].get("path").is_none());
+    }
+
+    #[test]
+    fn work_log_names_cursor_actions_that_would_otherwise_share_the_generic_tool_icon() {
+        for (tool, title) in [
+            (
+                Tool::GenerateImageToolCall(Default::default()),
+                "GenerateImage",
+            ),
+            (Tool::ComputerUseToolCall(Default::default()), "ComputerUse"),
+            (Tool::ReadLintsToolCall(Default::default()), "ReadLints"),
+            (Tool::ReadTodosToolCall(Default::default()), "Todos"),
+            (Tool::PrManagementToolCall(Default::default()), "Git PR"),
+            (
+                Tool::WriteShellStdinToolCall(Default::default()),
+                "Terminal",
+            ),
+        ] {
+            assert_eq!(view(&tool).title, title);
+        }
+    }
+
+    #[test]
+    fn work_log_identifies_mcp_discovery_authentication_and_rejected_calls() {
+        for tool in [
+            Tool::ListMcpResourcesToolCall(Default::default()),
+            Tool::ReadMcpResourceToolCall(Default::default()),
+            Tool::GetMcpToolsToolCall(Default::default()),
+            Tool::McpAuthToolCall(Default::default()),
+        ] {
+            assert_eq!(view(&tool).kind, "mcp");
+        }
+        let call = Tool::McpToolCall(pb::McpToolCall {
+            result: Some(pb::McpToolResult {
+                result: Some(pb::mcp_tool_result::Result::Rejected(Default::default())),
+            }),
+            ..Default::default()
+        });
+        assert!(failed(&call));
+    }
+
+    #[test]
+    fn work_log_distinguishes_cursor_mcp_from_shell_and_keeps_only_the_unified_edit() {
+        let mcp = view(&Tool::McpToolCall(pb::McpToolCall {
+            args: Some(pb::McpArgs {
+                tool_name: "lookup".into(),
+                provider_identifier: "docs".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+        assert_eq!(
+            (mcp.kind, mcp.title.as_str(), mcp.detail.as_str()),
+            ("mcp", "lookup", "docs")
+        );
+        let edit = view(&Tool::EditToolCall(pb::EditToolCall {
+            args: Some(pb::EditArgs {
+                path: "app.rs".into(),
+                ..Default::default()
+            }),
+            result: Some(pb::EditResult {
+                result: Some(pb::edit_result::Result::Success(pb::EditSuccess {
+                    diff_string: Some("@@ -2 +2 @@\n-old\n+new\n".into()),
+                    after_full_file_content: "unrelated source code".into(),
+                    ..Default::default()
+                })),
+            }),
+        }));
+        let json = serde_json::to_value(edit).unwrap();
+        assert_eq!(json["changes"][0]["diff"], "@@ -2 +2 @@\n-old\n+new\n");
+        assert!(!json.to_string().contains("unrelated source code"));
     }
 
     #[test]

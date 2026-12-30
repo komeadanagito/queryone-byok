@@ -38,12 +38,16 @@ test("the demo returns a quota list before resolving the general agent snapshot"
 test("Codex shows a read-only auth.json preview beside its editable TOML", () => {
   const page = readFileSync(new URL("../src/features/agents/AgentProviderPage.tsx", import.meta.url), "utf8");
   assert.ok(page.includes("snapshot?.status.auth_preview"));
-  assert.ok(page.includes("loginOfficial"));
-  assert.ok(page.includes("openTerminalWithCommand"));
   assert.ok(/<textarea[^>]*aria-label="Codex auth.json"[^>]*readOnly/.test(page));
   assert.ok(page.includes('aria-label="Codex config.toml"'));
 });
 
+test("official sign-in stays inside account management and keeps saved auth files reachable", () => {
+  const page = readFileSync(new URL("../src/features/agents/AgentProviderPage.tsx", import.meta.url), "utf8");
+  assert.equal(page.includes("openTerminalWithCommand"), false);
+  assert.ok(page.includes("<AccountManager"));
+  assert.ok(page.includes("setAuthProfileModalOpen(true)"));
+});
 
 test('plugin configuration is embedded in agent pages instead of a standalone destination', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');

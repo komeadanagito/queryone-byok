@@ -20,6 +20,10 @@ export function formatRelativeTime(timestampMs: number | undefined | null, zh: b
   return zh ? `${months}mo` : `${months}mo`;
 }
 
+export function isImagePreview(path: string) {
+  return /\.(?:png|jpe?g|gif|webp)$/i.test(path);
+}
+
 export function workspaceTitle(ws: { id: string; title?: string | null } | null | undefined): string {
   if (!ws) return "";
   if (ws.title && ws.title.trim()) return ws.title.trim();

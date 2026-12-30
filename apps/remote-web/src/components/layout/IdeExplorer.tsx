@@ -1,5 +1,5 @@
 //! Navigates the workspace tree while retaining expanded folders across tool window switches.
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -10,23 +10,23 @@ import {
   Search,
 } from "lucide-react";
 import { useRemoteStore } from "~/transport/store";
-import { Popover, PopoverOption, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Popover, PopoverOption, PopoverTrigger } from "~/components/ui/popover";
+import { MenuPopup } from "./ide/MenuPopup";
 import { Entries } from "./Files";
 import { ToolButton, ToolHeader } from "./ide/ToolHeader";
 import { projectPath } from "./ide/changes";
-import { EntryDialog, InlineEntry, NewEntry } from "./ide/EntryDialog";
+import { EntryDialog, NewEntry } from "./ide/EntryDialog";
 import { TreeMenu } from "./ide/TreeMenu";
-import { parentOf, replacePath, type EntryAction } from "./ide/entryPaths";
+import { folderOf, parentOf, replacePath, type Entry, type EntryAction } from "./ide/entryPaths";
 import type { useDocuments } from "./ide/useDocuments";
-
-type CreateAction = Extract<EntryAction, { folder: string }>;
-type ExistingEntryAction = Extract<EntryAction, { path: string }>;
 
 export function IdeExplorer({
   name,
   entries,
   root,
   path,
+  selection,
+  select,
   open,
   zh,
   hide,
@@ -37,20 +37,31 @@ export function IdeExplorer({
   entries: ReturnType<typeof useDocuments>["entries"];
   root: string;
   path: string;
+  selection?: Entry;
+  select: (entry: Entry) => void;
   open: (file: string) => void;
   zh: boolean;
   hide: () => void;
   find: () => void;
   native: boolean;
 }) {
-  const [action, setAction] = useState<ExistingEntryAction>();
-  const [creating, setCreating] = useState<CreateAction>();
-  const [createError, setCreateError] = useState("");
-  const [createBusy, setCreateBusy] = useState(false);
-  const [folder, setFolder] = useState("");
+  const [action, setAction] = useState<EntryAction>();
   const [expanded, setExpanded] = useState(new Set([""]));
   const [epoch, setEpoch] = useState(0);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<"project" | "new">();
+  const newFrom = useRef<HTMLButtonElement | boolean>(true);
+  const selected = selection?.path ?? path;
+  const inline = action?.kind === "file" || action?.kind === "directory";
+  function start(action: EntryAction) {
+    newFrom.current = false;
+    if (action.kind === "file" || action.kind === "directory") {
+      const next = new Set(expanded).add("");
+      for (let dir = action.folder; dir; dir = parentOf(dir)) next.add(dir);
+      setExpanded(next);
+    }
+    select("folder" in action ? { path: action.folder, directory: true } : action);
+    setAction(action);
+  }
   const [focusPath, setFocusPath] = useState<string>();
   const status = useRemoteStore((s) => s.gitStatus);
   const modified = useMemo(() => {
@@ -69,10 +80,7 @@ export function IdeExplorer({
   function toggle(folder: string) {
     const next = new Set(expanded);
     if (!next.delete(folder)) next.add(folder);
-    else if (creating?.folder === folder) {
-      setCreating(undefined);
-      setCreateError("");
-    }
+    else if (inline && (!folder || action.folder === folder || action.folder.startsWith(folder + "/"))) setAction(undefined);
     setExpanded(next);
   }
   const reveal = useCallback((element: HTMLButtonElement | null) => {
@@ -95,111 +103,84 @@ export function IdeExplorer({
     setEpoch((n) => n + 1);
     void useRemoteStore.getState().refreshGit();
   }
-  function start(next: EntryAction) {
-    setCreateError("");
-    setCreateBusy(false);
-    if ("folder" in next) {
-      setAction(undefined);
-      setCreating(next);
-    } else {
-      setCreating(undefined);
-      setAction(next);
-    }
-  }
-  function changed(next: string, directory: boolean, source?: EntryAction) {
+  function changed(next: string, directory: boolean) {
     setAction(undefined);
-    setCreating(undefined);
-    const entryAction = source ?? action;
-    if (!entryAction || useRemoteStore.getState().place?.workspace !== root) return;
-    if ("folder" in entryAction) {
-      const folders = new Set(expanded).add("").add(entryAction.folder);
+    if (!action || useRemoteStore.getState().place?.workspace !== root) return;
+    if ("folder" in action) {
+      const folders = new Set(expanded).add("").add(action.folder);
       if (directory) {
         folders.add(next);
         setFocusPath(next);
       } else open(next);
       setExpanded(folders);
     } else {
-      const move = (file: string) => replacePath(file, entryAction.path, next);
+      const move = (file: string) => replacePath(file, action.path, next);
       setExpanded(new Set([...expanded].map(move)));
-      setFolder(next ? move(folder) : parentOf(entryAction.path));
+      if (!next) select({ path: parentOf(action.path), directory: true });
       if (next) setFocusPath(next);
     }
     refresh();
   }
-  function create(name: string) {
-    if (!creating || createBusy) return;
-    const next = name.trim();
-    const invalid = zh ? "请输入有效的单个文件或文件夹名称" : "Enter one valid file or folder name";
-    const duplicate = zh ? "该名称已存在" : "An entry with this name already exists";
-    if (!next || /[\\/:]/.test(next) || [".", "..", ".git"].includes(next.toLowerCase())) {
-      setCreateError(invalid);
-      return;
-    }
-    const destination = creating.folder ? creating.folder + "/" + next : next;
-    if (entries.state(destination).open) {
-      setCreateError(duplicate);
-      return;
-    }
-    const host = window.frameElement;
-    if (!host) return;
-    setCreateBusy(true);
-    const directory = creating.kind === "directory";
-    const resolve = (ok: boolean, reason = "") => {
-      setCreateBusy(false);
-      if (!ok) {
-        if (reason.includes("already exists")) setCreateError(duplicate);
-        else if (reason.includes("invalid project entry name")) setCreateError(invalid);
-        else
-          setCreateError(
-            zh
-              ? (directory ? "新建文件夹" : "新建文件") + "失败，请检查名称和目录权限"
-              : "Could not create this entry. Check the name and permissions.",
-          );
-        return;
-      }
-      changed(destination, directory, creating);
-    };
-    host.dispatchEvent(
-      new CustomEvent("workspace-tool", {
-        detail: { action: "create", value: { root, folder: creating.folder, name: next, directory, resolve } },
-      }),
-    );
-  }
+  const editor = action && (
+    <EntryDialog
+      root={root}
+      action={action}
+      entries={entries}
+      zh={zh}
+      dismiss={() => {
+        setFocusPath(selected);
+        setAction(undefined);
+      }}
+      changed={changed}
+    />
+  );
   const title = (
-    <Popover open={menu} onOpenChange={setMenu}>
+    <Popover open={menu === "project"} onOpenChange={(open) => setMenu(open ? "project" : undefined)}>
       <PopoverTrigger className="flex items-center gap-1" aria-label={zh ? "项目操作" : "Project actions"}>
         {zh ? "项目" : "Project"}
         <ChevronDown size={13} />
       </PopoverTrigger>
-      <PopoverPopup className="w-48">
+      <MenuPopup className="ide-new-menu w-48">
         <PopoverOption
           label={zh ? "打开项目…" : "Open Project…"}
           onClick={() => {
-            setMenu(false);
+            setMenu(undefined);
             useRemoteStore.getState().setAddProjectOpen(true);
           }}
         />
         <PopoverOption
           label={zh ? "转到文件" : "Go to File"}
           onClick={() => {
-            setMenu(false);
+            setMenu(undefined);
             find();
           }}
         />
         <PopoverOption
           label={zh ? "刷新项目" : "Refresh project"}
           onClick={() => {
-            setMenu(false);
+            setMenu(undefined);
             refresh();
           }}
         />
-      </PopoverPopup>
+      </MenuPopup>
     </Popover>
   );
   return (
     <>
       <ToolHeader title={title} zh={zh} hide={hide}>
-        {native && <NewEntry zh={zh} folder={folder} start={start} />}
+        {native && (
+          <NewEntry
+            zh={zh}
+            folder={selection ? folderOf(selection) : parentOf(path)}
+            start={start}
+            open={menu === "new"}
+            returnFocus={() => newFrom.current}
+            toggle={(open) => {
+              if (open) newFrom.current = true;
+              setMenu(open ? "new" : undefined);
+            }}
+          />
+        )}
         <ToolButton icon={Search} title={zh ? "转到文件" : "Go to File"} run={find} />
         <ToolButton
           icon={Crosshair}
@@ -212,24 +193,35 @@ export function IdeExplorer({
           title={zh ? "全部折叠" : "Collapse all"}
           run={() => {
             setExpanded(new Set());
-            setFolder("");
-            setCreating(undefined);
-            setCreateError("");
+            setAction(undefined);
+            select({ path: "", directory: true });
           }}
         />
         <ToolButton icon={RefreshCw} title={zh ? "刷新项目" : "Refresh project"} run={refresh} />
       </ToolHeader>
-      <TreeMenu root={root} native={native} zh={zh} selectFolder={setFolder} start={start}>
+      <TreeMenu
+        root={root}
+        native={native}
+        zh={zh}
+        select={select}
+        start={start}
+        showNew={(row) => {
+          newFrom.current = row;
+          setMenu("new");
+        }}
+      >
         {(context) => (
           <div>
             <button
               data-entry=""
+              ref={focusPath === "" ? reveal : undefined}
+              aria-current={selection?.path === ""}
               data-context={context === ""}
               title={root}
               aria-expanded={expanded.has("")}
               onClick={() => toggle("")}
             >
-              <ChevronRight size={13} className={expanded.has("") ? "rotate-90" : ""} />
+              <ChevronRight size={16} className={expanded.has("") ? "rotate-90" : ""} />
               <Folder size={16} />
               <b>{name}</b>
               <small>{root}</small>
@@ -239,7 +231,7 @@ export function IdeExplorer({
                 <Entries
                   directory=""
                   nav={{
-                    path,
+                    path: selected,
                     select: open,
                     zh,
                     tree: {
@@ -249,27 +241,8 @@ export function IdeExplorer({
                       reveal,
                       focusPath,
                       context,
-                      epoch,
-                      create: creating
-                        ? {
-                            folder: creating.folder,
-                            node: (
-                              <InlineEntry
-                                kind={creating.kind}
-                                folder={creating.folder}
-                                zh={zh}
-                                busy={createBusy}
-                                error={createError}
-                                submit={create}
-                                resetError={() => setCreateError("")}
-                                cancel={() => {
-                                  setCreating(undefined);
-                                  setCreateError("");
-                                }}
-                              />
-                            ),
-                          }
-                        : undefined,
+                      epoch: epoch + entries.epoch,
+                      create: inline ? { folder: action.folder, node: editor } : undefined,
                     },
                   }}
                 />
@@ -278,19 +251,7 @@ export function IdeExplorer({
           </div>
         )}
       </TreeMenu>
-      {action && (
-        <EntryDialog
-          root={root}
-          action={action}
-          entries={entries}
-          zh={zh}
-          dismiss={() => {
-            if ("path" in action) setFocusPath(action.path);
-            setAction(undefined);
-          }}
-          changed={changed}
-        />
-      )}
+      {!inline && editor}
     </>
   );
 }

@@ -1,8 +1,10 @@
 //! Displays searchable Git paths and line-numbered unified patches.
-import { ChevronRight, FileCode2, Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { LineNumber, selectCode, type Source } from "../layout/sourceComments";
 import { code } from "../CodeLine";
-import { useState, memo } from "react";
+import { IdeFile } from "../layout/IdeFile";
+import { readPatch } from "./patch";
+import { Fragment, useState, memo } from "react";
 import type { GitFileStatus } from "~/lib/protocol";
 import { useRemoteStore } from "~/transport/store";
 
@@ -76,7 +78,7 @@ function Folder({
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-1 py-1.5 text-left hover:bg-secondary aria-pressed:bg-secondary"
             onClick={() => void load(f.path)}
           >
-            <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
+            <IdeFile path={f.path} />
             <span className="flex-1 truncate">{f.path.split("/").pop()}</span>
             <Counts files={[f]} />
             <span className="text-[10px] text-muted-foreground">{f.status}</span>
@@ -139,78 +141,47 @@ export const UnifiedDiffView = memo(function UnifiedDiffView({
   emptyLabel: string;
 }) {
   if (!diff.trim()) return <div className="m-auto text-xs text-muted-foreground">{emptyLabel}</div>;
-  let file = path ?? "";
-  let old = 0,
-    next = 0,
-    hunk = false;
-  const lines = diff.split("\n");
+  const { rows } = readPatch(diff, path ?? "");
   return (
     <div onMouseUp={selectCode} className="min-h-0 flex-1 select-text overflow-auto">
       <div className="w-max min-w-full font-mono text-[12px] leading-[21px] whitespace-pre">
-        {lines.map((line, i) => {
-          if (line.startsWith("diff --git ")) {
-            old = next = 0;
-            hunk = false;
-            if (path) return null;
-            file = line.split(" b/").pop() ?? "";
+        {rows.map((row, i) => {
+          if (row.kind === "file") {
             return (
-              <div key={i} className="border-y bg-muted px-3 py-1 font-sans font-medium">
-                {line.split(" b/").pop()}
+              <div key={i} className="flex items-center gap-2 border-y bg-muted px-3 py-1.5 font-sans font-medium">
+                <IdeFile path={row.text} />
+                {row.text}
               </div>
             );
           }
-          const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
-          if (match) {
-            const gap = Number(match[2]) - (next || 1);
-            old = Number(match[1]);
-            next = Number(match[2]);
-            hunk = true;
-            return gap > 0 ? (
-              <div
-                key={i}
-                className="mx-2 my-1 rounded bg-secondary px-3 py-1 font-sans text-muted-foreground"
-              >
-                {zh ? gap + " 行未修改" : gap + " unchanged lines"}
-              </div>
-            ) : null;
+          if (row.kind !== "line" || row.number === undefined) {
+            return <div key={i} className="px-3 text-muted-foreground">{row.text}</div>;
           }
-          if (!line || (!hunk && /^(index |--- |\+\+\+ )/.test(line))) return null;
-          const sign = line[0];
-          if (!hunk || !["+", "-", " "].includes(sign!))
-            return (
-              <div key={i} className="px-3 text-muted-foreground">
-                {line}
-              </div>
-            );
-          const number = sign === "-" ? old : next;
-          if (sign !== "+") old++;
-          if (sign !== "-") next++;
+          const { sign, gap, file, text } = row;
           const source: Source = {
             kind: "diff",
             path: file,
-            line: number,
+            line: row.number,
             side: sign === "-" ? "old" : "new",
           };
           return (
-            <div
-              key={i}
-              data-review-line={JSON.stringify(source)}
-              className={sign === "+" ? "bg-diff-addition" : sign === "-" ? "bg-diff-deletion" : ""}
-            >
-              <LineNumber source={source} text={line.slice(1)} zh={zh} />
-              <span
-                className={
-                  sign === "+"
-                    ? "text-diff-addition-foreground"
-                    : sign === "-"
-                      ? "text-diff-deletion-foreground"
-                      : ""
-                }
+            <Fragment key={i}>
+              {gap > 0 && (
+                <div className="border-y border-border/70 bg-muted/55 px-3 py-1 font-sans text-muted-foreground select-none">
+                  {zh ? gap + " 行未修改" : gap + " unchanged lines"}
+                </div>
+              )}
+              <div
+                data-review-line={JSON.stringify(source)}
+                className={sign === "+" ? "bg-diff-addition" : sign === "-" ? "bg-diff-deletion" : ""}
               >
-                {sign}{" "}
-              </span>
-              {code(line.slice(1), file)}
-            </div>
+                <LineNumber source={source} text={text} zh={zh} />
+                <span className={sign === "+" ? "text-diff-addition-foreground" : sign === "-" ? "text-diff-deletion-foreground" : ""}>
+                  {sign}{" "}
+                </span>
+                {code(text, file)}
+              </div>
+            </Fragment>
           );
         })}
       </div>

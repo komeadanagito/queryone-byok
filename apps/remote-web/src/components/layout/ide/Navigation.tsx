@@ -5,8 +5,11 @@ import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import { workspaceShortcut } from "~/lib/platform";
 import { useRemoteStore } from "~/transport/store";
 import { IdeFile } from "../IdeFile";
+import { SymbolIcon } from "./language/LanguageDialogs";
+import type { Target } from "./language/locations";
 
 export type Finder = "everywhere" | "files" | "recent";
+type Category = "all" | "files" | "symbols" | "actions";
 export type Action = { title: string; icon: LucideIcon; run: () => void; shortcut?: string };
 
 function titles(zh: boolean) {
@@ -46,6 +49,8 @@ export function Welcome({
 }
 
 export function FileFinder({
+  searchSymbols,
+  go,
   mode,
   recent,
   open,
@@ -58,23 +63,36 @@ export function FileFinder({
   open: (file: string) => void;
   dismiss: () => void;
   actions: Action[];
+  searchSymbols?: (term: string) => Promise<Target[]>;
+  go?: (target: Target) => void;
   zh: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<string[]>([]);
+  const [symbols, setSymbols] = useState<Target[]>([]);
   const [pending, setPending] = useState(false);
+  const [category, setCategory] = useState<Category>("all");
+  const categories: [Category, string][] = [
+    ["all", zh ? "全部" : "All"],
+    ["files", zh ? "文件" : "Files"],
+    ["symbols", zh ? "符号" : "Symbols"],
+    ["actions", zh ? "操作" : "Actions"],
+  ];
   const [selected, setSelected] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
-  const search = mode !== "recent" && !!needle;
+  const showFiles = category === "all" || category === "files";
+  const showSymbols = mode === "everywhere" && (category === "all" || category === "symbols");
+  const search = mode !== "recent" && !!needle && showFiles;
   const title = titles(zh)[mode];
 
   useEffect(() => {
     if (!search) return;
     let live = true;
     const timer = setTimeout(async () => {
-      const files = await useRemoteStore.getState().searchProjectFiles(query.trim());
+      const term = query.trim();
+      const files = await useRemoteStore.getState().searchProjectFiles(term);
       if (!live) return;
       setMatches(files.filter((file) => file.kind !== "directory").map((file) => file.path));
       setPending(false);
@@ -85,16 +103,47 @@ export function FileFinder({
       clearTimeout(timer);
     };
   }, [query, search]);
-  const paths = search ? matches : recent.filter((path) => path.toLowerCase().includes(needle));
+  useEffect(() => {
+    if (!needle || !searchSymbols || !showSymbols) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void searchSymbols(query.trim()).then((list) => {
+        if (live) setSymbols(list);
+      });
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [needle, searchSymbols, showSymbols, query]);
+  const paths = !showFiles
+    ? []
+    : search
+      ? matches
+      : recent.filter((path) => path.toLowerCase().includes(needle));
+  const visibleSymbols = showSymbols ? symbols : [];
   const tools =
-    mode === "everywhere" ? actions.filter((action) => action.title.toLowerCase().includes(needle)) : [];
-  const total = paths.length + tools.length;
+    mode === "everywhere" && (category === "all" || category === "actions")
+      ? actions.filter((action) => action.title.toLowerCase().includes(needle))
+      : [];
+  const total = paths.length + visibleSymbols.length + tools.length;
+  function switchCategory(next: Category) {
+    setCategory(next);
+    setSelected(0);
+    input.current?.focus();
+  }
   useEffect(() => {
     list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }, [selected, total]);
   function choose(index: number) {
     const path = paths[index];
-    const action = tools[index - paths.length];
+    const target = visibleSymbols[index - paths.length];
+    const action = tools[index - paths.length - visibleSymbols.length];
+    if (target) {
+      dismiss();
+      go?.(target);
+      return;
+    }
     if (!path && !action) return;
     dismiss();
     if (path) open(path);
@@ -108,7 +157,31 @@ export function FileFinder({
       }}
     >
       <DialogPopup aria-label={title} className="ide-finder" initialFocus={input} finalFocus={false}>
-        <div className="flex items-center gap-2 border-b px-3 py-2.5">
+        {mode === "everywhere" && (
+          <div role="tablist" aria-label={title} className="ide-filter-tabs">
+            {categories.map(([id, text], i) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={id === category}
+                tabIndex={id === category ? 0 : -1}
+                onKeyDown={(event) => {
+                  const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                  if (!step) return;
+                  event.preventDefault();
+                  const next = (i + step + categories.length) % categories.length;
+                  setCategory(categories[next][0]);
+                  setSelected(0);
+                  event.currentTarget.parentElement?.querySelectorAll("button")[next].focus();
+                }}
+                onClick={() => switchCategory(id)}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="ide-finder-input flex items-center gap-2 border-b">
           <Search size={17} />
           <input
             ref={input}
@@ -123,11 +196,19 @@ export function FileFinder({
               setSelected(0);
               if (value.trim().toLowerCase() !== needle) {
                 setMatches([]);
+                setSymbols([]);
                 setPending(mode !== "recent" && !!value.trim());
               }
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
+              if (mode === "everywhere" && e.key === "Tab" && e.ctrlKey) {
+                e.preventDefault();
+                const i = categories.findIndex(([id]) => id === category);
+                switchCategory(
+                  categories[(i + (e.shiftKey ? -1 : 1) + categories.length) % categories.length][0],
+                );
+              }
               if (e.key === "Enter") {
                 e.preventDefault();
                 choose(selected);
@@ -150,12 +231,24 @@ export function FileFinder({
               <small className="truncate">{file.slice(0, file.lastIndexOf("/") + 1)}</small>
             </button>
           ))}
+          {visibleSymbols.map((target, i) => (
+            <button
+              key={"symbol" + i}
+              role="option"
+              aria-selected={selected === i + paths.length}
+              onClick={() => choose(i + paths.length)}
+            >
+              <SymbolIcon kind={target.kind} />
+              <span className="truncate">{target.label}</span>
+              <small className="truncate">{target.path}</small>
+            </button>
+          ))}
           {tools.map(({ title, icon: Icon, shortcut }, i) => (
             <button
               key={title}
               role="option"
-              aria-selected={selected === i + paths.length}
-              onClick={() => choose(i + paths.length)}
+              aria-selected={selected === i + paths.length + visibleSymbols.length}
+              onClick={() => choose(i + paths.length + visibleSymbols.length)}
             >
               <Icon size={15} />
               {title}
@@ -164,17 +257,21 @@ export function FileFinder({
           ))}
           {!total && (
             <p className="py-6 text-center text-muted-foreground">
-              {pending
+              {pending && showFiles
                 ? zh
                   ? "正在搜索…"
                   : "Searching…"
-                : !needle
+                : category === "symbols" && !needle
                   ? zh
-                    ? "还没有最近打开的文件"
-                    : "No recent files"
-                  : zh
-                    ? "没有匹配项"
-                    : "No matches"}
+                    ? "输入符号名称"
+                    : "Enter a symbol name"
+                  : !needle
+                    ? zh
+                      ? "还没有最近打开的文件"
+                      : "No recent files"
+                    : zh
+                      ? "没有匹配项"
+                      : "No matches"}
             </p>
           )}
         </div>

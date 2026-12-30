@@ -3,6 +3,8 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { workspaceShortcut } from "~/lib/platform";
 import { entryLabels } from "./EntryDialog";
+import { PythonIcon } from "../IdeFile";
+import { FilePlus2, FolderPlus, Copy, Link2, SquarePen, Trash2 } from "lucide-react";
 import { clipboardPath, folderOf, type Entry, type EntryAction } from "./entryPaths";
 
 function move(e: KeyboardEvent<HTMLDivElement>) {
@@ -50,14 +52,16 @@ export function TreeMenu({
   root,
   native,
   zh,
-  selectFolder,
-  start,
+  select,
+  showNew,
+  start: startAction,
   children,
 }: {
   root: string;
   native: boolean;
   zh: boolean;
-  selectFolder: (folder: string) => void;
+  select: (entry: Entry) => void;
+  showNew: (row: HTMLButtonElement) => void;
   start: (action: EntryAction) => void;
   children: (context?: string) => ReactNode;
 }) {
@@ -66,6 +70,12 @@ export function TreeMenu({
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const chord = useRef(0);
   const labels = entryLabels(zh);
+
+  function start(action: EntryAction) {
+    // An editor opened from the menu owns focus until it is dismissed.
+    returnFocus.current = null;
+    startAction(action);
+  }
 
   function copy(entry: Entry, relative: boolean) {
     const text = clipboardPath(root, entry.path, relative);
@@ -87,7 +97,10 @@ export function TreeMenu({
     if (["control", "meta", "shift", "alt"].includes(key)) return;
     const prefix = event.timeStamp < chord.current;
     chord.current = 0;
-    if (mod && key === "k" && !event.shiftKey && !event.altKey) {
+    if (!mod && event.altKey && !event.shiftKey && key === "insert") {
+      select(entry);
+      showNew(button);
+    } else if (mod && key === "k" && !event.shiftKey && !event.altKey) {
       chord.current = event.timeStamp + 2000;
     } else if (key === "c" && event.shiftKey && ((mod && prefix) || (!mod && event.altKey))) {
       copy(entry, mod);
@@ -112,19 +125,22 @@ export function TreeMenu({
         returnFocus.current =
           element instanceof Element ? element.closest<HTMLButtonElement>("button[data-entry]") : null;
         setTarget(entry);
-        selectFolder(folderOf(entry));
+        select(entry);
         setFailed(false);
       }}
     >
       <ContextMenu.Trigger
         className="ide-tree"
         onKeyDown={keyDown}
+        onFocusCapture={(event) => {
+          if (event.target.matches("button[data-entry]")) select(entryAt(event.target));
+        }}
         onBlur={() => {
           chord.current = 0;
         }}
         onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest("[data-inline-entry]")) return;
-          selectFolder(folderOf(entryAt(event.target)));
+          select(entryAt(event.target));
           setFailed(false);
         }}
       >
@@ -139,23 +155,31 @@ export function TreeMenu({
         <ContextMenu.Positioner className="z-50" collisionPadding={6}>
           <ContextMenu.Popup
             className="ide-tree-menu"
-            finalFocus={returnFocus}
+            finalFocus={() => returnFocus.current ?? false}
             aria-label={zh ? "文件操作" : "File actions"}
           >
             {target && (
               <>
                 <ContextMenu.Item onClick={() => start({ kind: "file", folder: folderOf(target) })}>
+                  <FilePlus2 />
                   {labels.file}…
                 </ContextMenu.Item>
                 <ContextMenu.Item onClick={() => start({ kind: "directory", folder: folderOf(target) })}>
+                  <FolderPlus />
                   {labels.directory}…
+                </ContextMenu.Item>
+                <ContextMenu.Item onClick={() => start({ kind: "python", folder: folderOf(target) })}>
+                  <PythonIcon />
+                  {labels.python}…
                 </ContextMenu.Item>
                 <ContextMenu.Separator />
                 <ContextMenu.Item onClick={() => copy(target, false)}>
+                  <Copy />
                   {zh ? "复制路径" : "Copy Path"}
                   <kbd>Shift+Alt+C</kbd>
                 </ContextMenu.Item>
                 <ContextMenu.Item onClick={() => copy(target, true)}>
+                  <Link2 />
                   {zh ? "复制相对路径" : "Copy Relative Path"}
                   <kbd>
                     {workspaceShortcut("K")} {workspaceShortcut("Shift+C")}
@@ -165,9 +189,11 @@ export function TreeMenu({
                   <>
                     <ContextMenu.Separator />
                     <ContextMenu.Item onClick={() => start({ kind: "rename", ...target })}>
+                      <SquarePen />
                       {labels.rename}…<kbd>F2</kbd>
                     </ContextMenu.Item>
                     <ContextMenu.Item onClick={() => start({ kind: "delete", ...target })}>
+                      <Trash2 />
                       {labels.delete}
                       <kbd>Delete</kbd>
                     </ContextMenu.Item>

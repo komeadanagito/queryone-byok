@@ -755,6 +755,9 @@ fn handle_claude_event(
                     .to_owned()
             });
             let mut guard = shared.lock();
+            guard
+                .transcript
+                .work_duration(event["duration_ms"].as_u64(), 0);
             guard.finish_turn(error);
         }
         "control_request" => {
@@ -1147,15 +1150,20 @@ fn claude_tool_view(name: &str, input: &Value) -> (ToolView, Vec<Todo>) {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            (
-                ToolView {
-                    kind: "edit",
-                    title: short_name(&path, "Edit"),
-                    path,
-                    ..ToolView::default()
-                },
-                Vec::new(),
-            )
+            let mut tool = ToolView {
+                kind: "edit",
+                title: short_name(&path, "Edit"),
+                ..ToolView::default()
+            };
+            if let Some(edits) = input["edits"].as_array() {
+                for edit in edits {
+                    tool.replacement(&path, edit);
+                }
+            } else {
+                tool.replacement(&path, input);
+            }
+            tool.path = path;
+            (tool, Vec::new())
         }
         "Glob" | "Grep" | "WebSearch" => (
             ToolView {
@@ -1199,14 +1207,15 @@ fn claude_tool_view(name: &str, input: &Value) -> (ToolView, Vec<Todo>) {
                 todos,
             )
         }
-        _ => (
-            ToolView {
+        _ => {
+            let mut tool = ToolView {
                 kind: "tool",
                 title: name.to_owned(),
                 ..ToolView::default()
-            },
-            Vec::new(),
-        ),
+            };
+            tool.identify_mcp();
+            (tool, Vec::new())
+        }
     }
 }
 
@@ -1693,6 +1702,26 @@ mod tests {
         assert_eq!(cached.len(), 3);
         assert_eq!(cached[0]["id"], "low");
         assert_eq!(cached[2]["id"], "high");
+    }
+
+    #[test]
+    fn work_log_identifies_claude_mcp_and_marks_edits_without_file_line_offsets_as_fragments() {
+        let (mcp, _) = claude_tool_view("mcp__docs__lookup", &json!({"secret":"ignored"}));
+        assert_eq!(
+            (mcp.kind, mcp.title.as_str(), mcp.detail.as_str()),
+            ("mcp", "lookup", "docs")
+        );
+        let (edit, _) = claude_tool_view(
+            "Edit",
+            &json!({
+                "file_path":"lib/app.ts", "old_string":"one\nold\nthree", "new_string":"one\nnew\nthree"
+            }),
+        );
+        let json = serde_json::to_value(edit).unwrap();
+        let file = &json["changes"][0];
+        assert_eq!(file["fragment"], true);
+        assert!(file["diff"].as_str().unwrap().contains("-old\n+new"));
+        assert_eq!(file["path"], "lib/app.ts");
     }
 
     #[test]
