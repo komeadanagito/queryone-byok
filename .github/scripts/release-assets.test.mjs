@@ -24,3 +24,17 @@ test("all desktop update channels are prepared before publication",()=>{
  const prepare=workflow.split("gh release edit")[0];
  for(const name of ["portable-latest.json","latest.json","update.json"])assert.ok(prepare.includes("/"+name),name);
 });
+
+test("desktop releases cannot skip or reuse stable versions", async () => {
+  const { isNextVersion } = await import("./release-sequence.mjs");
+  assert.ok(isNextVersion("v1.0.4", "1.0.5"));
+  assert.ok(isNextVersion("v1.0.4", "1.1.0"));
+  assert.ok(isNextVersion("v1.0.4", "2.0.0"));
+  for (const version of ["1.0.4", "1.0.3", "1.0.9", "1.2.0", "2.0.1"]) {
+    assert.equal(isNextVersion("v1.0.4", version), false);
+  }
+  assert.ok(isNextVersion("v1.0.4", "1.0.5-beta.1"));
+  assert.ok(isNextVersion("v1.0.5-beta.1", "1.0.5"));
+  assert.ok(isNextVersion("v1.0.5-beta.1", "1.0.5-beta.2"));
+  assert.equal(isNextVersion("v1.0.5-beta.1", "1.0.5-beta.3"), false);
+});

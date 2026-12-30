@@ -69,6 +69,8 @@ jobs:
             echo "Version ${VERSION} is already published; nothing to do."
             echo "should_publish=false" >> "${GITHUB_OUTPUT}"
           else
+            latest=$(gh release view --json tagName --jq .tagName)
+            node .github/scripts/release-sequence.mjs "$latest" "$VERSION"
             echo "should_publish=true" >> "${GITHUB_OUTPUT}"
           fi
 

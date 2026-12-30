@@ -56,7 +56,7 @@ The two listed Proto files are required build inputs and must be committed. Keep
 ## Prepare and validate
 
 1. Inspect `git status`, fetch `origin/main`, and preserve unrelated user changes. Confirm the release commit is based on the current remote head.
-2. Choose stable or beta numbering explicitly. Update the desktop version in both manifests and lockfiles; do not change the independent `cursor-server` version merely to release the desktop app.
+2. The rebuilt desktop series continues from v1.0.4. Use the next patch after GitHub Latest unless the owner requests a minor, major, or beta release. Never infer the next number from old commits, local builds, cancelled runs or the highest tag. Before pushing, run `node .github/scripts/release-sequence.mjs "$(gh release view --json tagName --jq .tagName)" "$VERSION"` with the unprefixed candidate. Stop on a mismatch. Choose stable or beta numbering explicitly. Update the desktop version in both manifests and lockfiles; do not change the independent `cursor-server` version merely to release the desktop app.
 3. Confirm the updater public key in `tauri.conf.json` matches `.tauri/cursor-byok.key.pub` without exposing the private key.
 4. Confirm `TAURI_SIGNING_PRIVATE_KEY` exists in GitHub Actions. `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` must be absent when the local key has no password.
 5. Confirm neither the intended tag nor Release already exists.

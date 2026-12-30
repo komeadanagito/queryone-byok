@@ -3,7 +3,7 @@
   "displayName": "BYOK Workspace Symbols",
   "description": "Semantic code search, symbol definitions and references from the active local or SSH workspace.",
   "publisher": "cursor-byok",
-  "version": "1.0.14",
+  "version": "1.0.5",
   "license": "AGPL-3.0-or-later",
   "engines": {
     "vscode": "^1.93.0"
