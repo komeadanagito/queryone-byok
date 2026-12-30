@@ -18,6 +18,7 @@ import {
 } from "~/components/overlays/Dialogs";
 import { GateScreen, ToastHost } from "~/components/overlays/GateAndToasts";
 import { Spinner } from "~/components/ui/primitives";
+import { ideProject } from "~/lib/ideLaunch";
 import { applyThemeToDom } from "~/lib/theme";
 import { useMobileStore } from "~/transport/mobileStore";
 import { isDesktopEmbed } from "~/transport/link";
@@ -27,6 +28,7 @@ const ProjectIde = lazy(() => import("~/components/layout/ProjectIde").then(m =>
 
 export function App() {
   const root = useRemoteStore((s) => s.place?.workspace);
+  const [pendingFile, setPendingFile] = useState<{root: string; file: string} | null>(null);
   const [ideOpen, setIdeOpen] = useState(false);
   const ide = ideOpen && !!root && !root.startsWith("ssh://");
   const gate = useRemoteStore((s) => s.gate);
@@ -45,10 +47,29 @@ export function App() {
     function followSidebar() {
       const [route, query] = host.location.hash.split("?");
       if (route !== "#/remote/agent") return;
-      const id = new URLSearchParams(query).get("session");
+      const params = new URLSearchParams(query);
+      const store = useRemoteStore.getState();
+      const target = ideProject(params, store.place?.workspace, store.overview?.workspaces.map(w => w.id) ?? []);
+      if (target) {
+        // Consume once before registration can publish another overview.
+        host.history.replaceState(host.history.state, "", route);
+        const { root, file } = target;
+        setPendingFile(root && file ? { root, file } : null);
+        store.setDiffPanelOpen(false);
+        setIdeOpen(true);
+        if (!root) {
+          store.setAddProjectOpen(true);
+        } else if (store.place?.workspace !== root) {
+          const project = store.overview?.workspaces.find(w => w.id === root);
+          if (!project) void store.addProject(root);
+          else if (project.chats[0]) store.selectSession(project.chats[0].id);
+          else store.startDraft(root);
+        }
+        return;
+      }
+      const id = params.get("session");
       if (!id || !overview?.workspaces.some(w => w.chats.some(c => c.id === id))) return;
       host.history.replaceState(host.history.state, "", route);
-      const store = useRemoteStore.getState();
       if (store.place?.kind !== "session" || store.place.session !== id) store.selectSession(id);
       window.dispatchEvent(new Event("ide-reveal-chat"));
     }
@@ -157,7 +178,7 @@ export function App() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {!ide && <WorkspaceHeader onOpenIde={() => { useRemoteStore.getState().setDiffPanelOpen(false); setIdeOpen(true); }} />}
             <div className={ide ? "ide-window relative flex min-h-0 min-w-0 flex-1 overflow-hidden" : "flex min-h-0 min-w-0 flex-1 overflow-hidden"}>
-              {ide && root && <Suspense fallback={null}><ProjectIde root={root} zh={locale === "zh"} exit={() => setIdeOpen(false)} /></Suspense>}
+              {ide && root && <Suspense fallback={null}><ProjectIde root={root} pendingFile={pendingFile?.root === root ? pendingFile : null} onFileOpened={() => setPendingFile(null)} zh={locale === "zh"} exit={() => setIdeOpen(false)} /></Suspense>}
               <ChatView />
               {!ide && <DiffPanel />}
               {!ide && <WorkspaceTools />}

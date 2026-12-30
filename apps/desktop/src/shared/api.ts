@@ -249,6 +249,7 @@ export interface TabSettings {
 }
 
 export interface DesktopSettings {
+  startup_page: "agent" | "ide" | "model-config";
   silent_start: boolean;
   show_dock_icon: boolean;
   /** The interface language the app reports; prompts the server writes into Cursor follow it. */

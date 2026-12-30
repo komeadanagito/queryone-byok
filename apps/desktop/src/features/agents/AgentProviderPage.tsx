@@ -46,9 +46,10 @@ import claudeDesktopIcon from "../../shared/assets/brand-icons/claude-desktop.pn
 import { addIcon, claudeIcon, editIcon, openAiIcon, openCodeIcon, refreshIcon, trashIcon } from "../../shared/ui/icons";
 import { useMessage } from "../../shared/ui/message";
 import { CliStatusBar } from "./CliStatusBar";
-import { PluginAddPanel, PluginSettingsPanel } from "../plugins/PluginResourcePanels";
+import { usePluginAccounts } from "../plugins/PluginAccounts";
 import { AccountManager } from "./accounts/AccountManager";
 import cliStyles from "./CliStatusBar.module.scss";
+import providerStyles from "../../shared/ui/ProviderCard.module.scss";
 import styles from "./AgentProviderPage.module.scss";
 
 const quotaCache = new Map<AgentId, Record<string, ProviderQuota>>();
@@ -335,7 +336,6 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
   const [draft, setDraft] = useState<UpsertAgentProviderInput | null>(null);
   const [editingProvider, setEditingProvider] = useState<AgentProvider | null>(null);
   const [deleting, setDeleting] = useState<AgentProvider | null>(null);
-  const [pluginAccountPanel, setPluginAccountPanel] = useState<{ plugin: PluginDescriptor; mode: "add" | "settings" } | null>(null);
   const [authProfileModalOpen, setAuthProfileModalOpen] = useState(false);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [discovering, setDiscovering] = useState(false);
@@ -411,6 +411,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
     () => filterVisiblePlugins(plugins),
     [plugins],
   );
+  const accounts = usePluginAccounts(visiblePlugins);
   const draftPluginId = draft?.plugin_id?.trim() ?? "";
   const draftIsPlugin = Boolean(draftPluginId);
   const draftPluginOptions = useMemo(
@@ -979,7 +980,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
         </Card>
       )}
 
-      <div className={styles.providerList}>
+      <div className={providerStyles.providerList}>
         {(snapshot?.providers ?? []).filter((provider) => !provider.plugin_id || visiblePlugins.some((plugin) => plugin.id === provider.plugin_id)).map((provider) => {
           const isPlugin = Boolean(provider.plugin_id?.trim());
           const pluginMeta = isPlugin ? visiblePlugins.find((p) => p.id === provider.plugin_id) ?? null : null;
@@ -1033,10 +1034,10 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
             return `${unit}${val}`;
           })();
           return (
-            <Card key={provider.id} className={styles.providerCard}>
+            <Card key={provider.id} className={providerStyles.providerCard}>
               <div className={styles.providerRow}>
-                <div className={styles.providerMain}>
-                  <span className={styles.providerIcon}>
+                <div className={providerStyles.providerMain}>
+                  <span className={providerStyles.providerIcon}>
                     {iconSrc ? (
                       <Icon src={iconSrc} size="1.25em" />
                     ) : provider.is_official ? (
@@ -1045,11 +1046,11 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                       <span className={styles.initialDot}>{initial}</span>
                     )}
                   </span>
-                  <div className={styles.providerCopy}>
-                    <div className={styles.providerTitleRow}>
+                  <div className={providerStyles.providerCopy}>
+                    <div className={providerStyles.providerTitleRow}>
                       <strong>{provider.name}</strong>
-                      {provider.is_official && <span className={styles.officialTag}>{t("官方")}</span>}
-                      {isPlugin && <span className={styles.officialTag}>{t("订阅插件")}</span>}
+                      {provider.is_official && <span className={providerStyles.officialTag}>{t("官方")}</span>}
+                      {isPlugin && <span className={providerStyles.officialTag}>{t("订阅插件")}</span>}
                       {quota?.status === "ok" && quota.plan_label && (
                         <span className={styles.planTag}>{quota.plan_label}</span>
                       )}
@@ -1172,16 +1173,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
                       {t("认证文件")}
                     </Button>
                   )}
-                  {isPlugin && pluginMeta && (
-                    <>
-                      <Button size="small" disabled={busy} onClick={() => setPluginAccountPanel({ plugin: pluginMeta, mode: "add" })}>
-                        {t("添加账号")}
-                      </Button>
-                      {stats.accounts > 0 && <Button size="small" disabled={busy} onClick={() => setPluginAccountPanel({ plugin: pluginMeta, mode: "settings" })}>
-                        {t("账号管理")}
-                      </Button>}
-                    </>
-                  )}
+                  {isPlugin && pluginMeta && accounts.actions(pluginMeta, busy)}
                   {isPlugin && !configured ? (
                     <Button size="small" disabled={busy} onClick={() => openEdit(provider)}>
                       {t("配置模型")}
@@ -1658,7 +1650,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
           <strong>{t("已保存账号")}</strong>
           {snapshot?.auth_profiles.length ? snapshot.auth_profiles.map((profile) => (
             <div key={profile.id} className={styles.providerRow}>
-              <div className={styles.providerCopy}>
+              <div className={providerStyles.providerCopy}>
                 <strong>{profile.name}</strong>
                 <small>{profile.id === snapshot.active_auth_profile_id ? t("当前使用中") : t("未启用")}</small>
               </div>
@@ -1677,19 +1669,7 @@ export function AgentProviderPage({ agentId }: { agentId: AgentId }) {
         </div>
       </Modal>
 
-      <Modal
-        fullHeight
-        open={pluginAccountPanel !== null}
-        title={pluginAccountPanel?.mode === "settings"
-          ? t("{name} 账号管理", { name: pluginAccountPanel?.plugin.name ?? "" })
-          : t("添加 {name} 账号", { name: pluginAccountPanel?.plugin.name ?? "" })}
-        onClose={() => setPluginAccountPanel(null)}
-        onSubmit={() => setPluginAccountPanel(null)}
-        submitLabel={t("完成")}
-      >
-        {pluginAccountPanel?.mode === "add" && <PluginAddPanel plugin={pluginAccountPanel.plugin} onConfigured={() => { setPluginAccountPanel(null); void load(); }} />}
-        {pluginAccountPanel?.mode === "settings" && <PluginSettingsPanel plugin={pluginAccountPanel.plugin} />}
-      </Modal>
+      {accounts.dialog}
 
       <ConfirmDialog
         open={deleting !== null}

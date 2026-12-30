@@ -43,7 +43,13 @@ import "./ide/ide.css";
 
 type Panel = "project" | "commit" | "pulls";
 
-export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit: () => void }) {
+export function ProjectIde({ root, zh, exit, pendingFile, onFileOpened }: {
+  root: string;
+  zh: boolean;
+  exit: () => void;
+  pendingFile?: { file: string } | null;
+  onFileOpened?: () => void;
+}) {
   const embedded = isDesktopEmbed() && !!window.frameElement;
   const native = embedded && !!window.frameElement?.hasAttribute("data-native-tools");
   const place = useRemoteStore((s) => s.place);
@@ -74,6 +80,11 @@ export function ProjectIde({ root, zh, exit }: { root: string; zh: boolean; exit
   };
   const { path, tabs, editing, rendered, togglePreview, dirty, recent, open, close, canLeave, entries } =
     docs;
+  useEffect(() => {
+    if (!pendingFile) return;
+    open(pendingFile.file);
+    onFileOpened?.();
+  }, [pendingFile, onFileOpened, open]);
   const changedPath = status?.files.find((file) => projectPath(root, status.root, file.path) === path)?.path;
   const visible = chat && width < (list ? 1280 : 1024) ? null : panel;
   const trail = selection?.path ?? path;

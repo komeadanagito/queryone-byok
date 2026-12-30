@@ -18,6 +18,8 @@ import {
   AtSignIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronLeftIcon,
   EyeIcon,
   FileCode2Icon,
   GaugeIcon,
@@ -191,7 +193,11 @@ function MenuPicker({
 function TuningPicker({
   kind,
   group,
+  codex = false,
+  usual,
 }: {
+  codex?: boolean;
+  usual?: string;
   kind: "effort" | "context";
   group: { now: string; label: string; items: { id: string; label: string }[] };
 }) {
@@ -200,11 +206,18 @@ function TuningPicker({
   const copy = getCopy(locale);
   const [open, setOpen] = useState(false);
 
+  const [advanced, setAdvanced] = useState(false);
+  const isAdvanced = (id: string) => codex && (id === "max" || id === "ultra");
+  const hasAdvanced = group.items.some(item => isAdvanced(item.id));
+  const showAdvanced = advanced && hasAdvanced;
   const displayLabel =
-    kind === "effort" ? copy.efforts[group.now] ?? group.label : group.label;
+    (kind === "effort" ? copy.efforts[group.now] ?? group.label : group.label) || copy.reasoningDefault;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => {
+      setOpen(next);
+      if (next) setAdvanced(false);
+    }}>
       <PopoverTrigger
         render={
           <Button
@@ -224,8 +237,14 @@ function TuningPicker({
         )}
         <span className="truncate">{displayLabel}</span>
       </PopoverTrigger>
-      <PopoverPopup side="top" align="start" className="w-44">
-        {group.items.map((item) => {
+      <PopoverPopup side="top" align="start" className={hasAdvanced ? "w-56" : "w-44"}>
+        {showAdvanced && <>
+          <PopoverOption icon={<ChevronLeftIcon />} label={copy.advancedReasoning} onClick={() => setAdvanced(false)} />
+          <div className="flex items-center gap-1 px-2.5 pb-2 text-xs text-muted-foreground">
+            <AlertTriangleIcon className="size-3.5" />{copy.reasoningCost}
+          </div>
+        </>}
+        {group.items.filter(item => isAdvanced(item.id) === showAdvanced).map((item) => {
           const itemLabel =
             kind === "effort" ? copy.efforts[item.id] ?? item.label : item.label;
           const active = item.id === group.now;
@@ -234,6 +253,7 @@ function TuningPicker({
               key={item.id}
               active={active}
               label={itemLabel}
+              detail={usual === item.id ? copy.reasoningDefault : undefined}
               trailing={active ? <CheckIcon className="size-3.5" /> : null}
               onClick={() => {
                 setOpen(false);
@@ -242,6 +262,13 @@ function TuningPicker({
             />
           );
         })}
+        {hasAdvanced && !showAdvanced && <PopoverOption
+          label={copy.moreReasoning}
+          active={isAdvanced(group.now)}
+          detail={isAdvanced(group.now) ? displayLabel : undefined}
+          trailing={<ChevronRightIcon className="size-3.5" />}
+          onClick={() => setAdvanced(true)}
+        />}
       </PopoverPopup>
     </Popover>
   );
@@ -884,7 +911,7 @@ export function Composer() {
               />
             ) : null}
 
-            {effort ? <TuningPicker kind="effort" group={effort} /> : null}
+            {effort ? <TuningPicker kind="effort" group={effort} codex={activeAgent === "codex"} usual={chat?.tuning?.effort?.usual} /> : null}
             {context ? <TuningPicker kind="context" group={context} /> : null}
 
             {/* Draft Worktree selector (non-Cursor agents) */}

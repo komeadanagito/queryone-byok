@@ -26,7 +26,11 @@ use crate::remote::{
     },
 };
 
-pub(super) const DEFAULT_EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
+#[derive(Default)]
+struct Catalog {
+    default: Option<String>,
+    models: Vec<Model>,
+}
 
 // T3 CodexProvider.mapCodexModelCapabilities preserves the order reported by app-server.
 fn listed_model(item: &Value) -> Option<Model> {
@@ -59,11 +63,6 @@ fn listed_model(item: &Value) -> Option<Model> {
             };
             model.effort.choices.push((id.into(), label.into()));
         }
-    } else {
-        model.effort.choices = DEFAULT_EFFORTS
-            .into_iter()
-            .map(|id| (id.into(), id.into()))
-            .collect();
     }
     model.effort.usual = item["defaultReasoningEffort"]
         .as_str()
@@ -79,6 +78,7 @@ pub(super) struct CodexDriver {
 
 #[derive(Default)]
 struct CodexState {
+    catalog: Mutex<Catalog>,
     connect_lock: AsyncMutex<()>,
     shutdown: CancellationToken,
     client: Mutex<Option<CodexConnection>>,
@@ -96,6 +96,7 @@ struct CodexConnection {
 
 impl CodexState {
     fn disconnected(&self) {
+        *self.catalog.lock() = Catalog::default();
         self.resumed.lock().clear();
         self.active_turns.lock().clear();
         for shared in self.sessions.lock().values() {
@@ -226,7 +227,16 @@ fn rollout_tail(path: &std::path::Path) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn rollout_model(bytes: &[u8]) -> Option<String> {
+fn turn_settings(record: &Value) -> Option<(String, Option<String>)> {
+    let payload = &record["payload"];
+    let model = payload["model"].as_str().filter(|id| !id.is_empty())?;
+    Some((
+        model.to_owned(),
+        payload["effort"].as_str().map(str::to_owned),
+    ))
+}
+
+fn rollout_model(bytes: &[u8]) -> Option<(String, Option<String>)> {
     bytes.rsplit(|b| *b == b'\n').find_map(|line| {
         if !line[..line.len().min(160)]
             .windows(12)
@@ -238,16 +248,13 @@ fn rollout_model(bytes: &[u8]) -> Option<String> {
         if record["type"] != "turn_context" {
             return None;
         }
-        record["payload"]["model"]
-            .as_str()
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned)
+        turn_settings(&record)
     })
 }
 
 // A single pasted image can push the turn metadata out of the polling window.
 // Only search older records on initial attachment, skipping large message bodies.
-fn earlier_model(path: &std::path::Path) -> Option<String> {
+fn earlier_model(path: &std::path::Path) -> Option<(String, Option<String>)> {
     use std::io::{BufRead, BufReader, Read};
     let mut reader = BufReader::new(std::fs::File::open(path).ok()?);
     let mut model = None;
@@ -450,21 +457,38 @@ impl CodexDriver {
         Ok(rpc)
     }
 
+    pub(super) fn catalog_model(&self, id: Option<&str>) -> Option<Model> {
+        let catalog = self.state.catalog.lock();
+        let id = id.or(catalog.default.as_deref())?;
+        catalog.models.iter().find(|m| m.id == id).cloned()
+    }
+
+    pub(super) async fn load_catalog(&self) {
+        if self.state.catalog.lock().models.is_empty() {
+            // A CLI that cannot list models must still allow the conversation to open.
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_secs(3), self.model_list()).await;
+        }
+    }
+
     pub async fn model_list(&self) -> Result<Vec<Model>> {
         let rpc = self.ensure_connected().await?;
         let mut params = json!({});
         let mut seen = std::collections::HashSet::new();
-        let mut choices = Vec::new();
+        let mut catalog = Catalog::default();
         loop {
             let result = rpc.request("model/list", params).await?;
-            choices.extend(
-                result["data"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(listed_model),
-            );
+            for item in result["data"].as_array().into_iter().flatten() {
+                if let Some(model) = listed_model(item) {
+                    if item["isDefault"] == true {
+                        catalog.default = Some(model.id.clone());
+                    }
+                    catalog.models.push(model);
+                }
+            }
             let Some(cursor) = result["nextCursor"].as_str().filter(|c| !c.is_empty()) else {
+                let choices = catalog.models.clone();
+                *self.state.catalog.lock() = catalog;
                 return Ok(choices);
             };
             if !seen.insert(cursor.to_owned()) {
@@ -608,6 +632,12 @@ impl CodexDriver {
                             drop(observed);
                             if !events.is_empty() {
                                 for event in &events {
+                                    if event["type"] == "turn_context" {
+                                        if let Some((model, effort)) = turn_settings(event) {
+                                            guard.model = Some(model);
+                                            guard.observed_effort = effort;
+                                        }
+                                    }
                                     if let Some(client) = event["item"]["client_id"]
                                         .as_str()
                                         .filter(|_| event["item"]["type"] == "UserMessage")
@@ -725,8 +755,9 @@ impl CodexDriver {
         transcript.context.skills = guard.transcript.context.skills.take();
         transcript.context.mcp = guard.transcript.context.mcp.take();
         guard.open = true;
-        if observed_model.is_some() {
-            guard.model = observed_model;
+        if let Some((model, effort)) = observed_model {
+            guard.model = Some(model);
+            guard.observed_effort = effort;
         }
         guard.observing_codex = true;
         if let Some(confirmed) = confirmed {
@@ -772,8 +803,11 @@ impl CodexDriver {
             if let Some(model) = res.get("model").and_then(Value::as_str) {
                 guard.model = Some(model.to_owned());
             }
-            if let Some(effort) = res.get("reasoningEffort").and_then(Value::as_str) {
-                guard.effort = Some(effort.to_owned());
+            if guard.effort.is_none() && guard.selected_model.is_none() {
+                guard.effort = res
+                    .get("reasoningEffort")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
             }
             guard.observing_codex = false;
             if let Some(mut transcript) = history {
@@ -1670,16 +1704,15 @@ mod tests {
         std::fs::write(
             file.path(),
             br#"{"type":"turn_context","payload":{"model":"old"}}
-{"type":"turn_context","payload":{"model":"gpt-current"}}
+{"type":"turn_context","payload":{"model":"gpt-current","effort":"ultra"}}
 {"type":"event_msg","payload":{"model":"other"}}"#,
         )
         .unwrap();
         file.as_file().set_len(5 * 1024 * 1024).unwrap();
         assert_eq!(
             rollout_model(&rollout_tail(file.path()).unwrap())
-                .or_else(|| earlier_model(file.path()))
-                .as_deref(),
-            Some("gpt-current")
+                .or_else(|| earlier_model(file.path())),
+            Some(("gpt-current".into(), Some("ultra".into())))
         );
     }
     #[test]
@@ -2195,12 +2228,21 @@ mod tests {
         );
         let user = json!({"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"question"}]}}});
         let answer = json!({"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"answer"}]}}});
-        write!(file, "{user}\n{answer}").unwrap();
+        let context =
+            json!({"type":"turn_context","payload":{"model":"live","effort":"persistent"}});
+        write!(file, "{context}\n{user}\n{answer}").unwrap();
         driver.state.shutdown.cancel();
         driver.attach("t", &shared).await.unwrap();
         assert_eq!(shared.lock().transcript.rows().len(), 1);
-        writeln!(file).unwrap();
+        assert_eq!(
+            shared.lock().snapshot().effort.as_deref(),
+            Some("persistent")
+        );
+        assert_eq!(shared.lock().model.as_deref(), Some("live"));
+        shared.lock().effort = Some("ultra".into());
+        writeln!(file, "\n{context}").unwrap();
         driver.attach("t", &shared).await.unwrap();
+        assert_eq!(shared.lock().snapshot().effort.as_deref(), Some("ultra"));
         driver.attach("t", &shared).await.unwrap();
         let guard = shared.lock();
         assert_eq!(
@@ -2309,7 +2351,8 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn official_model_menu_includes_models_after_the_first_page() {
-        let driver = CodexDriver::default();
+        let hub = AgentHub::new();
+        let driver = &hub.inner.codex;
         let mut cmd = build_command(
             std::path::Path::new("/bin/sh"),
             &[
@@ -2319,7 +2362,7 @@ mod tests {
             echo '{"id":1,"result":{"data":[{"model":"one"}],"nextCursor":"next"}}'
             read -r line
             case "$line" in *model/list*'"cursor":"next"'*) ;; *) exit 1;; esac
-            echo '{"id":2,"result":{"data":[{"model":"two","displayName":"Second","supportedReasoningEfforts":[{"reasoningEffort":"xhigh"}],"defaultReasoningEffort":"xhigh"}],"nextCursor":null}}'
+            echo '{"id":2,"result":{"data":[{"model":"two","isDefault":true,"displayName":"Second","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"medium"},{"reasoningEffort":"high"},{"reasoningEffort":"xhigh"},{"reasoningEffort":"max"},{"reasoningEffort":"ultra"},{"reasoningEffort":"persistent"}],"defaultReasoningEffort":"low"}],"nextCursor":null}}'
         "#,
             ],
             None,
@@ -2338,11 +2381,34 @@ mod tests {
             serde_json::to_value(&models[1]).unwrap(),
             json!({"id":"two","label":"Second","name":"two"})
         );
-        assert_eq!(models[1].effort.usual.as_deref(), Some("xhigh"));
+        assert_eq!(models[1].effort.usual.as_deref(), Some("low"));
+        let shared =
+            hub.get_or_create_session("codex:live", AgentKind::Codex, ".".into(), "live".into());
+        shared.lock().model = Some("two".into());
+        for session in [None, Some("codex:live")] {
+            let items = hub.effort_choices_now(AgentKind::Codex, session, None);
+            assert_eq!(
+                items,
+                hub.effort_choices(AgentKind::Codex, session, None).await
+            );
+            assert!(items.iter().map(|item| item["id"].as_str().unwrap()).eq([
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+                "persistent"
+            ]));
+        }
+        shared.lock().model = Some("unknown".into());
+        assert!(hub
+            .effort_choices_now(AgentKind::Codex, Some("codex:live"), None)
+            .is_empty());
     }
 
     #[tokio::test]
-    async fn drafts_and_live_sessions_distinguish_an_empty_effort_menu_from_missing_capabilities() {
+    async fn drafts_and_live_sessions_only_offer_declared_efforts() {
         let missing = listed_model(&json!({"model":"missing"})).unwrap();
         let limited = listed_model(&json!({
             "model":"limited",
@@ -2390,13 +2456,10 @@ mod tests {
                     .await,
                 vec![json!({"id":"low","label":"Low"})]
             );
-            let fallback = hub
+            assert!(hub
                 .effort_choices(AgentKind::Codex, session, Some(&missing))
-                .await;
-            assert!(fallback
-                .iter()
-                .map(|item| item["id"].as_str().unwrap())
-                .eq(["low", "medium", "high", "xhigh"]));
+                .await
+                .is_empty());
         }
     }
 

@@ -187,6 +187,8 @@ export function SettingsPage() {
 
   const content = (
     <div className={styles.page}>
+      <AppLifecycleSettingsCard />
+
       <TitledCard title={t("调用观测")}>
         <div className={styles.settingRow}>
           <div className={styles.settingCopy}>
@@ -289,7 +291,6 @@ export function SettingsPage() {
       <BrowserDevToolsCard />
       <LocalRunSettingsCard />
       <CommitSettingsCard />
-      <AppLifecycleSettingsCard />
       <MigrationSettingsCard />
 
       <TitledCard title={t("外观与语言")}>

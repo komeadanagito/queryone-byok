@@ -12,7 +12,7 @@ import controls from "../shared/ui/Controls.module.scss";
 import { Icon } from "../shared/ui/Icon";
 import { TooltipTrigger } from "../shared/ui/TooltipTrigger";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
-import { claudeIcon, flatColorAboutIcon, flatColorAreaChartIcon, flatColorSalesPerformanceIcon, flatColorSettingsIcon, flatColorSmartphoneIcon, openAiIcon, refreshIcon, openCodeIcon } from "../shared/ui/icons";
+import { claudeIcon, flatColorAboutIcon, flatColorAreaChartIcon, flatColorCrystalOscillatorIcon, flatColorSalesPerformanceIcon, flatColorSettingsIcon, flatColorSmartphoneIcon, openAiIcon, refreshIcon, openCodeIcon } from "../shared/ui/icons";
 import { useMessage } from "../shared/ui/message";
 import { VirtualList } from "../shared/virtual/VirtualList";
 import { appStore, useAppStore } from "../shared/store/appStore";
@@ -20,6 +20,7 @@ import { updateStore, useUpdateStore } from "../shared/store/updateStore";
 import { currentAppVersion } from "../shared/native/appLifecycle";
 import styles from "./AppLayout.module.scss";
 import { RemoteAccountTarget, RemoteAvatar, useRemoteAccount } from "../features/remote/RemoteAvatar";
+import { workspaceExtensionNeedsAttention } from "../features/models/workspaceExtension";
 import { PageActionsTarget } from "./PageActions";
 
 type MenuItem =
@@ -27,12 +28,12 @@ type MenuItem =
   | { kind: "external"; id: string; label: string; icon: IconifyIcon | string }
   | { kind: "group"; label: string };
 
-const keptAlivePages = ["/", "/calls", "/remote", "/settings", "/harness/cursor", "/harness/opencode", "/harness/claude", "/harness/codex", "/harness/antigravity"];
+const keptAlivePages = ["/", "/calls", "/remote", "/plugins", "/settings", "/harness/cursor", "/harness/opencode", "/harness/claude", "/harness/codex", "/harness/antigravity"];
 const tutorialReadStorageKey = "queryone-byok:tutorial-read";
 const tutorialUrl = "https://queryone.casa/docs/tutorials/cursor/";
 
 export function AppLayout() {
-  const { busy, cursorHarness } = useAppStore();
+  const { busy, cursorHarness, workspaceExtension } = useAppStore();
   const { availableVersion, releaseUrl, canInstallInApp, installing, dismissedVersion } = useUpdateStore();
   const [remoteAccount, setRemoteAccount] = useRemoteAccount();
   const message = useMessage();
@@ -99,7 +100,7 @@ export function AppLayout() {
       observer.disconnect();
       nav.removeEventListener("scroll", measure, { capture: true });
     };
-  }, [location.pathname, cursorHarness?.settings_applied, availableVersion]);
+  }, [location.pathname, cursorHarness?.settings_applied, workspaceExtension, availableVersion]);
   const [tutorialRead, setTutorialRead] = useState(() => {
     try {
       return localStorage.getItem(tutorialReadStorageKey) === "true";
@@ -118,6 +119,7 @@ export function AppLayout() {
     { kind: "page", path: "/harness/antigravity", label: "Antigravity", icon: antigravityIconUrl },
     { kind: "group", label: t("设置") },
     { kind: "page", path: "/remote", label: t("手机遥控"), icon: flatColorSmartphoneIcon },
+    { kind: "page", path: "/plugins", label: t("插件配置"), icon: flatColorCrystalOscillatorIcon },
     { kind: "page", path: "/settings", label: t("系统设置"), icon: flatColorSettingsIcon },
     { kind: "external", id: "tutorial", label: t("使用教程"), icon: flatColorAboutIcon },
   ];
@@ -203,6 +205,7 @@ export function AppLayout() {
               >
                 {cursorHarness.settings_applied ? t("已接管") : t("未接管")}
               </span>}
+              {item.path === "/plugins" && workspaceExtensionNeedsAttention(workspaceExtension) && <span className={styles.menuIndicatorDot} aria-hidden="true" />}
               {item.path === "/settings" && availableVersion && <span className={styles.menuIndicatorDot} aria-hidden="true" />}
             </NavLink>
           </div>}

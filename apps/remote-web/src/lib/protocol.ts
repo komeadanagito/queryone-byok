@@ -97,6 +97,7 @@ export interface TuningOption {
 }
 
 export interface TuningGroup {
+  usual?: string;
   now?: string;
   value?: string;
   label?: string;
@@ -432,7 +433,7 @@ export function normalizeTuningGroup(group: TuningGroup | undefined | null): {
       ? { id: item, label: item }
       : { id: item.id, label: item.label ?? item.id },
   );
-  const now = group.now ?? group.value ?? items[0]?.id ?? "";
+  const now = group.now ?? group.value ?? group.usual ?? "";
   const matched = items.find((i) => i.id === now);
   return {
     now,

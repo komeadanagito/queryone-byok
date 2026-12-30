@@ -1,6 +1,7 @@
 mod desktop;
 #[cfg(not(dev))]
 mod frontend;
+mod launch;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[path = "tray/quota.rs"]
 mod quota;

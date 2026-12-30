@@ -1,0 +1,77 @@
+//! Shared provider card layout for agent and model lists.
+@use "../../styles/typography" as type;
+
+.providerList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.providerCard {
+  padding: 14px 18px;
+}
+
+.providerMain {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.providerIcon {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.providerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-2xs;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.providerTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 22px;
+  min-width: 0;
+
+  strong {
+    font-size: type.$font-size-base;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.officialTag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--q-radius-pill);
+  font-size: type.$font-size-2xs;
+  color: var(--vscode-descriptionForeground);
+  background: var(--q-secondary-bg);
+  border: 1px solid var(--vscode-sideBar-border);
+}

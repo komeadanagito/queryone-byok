@@ -42,23 +42,24 @@ struct DesktopRuntime {
     server: Mutex<Option<JoinHandle<Result<()>>>>,
     exiting: AtomicBool,
     server_addr: std::net::SocketAddr,
+    startup_route: &'static str,
 }
 
 /// Tracks whether a second launch or tray click asked to open the main window
 /// before `.setup()` finished binding the local server and managing `DesktopRuntime`.
-struct PendingWindowOpen(AtomicBool);
+#[derive(Default)]
+struct PendingWindowOpen(Mutex<Option<String>>);
 
 impl PendingWindowOpen {
-    fn new() -> Self {
-        Self(AtomicBool::new(false))
+    fn request(&self, route: &str) {
+        let mut pending = self.0.lock().unwrap();
+        if pending.is_none() || !route.is_empty() {
+            *pending = Some(route.to_owned());
+        }
     }
 
-    fn request(&self) {
-        self.0.store(true, Ordering::Release);
-    }
-
-    fn take(&self) -> bool {
-        self.0.swap(false, Ordering::AcqRel)
+    fn take(&self) -> Option<String> {
+        self.0.lock().unwrap().take()
     }
 }
 
@@ -355,7 +356,7 @@ pub(crate) fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
 fn open_main_at(app: &AppHandle, route: &str) -> tauri::Result<()> {
     let Some(runtime) = app.try_state::<DesktopRuntime>() else {
         if let Some(pending) = app.try_state::<PendingWindowOpen>() {
-            pending.request();
+            pending.request(route);
         }
         tracing::info!("main window open requested before server was ready; deferring");
         return Ok(());
@@ -381,6 +382,11 @@ fn open_main_at(app: &AppHandle, route: &str) -> tauri::Result<()> {
         let _ = window.destroy();
     }
 
+    let route = if route.is_empty() {
+        runtime.startup_route
+    } else {
+        route
+    };
     let window = create_main_window(app, runtime.server_addr, route)?;
     if let Err(error) = bring_window_to_front(&window) {
         let _ = window.destroy();
@@ -500,7 +506,7 @@ pub fn run() -> ExitCode {
     let started_by_autostart = std::env::args_os().any(|arg| arg == AUTOSTART_ARG);
 
     let app = tauri::Builder::default()
-        .manage(PendingWindowOpen::new())
+        .manage(PendingWindowOpen::default())
         .manage(crate::workspace::terminal::Terminal::default())
         .manage(crate::workspace::github::Login::default())
         .invoke_handler(tauri::generate_handler![
@@ -519,9 +525,10 @@ pub fn run() -> ExitCode {
             crate::update::check_portable_update,
             crate::update::install_portable_update,
         ])
-        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             if !args.iter().any(|arg| arg == AUTOSTART_ARG) {
-                if let Err(error) = open_main_window(app) {
+                let route = args.iter().skip(1).find_map(|arg| crate::launch::project_route(&std::path::Path::new(&cwd).join(arg)));
+                if let Err(error) = open_main_at(app, route.as_deref().unwrap_or_default()) {
                     tracing::error!(%error, "failed to open main window from second launch");
                 }
             }
@@ -601,6 +608,7 @@ pub fn run() -> ExitCode {
                 server: Mutex::new(Some(task)),
                 exiting: AtomicBool::new(false),
                 server_addr: address,
+                startup_route: crate::launch::startup_route(desktop_settings.startup_page),
             });
             #[cfg(not(target_os = "macos"))]
             tray::create(app)?;
@@ -608,11 +616,13 @@ pub fn run() -> ExitCode {
             crate::quota::start(app.handle())?;
             #[cfg(target_os = "macos")]
             install_quit_menu(app.handle())?;
-            let requested_during_startup = app.state::<PendingWindowOpen>().take();
+            let requested = app.state::<PendingWindowOpen>().take().or_else(|| {
+                std::env::args_os().skip(1).filter(|arg|!arg.to_string_lossy().starts_with('-')).find_map(|arg| crate::launch::project_route(std::path::Path::new(&arg)))
+            });
             let show_main = should_open_window_on_startup(
                 desktop_settings.silent_start,
                 started_by_autostart,
-                requested_during_startup,
+                requested.is_some(),
             );
             // Windows silent startup leaves only the tray. macOS uses the sidebar as its entry point.
             #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -624,7 +634,7 @@ pub fn run() -> ExitCode {
             if show_main {
                 // If WebView creation fails temporarily (e.g. low memory right at launch),
                 // keep the tray and server alive so reopening once memory is freed succeeds.
-                if let Err(error) = open_main_window(app.handle()) {
+                if let Err(error) = open_main_at(app.handle(), requested.as_deref().unwrap_or_default()) {
                     tracing::error!(%error, "initial main window open failed; tray remains active for retry");
                 }
             } else {
@@ -676,6 +686,14 @@ pub fn run() -> ExitCode {
             }
         },
         #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            if let Some(route) = urls.iter().filter_map(|url| url.to_file_path().ok()).find_map(|path| crate::launch::project_route(&path)) {
+                if let Err(error) = open_main_at(app, &route) {
+                    tracing::error!(%error, "failed to open Finder selection in IDE");
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             if let Err(error) = open_main_window(app) {
                 tracing::error!(%error, "failed to reopen main window from Dock");
@@ -693,12 +711,26 @@ mod tests {
 
     #[test]
     fn second_launch_during_silent_autostart_opens_the_window_once_ready() {
-        let pending = PendingWindowOpen::new();
-        assert!(!should_open_window_on_startup(true, true, pending.take()));
+        let pending = PendingWindowOpen::default();
+        assert!(!should_open_window_on_startup(
+            true,
+            true,
+            pending.take().is_some()
+        ));
 
-        pending.request();
-        assert!(should_open_window_on_startup(true, true, pending.take()));
-        assert!(!pending.take());
+        pending.request("");
+        assert!(should_open_window_on_startup(
+            true,
+            true,
+            pending.take().is_some()
+        ));
+        assert!(pending.take().is_none());
+        pending.request("#/remote/agent?ide=1&project=demo");
+        pending.request("");
+        assert_eq!(
+            pending.take().as_deref(),
+            Some("#/remote/agent?ide=1&project=demo")
+        );
     }
 
     #[test]

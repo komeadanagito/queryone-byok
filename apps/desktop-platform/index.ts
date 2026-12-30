@@ -12,6 +12,7 @@ export function platformProfile(os: DesktopPlatform, native: boolean) {
   return {
     os,
     native,
+    windowBrand: native && os === "windows",
     windowButtons: native && !mac,
     trafficLights: mac,
     previewLights: mac && !native,

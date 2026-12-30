@@ -7,12 +7,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1663,
+          "line": 1655,
           "column": 74
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 516,
+          "line": 517,
           "column": 78
         }
       ]
@@ -127,6 +127,11 @@
       ],
       "refs": [
         {
+          "file": "features/models/CursorModelCards.tsx",
+          "line": 156,
+          "column": 19
+        },
+        {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 342,
           "column": 39
@@ -181,7 +186,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 241,
+          "line": 244,
           "column": 13
         }
       ]
@@ -193,7 +198,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 965,
+          "line": 966,
           "column": 54
         }
       ]
@@ -207,7 +212,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1020,
+          "line": 1021,
           "column": 38
         }
       ]
@@ -253,27 +258,27 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1156,
+          "line": 1157,
           "column": 24
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 402,
+          "line": 403,
           "column": 79
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 406,
+          "line": 407,
           "column": 72
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 186,
+          "line": 194,
           "column": 64
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 300,
+          "line": 308,
           "column": 70
         },
         {
@@ -288,7 +293,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 238,
+          "line": 240,
           "column": 51
         },
         {
@@ -337,7 +342,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 221,
+          "line": 247,
           "column": 27
         }
       ]
@@ -349,7 +354,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 370,
+          "line": 371,
           "column": 75
         }
       ]
@@ -361,7 +366,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1280,
+          "line": 1272,
           "column": 32
         }
       ]
@@ -375,6 +380,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 262,
           "column": 28
+        }
+      ]
+    },
+    "06619f339fa0ab46": {
+      "source": "正在准备插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 344,
+          "column": 21
         }
       ]
     },
@@ -442,8 +459,23 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 448,
+          "line": 474,
           "column": 73
+        }
+      ]
+    },
+    "08791ba06e7441de": {
+      "source": "{accounts} 个账号 · {models} 个模型",
+      "kind": "template",
+      "placeholders": [
+        "accounts",
+        "models"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 251,
+          "column": 12
         }
       ]
     },
@@ -454,7 +486,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 322,
+          "line": 323,
           "column": 57
         }
       ]
@@ -502,7 +534,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 459,
+          "line": 485,
           "column": 89
         }
       ]
@@ -524,7 +556,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 120,
+          "line": 121,
           "column": 45
         }
       ]
@@ -548,7 +580,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1233,
+          "line": 1225,
           "column": 16
         }
       ]
@@ -575,7 +607,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1076,
+          "line": 1077,
           "column": 29
         }
       ]
@@ -628,17 +660,17 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 323,
+          "line": 324,
           "column": 32
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 327,
+          "line": 328,
           "column": 25
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 529,
+          "line": 530,
           "column": 42
         }
       ]
@@ -698,7 +730,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1626,
+          "line": 1618,
           "column": 16
         }
       ]
@@ -722,7 +754,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1363,
+          "line": 1355,
           "column": 30
         }
       ]
@@ -746,12 +778,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1634,
+          "line": 1626,
           "column": 47
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 493,
+          "line": 494,
           "column": 51
         }
       ]
@@ -972,7 +1004,7 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 458,
+          "line": 484,
           "column": 36
         }
       ]
@@ -984,7 +1016,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 395,
+          "line": 420,
           "column": 207
         }
       ]
@@ -1078,12 +1110,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1374,
+          "line": 1366,
           "column": 42
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1553,
+          "line": 1545,
           "column": 42
         },
         {
@@ -1100,7 +1132,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1509,
+          "line": 1501,
           "column": 30
         }
       ]
@@ -1112,12 +1144,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 845,
+          "line": 846,
           "column": 15
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 237,
+          "line": 238,
           "column": 15
         }
       ]
@@ -1129,7 +1161,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 519,
+          "line": 520,
           "column": 13
         }
       ]
@@ -1141,13 +1173,18 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 958,
+          "line": 959,
           "column": 63
         },
         {
           "file": "features/agents/CliStatusBar.tsx",
           "line": 143,
           "column": 65
+        },
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 75,
+          "column": 74
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
@@ -1192,7 +1229,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1012,
+          "line": 1013,
           "column": 47
         }
       ]
@@ -1206,7 +1243,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 825,
+          "line": 826,
           "column": 17
         }
       ]
@@ -1232,8 +1269,8 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 148,
-          "column": 10
+          "line": 160,
+          "column": 65
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
@@ -1242,22 +1279,22 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 359,
+          "line": 384,
           "column": 81
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 401,
+          "line": 426,
           "column": 55
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 401,
+          "line": 426,
           "column": 118
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 404,
+          "line": 430,
           "column": 74
         }
       ]
@@ -1283,8 +1320,20 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1463,
+          "line": 1455,
           "column": 34
+        }
+      ]
+    },
+    "18012c3a5d4cf60e": {
+      "source": "Cursor 扩展，安装后重载窗口生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 82,
+          "column": 9
         }
       ]
     },
@@ -1347,12 +1396,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 317,
+          "line": 318,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 320,
+          "line": 321,
           "column": 49
         }
       ]
@@ -1380,13 +1429,18 @@
           "column": 49
         },
         {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 124,
+          "column": 41
+        },
+        {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 196,
+          "line": 232,
           "column": 29
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 229,
+          "line": 232,
           "column": 34
         }
       ]
@@ -1472,6 +1526,11 @@
       ],
       "refs": [
         {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 175,
+          "column": 23
+        },
+        {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 88,
           "column": 23
@@ -1526,7 +1585,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 422,
+          "line": 448,
           "column": 52
         }
       ]
@@ -1581,12 +1640,12 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 243,
+          "line": 245,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 270,
+          "line": 272,
           "column": 58
         }
       ]
@@ -1663,22 +1722,22 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1534,
+          "line": 1526,
           "column": 37
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1538,
+          "line": 1530,
           "column": 32
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 447,
+          "line": 448,
           "column": 29
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 546,
+          "line": 547,
           "column": 31
         }
       ]
@@ -1775,7 +1834,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 174,
+          "line": 210,
           "column": 17
         }
       ]
@@ -1806,7 +1865,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 452,
+          "line": 478,
           "column": 89
         }
       ]
@@ -1818,7 +1877,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 338,
+          "line": 339,
           "column": 43
         }
       ]
@@ -1854,7 +1913,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 393,
+          "line": 418,
           "column": 136
         }
       ]
@@ -1933,8 +1992,22 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 118,
+          "line": 135,
           "column": 29
+        }
+      ]
+    },
+    "2400fbd0aeab9e13": {
+      "source": "已下载 {downloaded}",
+      "kind": "template",
+      "placeholders": [
+        "downloaded"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 328,
+          "column": 122
         }
       ]
     },
@@ -2010,7 +2083,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1394,
+          "line": 1386,
           "column": 67
         }
       ]
@@ -2034,12 +2107,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 783,
+          "line": 784,
           "column": 15
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 205,
+          "line": 206,
           "column": 15
         }
       ]
@@ -2093,7 +2166,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1382,
+          "line": 1374,
           "column": 30
         }
       ]
@@ -2189,7 +2262,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 188,
+          "line": 224,
           "column": 13
         }
       ]
@@ -2215,7 +2288,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 542,
+          "line": 543,
           "column": 30
         }
       ]
@@ -2251,7 +2324,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 310,
+          "line": 311,
           "column": 42
         }
       ]
@@ -2330,7 +2403,7 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 451,
+          "line": 477,
           "column": 186
         }
       ]
@@ -2359,22 +2432,22 @@
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1698,
+          "line": 1678,
           "column": 22
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 438,
+          "line": 439,
           "column": 21
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 532,
+          "line": 533,
           "column": 21
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 580,
+          "line": 581,
           "column": 22
         },
         {
@@ -2389,8 +2462,13 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 422,
+          "line": 448,
           "column": 76
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 308,
+          "column": 70
         },
         {
           "file": "features/remote/WebTunnel.tsx",
@@ -2419,7 +2497,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 234,
+          "line": 236,
           "column": 81
         },
         {
@@ -2449,7 +2527,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 216,
+          "line": 219,
           "column": 20
         }
       ]
@@ -2521,6 +2599,18 @@
         }
       ]
     },
+    "2dfd9ac9fcd54e3f": {
+      "source": "已开启代码检索优化，新的对话生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 40,
+          "column": 22
+        }
+      ]
+    },
     "2e3fc00d51660c1c": {
       "source": "确定要删除这个配置方案吗？",
       "kind": "text",
@@ -2528,7 +2618,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 578,
+          "line": 579,
           "column": 16
         }
       ]
@@ -2568,7 +2658,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 465,
+          "line": 491,
           "column": 70
         }
       ]
@@ -2623,7 +2713,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 423,
+          "line": 424,
           "column": 33
         },
         {
@@ -2640,7 +2730,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 215,
+          "line": 218,
           "column": 14
         }
       ]
@@ -2652,52 +2742,52 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1163,
+          "line": 1164,
           "column": 35
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1672,
+          "line": 1664,
           "column": 20
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1699,
+          "line": 1679,
           "column": 23
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 414,
+          "line": 415,
           "column": 44
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 418,
+          "line": 419,
           "column": 37
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 520,
+          "line": 521,
           "column": 106
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 581,
+          "line": 582,
           "column": 23
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 188,
+          "line": 196,
           "column": 96
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 302,
+          "line": 310,
           "column": 102
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 422,
+          "line": 448,
           "column": 99
         },
         {
@@ -2738,7 +2828,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1580,
+          "line": 1572,
           "column": 27
         }
       ]
@@ -2762,7 +2852,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 310,
+          "line": 311,
           "column": 52
         }
       ]
@@ -2793,6 +2883,11 @@
           "file": "features/agents/CliStatusBar.tsx",
           "line": 171,
           "column": 17
+        },
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 124,
+          "column": 81
         }
       ]
     },
@@ -2817,7 +2912,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1057,
+          "line": 1058,
           "column": 62
         }
       ]
@@ -2846,12 +2941,12 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 415,
+          "line": 441,
           "column": 35
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 418,
+          "line": 444,
           "column": 41
         }
       ]
@@ -2928,6 +3023,23 @@
         }
       ]
     },
+    "346ff60e6c7c5181": {
+      "source": "读取中…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 30,
+          "column": 44
+        },
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 32,
+          "column": 44
+        }
+      ]
+    },
     "348b87ed3f288def": {
       "source": "重新申请",
       "kind": "text",
@@ -2973,7 +3085,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 103,
+          "line": 120,
           "column": 40
         }
       ]
@@ -2997,12 +3109,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 920,
+          "line": 921,
           "column": 76
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 316,
+          "line": 317,
           "column": 71
         }
       ]
@@ -3026,12 +3138,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1374,
+          "line": 1366,
           "column": 54
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1553,
+          "line": 1545,
           "column": 54
         }
       ]
@@ -3043,7 +3155,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 450,
+          "line": 476,
           "column": 137
         }
       ]
@@ -3055,7 +3167,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 885,
+          "line": 886,
           "column": 9
         }
       ]
@@ -3138,8 +3250,20 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 563,
+          "line": 564,
           "column": 21
+        }
+      ]
+    },
+    "38844b135cf70dfc": {
+      "source": "更多",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 276,
+          "column": 32
         }
       ]
     },
@@ -3259,6 +3383,18 @@
         }
       ]
     },
+    "3b0437d0883e53e9": {
+      "source": "重载 Cursor 窗口后生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 81,
+          "column": 9
+        }
+      ]
+    },
     "3b67824289b5fa1e": {
       "source": "已隐藏 Dock 栏图标",
       "kind": "text",
@@ -3266,7 +3402,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 93,
+          "line": 110,
           "column": 45
         }
       ]
@@ -3285,6 +3421,21 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 113,
           "column": 69
+        }
+      ]
+    },
+    "3c716c4c14734b9f": {
+      "source": "可更新 v{installed} → v{expected}",
+      "kind": "template",
+      "placeholders": [
+        "installed",
+        "expected"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 69,
+          "column": 10
         }
       ]
     },
@@ -3307,12 +3458,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 330,
+          "line": 331,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 336,
+          "line": 337,
           "column": 26
         }
       ]
@@ -3341,7 +3492,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 485,
+          "line": 486,
           "column": 16
         }
       ]
@@ -3351,6 +3502,16 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 32,
+          "column": 46
+        },
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 34,
+          "column": 46
+        },
         {
           "file": "features/remote/RemoteControlPage.tsx",
           "line": 196,
@@ -3370,7 +3531,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1366,
+          "line": 1358,
           "column": 26
         }
       ]
@@ -3436,6 +3597,20 @@
         }
       ]
     },
+    "3f024307eca66962": {
+      "source": "已导出到 {path}",
+      "kind": "template",
+      "placeholders": [
+        "path"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 56,
+          "column": 26
+        }
+      ]
+    },
     "3f06ed8f8c380da3": {
       "source": "登录中…",
       "kind": "text",
@@ -3479,7 +3654,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 395,
+          "line": 420,
           "column": 193
         }
       ]
@@ -3500,6 +3675,11 @@
           "column": 86
         },
         {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 308,
+          "column": 80
+        },
+        {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 499,
           "column": 82
@@ -3518,6 +3698,18 @@
           "file": "features/tray/TrayDashboard.tsx",
           "line": 641,
           "column": 18
+        }
+      ]
+    },
+    "402495402ce333b1": {
+      "source": "重新初始化插件",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 122,
+          "column": 68
         }
       ]
     },
@@ -3554,7 +3746,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1242,
+          "line": 1234,
           "column": 55
         },
         {
@@ -3573,12 +3765,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 462,
+          "line": 463,
           "column": 15
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 141,
+          "line": 142,
           "column": 17
         }
       ]
@@ -3624,7 +3816,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1499,
+          "line": 1491,
           "column": 30
         }
       ]
@@ -3660,7 +3852,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 529,
+          "line": 530,
           "column": 28
         }
       ]
@@ -3701,12 +3893,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 298,
+          "line": 299,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 301,
+          "line": 302,
           "column": 73
         }
       ]
@@ -3744,7 +3936,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 230,
+          "line": 256,
           "column": 27
         }
       ]
@@ -3784,7 +3976,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 520,
+          "line": 521,
           "column": 13
         }
       ]
@@ -3796,7 +3988,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 150,
+          "line": 186,
           "column": 17
         }
       ]
@@ -3858,7 +4050,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1082,
+          "line": 1083,
           "column": 66
         }
       ]
@@ -3966,7 +4158,7 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 451,
+          "line": 477,
           "column": 34
         }
       ]
@@ -3978,22 +4170,22 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 185,
+          "line": 193,
           "column": 86
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 208,
+          "line": 216,
           "column": 86
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 299,
+          "line": 307,
           "column": 92
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 404,
+          "line": 430,
           "column": 691
         }
       ]
@@ -4015,6 +4207,16 @@
           "file": "features/models/MagpieProvider.tsx",
           "line": 32,
           "column": 34
+        },
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 38,
+          "column": 9
+        },
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 40,
+          "column": 9
         }
       ]
     },
@@ -4053,6 +4255,30 @@
           "file": "features/settings/AgentWindowSettingsCard.tsx",
           "line": 268,
           "column": 60
+        }
+      ]
+    },
+    "4a861200ad513a3c": {
+      "source": "初始化插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 307,
+          "column": 12
+        }
+      ]
+    },
+    "4aca6a31090fe2b8": {
+      "source": "初始化中…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 122,
+          "column": 46
         }
       ]
     },
@@ -4118,7 +4344,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 493,
+          "line": 494,
           "column": 15
         }
       ]
@@ -4130,7 +4356,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 182,
+          "line": 184,
           "column": 67
         }
       ]
@@ -4219,7 +4445,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 632,
+          "line": 633,
           "column": 17
         }
       ]
@@ -4303,7 +4529,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1703,
+          "line": 1683,
           "column": 10
         }
       ]
@@ -4315,7 +4541,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1514,
+          "line": 1506,
           "column": 30
         }
       ]
@@ -4353,7 +4579,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 269,
+          "line": 295,
           "column": 13
         }
       ]
@@ -4401,12 +4627,12 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 382,
+          "line": 407,
           "column": 62
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 204,
+          "line": 206,
           "column": 51
         }
       ]
@@ -4456,7 +4682,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1504,
+          "line": 1496,
           "column": 30
         }
       ]
@@ -4480,7 +4706,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 232,
+          "line": 234,
           "column": 26
         }
       ]
@@ -4504,7 +4730,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 557,
+          "line": 558,
           "column": 30
         }
       ]
@@ -4528,7 +4754,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 332,
+          "line": 358,
           "column": 47
         }
       ]
@@ -4569,7 +4795,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1588,
+          "line": 1580,
           "column": 30
         }
       ]
@@ -4593,7 +4819,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 229,
+          "line": 232,
           "column": 77
         }
       ]
@@ -4627,7 +4853,7 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 451,
+          "line": 477,
           "column": 83
         }
       ]
@@ -4639,7 +4865,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1458,
+          "line": 1450,
           "column": 37
         }
       ]
@@ -4717,6 +4943,18 @@
         }
       ]
     },
+    "577c46cc77eec559": {
+      "source": "通过本地 agy acp 与回环 MCP 桥接工具调用，无需第三方 OAuth",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 51,
+          "column": 55
+        }
+      ]
+    },
     "578b202b4a02f917": {
       "source": "请至少选择一个插件模型",
       "kind": "text",
@@ -4724,7 +4962,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 794,
+          "line": 795,
           "column": 17
         }
       ]
@@ -4866,7 +5104,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 394,
+          "line": 419,
           "column": 124
         }
       ]
@@ -4876,6 +5114,16 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 33,
+          "column": 72
+        },
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 35,
+          "column": 72
+        },
         {
           "file": "features/remote/RemoteControlPage.tsx",
           "line": 200,
@@ -4895,7 +5143,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1010,
+          "line": 1011,
           "column": 46
         },
         {
@@ -4929,6 +5177,18 @@
         }
       ]
     },
+    "5c62e36c152dfc7c": {
+      "source": "插件运行时初始化完成",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 300,
+          "column": 7
+        }
+      ]
+    },
     "5c783c4679655185": {
       "source": "写入",
       "kind": "text",
@@ -4948,7 +5208,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 927,
+          "line": 928,
           "column": 36
         }
       ]
@@ -5022,7 +5282,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 965,
+          "line": 966,
           "column": 37
         }
       ]
@@ -5060,7 +5320,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 67,
+          "line": 84,
           "column": 40
         }
       ]
@@ -5322,12 +5582,12 @@
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 187,
+          "line": 195,
           "column": 64
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 301,
+          "line": 309,
           "column": 70
         },
         {
@@ -5363,7 +5623,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1021,
+          "line": 1022,
           "column": 43
         }
       ]
@@ -5387,7 +5647,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1016,
+          "line": 1017,
           "column": 43
         }
       ]
@@ -5399,7 +5659,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 185,
+          "line": 221,
           "column": 18
         }
       ]
@@ -5454,7 +5714,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1287,
+          "line": 1279,
           "column": 37
         }
       ]
@@ -5470,6 +5730,23 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 116,
           "column": 46
+        }
+      ]
+    },
+    "65f48cd6c8c273ed": {
+      "source": "启动页面",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 154,
+          "column": 18
+        },
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 159,
+          "column": 22
         }
       ]
     },
@@ -5516,13 +5793,30 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 161,
+          "line": 197,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 167,
+          "line": 203,
           "column": 16
+        }
+      ]
+    },
+    "6817123d40b3e00e": {
+      "source": "代码检索优化",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 92,
+          "column": 50
+        },
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 103,
+          "column": 22
         }
       ]
     },
@@ -5571,7 +5865,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 121,
+          "line": 123,
           "column": 47
         }
       ]
@@ -5655,17 +5949,17 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 185,
+          "line": 193,
           "column": 98
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 208,
+          "line": 216,
           "column": 98
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 299,
+          "line": 307,
           "column": 104
         }
       ]
@@ -5706,7 +6000,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1494,
+          "line": 1486,
           "column": 30
         }
       ]
@@ -5740,12 +6034,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 219,
+          "line": 221,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 225,
+          "line": 227,
           "column": 20
         }
       ]
@@ -5757,7 +6051,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 439,
+          "line": 440,
           "column": 22
         }
       ]
@@ -5769,7 +6063,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 118,
+          "line": 135,
           "column": 78
         }
       ]
@@ -5781,12 +6075,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 173,
+          "line": 209,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 179,
+          "line": 215,
           "column": 16
         }
       ]
@@ -5844,7 +6138,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 392,
+          "line": 417,
           "column": 105
         }
       ]
@@ -5897,7 +6191,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 195,
+          "line": 197,
           "column": 16
         }
       ]
@@ -5921,8 +6215,13 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1052,
-          "column": 74
+          "line": 1053,
+          "column": 82
+        },
+        {
+          "file": "features/models/ModelWorkspace.tsx",
+          "line": 103,
+          "column": 50
         }
       ]
     },
@@ -6010,12 +6309,12 @@
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1637,
+          "line": 1629,
           "column": 16
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 494,
+          "line": 495,
           "column": 83
         }
       ]
@@ -6147,7 +6446,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1011,
+          "line": 1012,
           "column": 43
         }
       ]
@@ -6183,7 +6482,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 922,
+          "line": 923,
           "column": 36
         }
       ]
@@ -6212,6 +6511,18 @@
         }
       ]
     },
+    "7bb419cfbb77b421": {
+      "source": "另存 VSIX",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 120,
+          "column": 14
+        }
+      ]
+    },
     "7bc96f0ded6264ed": {
       "source": "密码登录",
       "kind": "text",
@@ -6225,6 +6536,18 @@
         {
           "file": "features/remote/WebTunnel.tsx",
           "line": 215,
+          "column": 31
+        }
+      ]
+    },
+    "7c10d97162c96dbd": {
+      "source": "正在验证插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 343,
           "column": 31
         }
       ]
@@ -6253,7 +6576,7 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 446,
+          "line": 472,
           "column": 67
         }
       ]
@@ -6270,7 +6593,7 @@
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1117,
+          "line": 1118,
           "column": 33
         }
       ]
@@ -6347,7 +6670,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 193,
+          "line": 229,
           "column": 16
         }
       ]
@@ -6405,7 +6728,7 @@
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 201,
+          "line": 237,
           "column": 37
         }
       ]
@@ -6417,7 +6740,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 208,
+          "line": 210,
           "column": 16
         }
       ]
@@ -6466,7 +6789,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1385,
+          "line": 1377,
           "column": 30
         }
       ]
@@ -6476,6 +6799,11 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 148,
+          "column": 7
+        },
         {
           "file": "features/settings/AgentWindowSettingsCard.tsx",
           "line": 258,
@@ -6502,7 +6830,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 907,
+          "line": 908,
           "column": 21
         }
       ]
@@ -6514,7 +6842,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1579,
+          "line": 1571,
           "column": 27
         }
       ]
@@ -6530,6 +6858,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 96,
           "column": 17
+        }
+      ]
+    },
+    "8213941f12320ce1": {
+      "source": "当前操作系统或 CPU 架构暂不受支持",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 115,
+          "column": 25
         }
       ]
     },
@@ -6605,8 +6945,23 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 267,
+          "line": 293,
           "column": 11
+        }
+      ]
+    },
+    "83e8d0b7aff2b394": {
+      "source": "已下载 {downloaded} / {total}",
+      "kind": "template",
+      "placeholders": [
+        "downloaded",
+        "total"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 328,
+          "column": 20
         }
       ]
     },
@@ -6629,12 +6984,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 137,
+          "line": 173,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 143,
+          "line": 179,
           "column": 16
         }
       ]
@@ -6646,7 +7001,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1346,
+          "line": 1338,
           "column": 45
         },
         {
@@ -6680,7 +7035,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1011,
+          "line": 1012,
           "column": 45
         }
       ]
@@ -6730,8 +7085,20 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 80,
+          "line": 97,
           "column": 25
+        }
+      ]
+    },
+    "866f816d9734fb22": {
+      "source": "如果安装因 SSH Agent 失败，可先运行 eval $(ssh-agent) 与 ssh-add 再重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 113,
+          "column": 12
         }
       ]
     },
@@ -6845,7 +7212,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 227,
+          "line": 230,
           "column": 20
         }
       ]
@@ -6859,7 +7226,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 882,
+          "line": 883,
           "column": 11
         }
       ]
@@ -6871,7 +7238,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1592,
+          "line": 1584,
           "column": 30
         }
       ]
@@ -6885,6 +7252,18 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 113,
           "column": 41
+        }
+      ]
+    },
+    "8911e4f1407d58cb": {
+      "source": "正在下载插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 340,
+          "column": 32
         }
       ]
     },
@@ -6931,12 +7310,12 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 402,
+          "line": 403,
           "column": 65
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 406,
+          "line": 407,
           "column": 58
         }
       ]
@@ -6950,7 +7329,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1022,
+          "line": 1023,
           "column": 36
         }
       ]
@@ -7003,7 +7382,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1115,
+          "line": 1116,
           "column": 33
         }
       ]
@@ -7055,8 +7434,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 165,
+          "column": 45
+        },
+        {
           "file": "shell/AppLayout.tsx",
-          "line": 113,
+          "line": 114,
           "column": 29
         }
       ]
@@ -7118,7 +7502,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1224,
+          "line": 1216,
           "column": 41
         }
       ]
@@ -7202,7 +7586,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 466,
+          "line": 492,
           "column": 87
         }
       ]
@@ -7279,7 +7663,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 111,
+          "line": 112,
           "column": 39
         }
       ]
@@ -7290,9 +7674,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1178,
-          "column": 26
+          "file": "features/plugins/PluginAccounts.tsx",
+          "line": 17,
+          "column": 8
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 264,
+          "column": 18
         }
       ]
     },
@@ -7305,7 +7694,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 121,
+          "line": 138,
           "column": 15
         }
       ]
@@ -7317,12 +7706,12 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 382,
+          "line": 407,
           "column": 73
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 204,
+          "line": 206,
           "column": 62
         }
       ]
@@ -7348,12 +7737,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1324,
+          "line": 1316,
           "column": 39
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1326,
+          "line": 1318,
           "column": 36
         }
       ]
@@ -7365,12 +7754,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1676,
+          "line": 1668,
           "column": 24
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 523,
+          "line": 524,
           "column": 24
         }
       ]
@@ -7382,7 +7771,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 411,
+          "line": 437,
           "column": 44
         }
       ]
@@ -7409,7 +7798,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 187,
+          "line": 223,
           "column": 13
         }
       ]
@@ -7429,6 +7818,18 @@
         }
       ]
     },
+    "945fb1c67eca8493": {
+      "source": "正在安装插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 342,
+          "column": 31
+        }
+      ]
+    },
     "946b3ffc02f026c0": {
       "source": "确定删除这个模型吗？",
       "kind": "text",
@@ -7436,7 +7837,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 422,
+          "line": 448,
           "column": 250
         }
       ]
@@ -7448,7 +7849,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 152,
+          "line": 153,
           "column": 7
         }
       ]
@@ -7530,6 +7931,28 @@
         }
       ]
     },
+    "95e35aabd9a9ffa8": {
+      "source": "内置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 49,
+          "column": 50
+        },
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 51,
+          "column": 50
+        },
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 93,
+          "column": 50
+        }
+      ]
+    },
     "96181a00e026571d": {
       "source": "未归属",
       "kind": "text",
@@ -7539,6 +7962,18 @@
           "file": "features/home/overview/Dashboard.tsx",
           "line": 372,
           "column": 32
+        }
+      ]
+    },
+    "962baf8b0d5fda49": {
+      "source": "未检测到 Cursor 命令行，无法自动安装；可另存 VSIX 后在 Cursor 里手动安装。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 79,
+          "column": 7
         }
       ]
     },
@@ -7583,7 +8018,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1120,
+          "line": 1121,
           "column": 33
         }
       ]
@@ -7597,12 +8032,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 480,
+          "line": 481,
           "column": 15
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 255,
+          "line": 256,
           "column": 15
         }
       ]
@@ -7738,7 +8173,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 221,
+          "line": 224,
           "column": 11
         }
       ]
@@ -7776,6 +8211,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 217,
           "column": 147
+        }
+      ]
+    },
+    "9bb8f8d13651f879": {
+      "source": "安装完成，重载 Cursor 窗口后生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 50,
+          "column": 15
         }
       ]
     },
@@ -7873,6 +8320,23 @@
         }
       ]
     },
+    "9db205c6055bacc4": {
+      "source": "插件运行时初始化失败",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 108,
+          "column": 9
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 302,
+          "column": 9
+        }
+      ]
+    },
     "9e356080c56877f8": {
       "source": "已关闭静默启动",
       "kind": "text",
@@ -7880,7 +8344,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 80,
+          "line": 97,
           "column": 40
         }
       ]
@@ -7906,7 +8370,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 883,
+          "line": 884,
           "column": 11
         }
       ]
@@ -7919,9 +8383,21 @@
       ],
       "refs": [
         {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1684,
-          "column": 13
+          "file": "features/plugins/PluginAccounts.tsx",
+          "line": 25,
+          "column": 40
+        }
+      ]
+    },
+    "9ed11266ead88f5b": {
+      "source": "正在验证插件运行时下载文件",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 341,
+          "column": 30
         }
       ]
     },
@@ -7945,6 +8421,11 @@
       ],
       "refs": [
         {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 177,
+          "column": 17
+        },
+        {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 83,
           "column": 21
@@ -7963,7 +8444,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 461,
+          "line": 462,
           "column": 19
         }
       ]
@@ -8039,7 +8520,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 279,
+          "line": 305,
           "column": 22
         }
       ]
@@ -8063,7 +8544,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 195,
+          "line": 196,
           "column": 15
         }
       ]
@@ -8092,7 +8573,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 134,
+          "line": 151,
           "column": 29
         }
       ]
@@ -8104,12 +8585,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 149,
+          "line": 185,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 155,
+          "line": 191,
           "column": 16
         }
       ]
@@ -8150,22 +8631,22 @@
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1224,
+          "line": 1216,
           "column": 54
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 533,
+          "line": 534,
           "column": 22
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 404,
+          "line": 430,
           "column": 426
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 409,
+          "line": 435,
           "column": 187
         },
         {
@@ -8200,7 +8681,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 235,
+          "line": 237,
           "column": 133
         },
         {
@@ -8229,7 +8710,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 630,
+          "line": 631,
           "column": 17
         }
       ]
@@ -8308,7 +8789,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 202,
+          "line": 228,
           "column": 15
         }
       ]
@@ -8349,7 +8830,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 217,
+          "line": 220,
           "column": 21
         }
       ]
@@ -8396,9 +8877,9 @@
       ],
       "refs": [
         {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1685,
-          "column": 13
+          "file": "features/plugins/PluginAccounts.tsx",
+          "line": 25,
+          "column": 83
         }
       ]
     },
@@ -8421,7 +8902,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 404,
+          "line": 430,
           "column": 703
         }
       ]
@@ -8472,7 +8953,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 237,
+          "line": 240,
           "column": 13
         }
       ]
@@ -8496,12 +8977,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 281,
+          "line": 289,
           "column": 113
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 281,
+          "line": 289,
           "column": 131
         }
       ]
@@ -8515,12 +8996,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 130,
+          "line": 147,
           "column": 15
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 145,
+          "line": 147,
           "column": 17
         }
       ]
@@ -8568,7 +9049,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 958,
+          "line": 959,
           "column": 52
         },
         {
@@ -8597,7 +9078,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1383,
+          "line": 1375,
           "column": 30
         },
         {
@@ -8624,7 +9105,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 138,
+          "line": 174,
           "column": 17
         }
       ]
@@ -8761,7 +9242,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 67,
+          "line": 84,
           "column": 25
         }
       ]
@@ -8797,12 +9278,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 196,
+          "line": 232,
           "column": 41
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 229,
+          "line": 232,
           "column": 64
         }
       ]
@@ -8934,7 +9415,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 162,
+          "line": 198,
           "column": 17
         }
       ]
@@ -8951,22 +9432,22 @@
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1137,
+          "line": 1138,
           "column": 42
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1141,
+          "line": 1142,
           "column": 35
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 376,
+          "line": 377,
           "column": 42
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 380,
+          "line": 381,
           "column": 35
         },
         {
@@ -8986,12 +9467,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 250,
+          "line": 253,
           "column": 64
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 250,
+          "line": 253,
           "column": 125
         }
       ]
@@ -9072,7 +9553,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 900,
+          "line": 901,
           "column": 8
         },
         {
@@ -9099,12 +9580,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 829,
+          "line": 830,
           "column": 42
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 222,
+          "line": 223,
           "column": 40
         }
       ]
@@ -9187,6 +9668,23 @@
         }
       ]
     },
+    "b254ff315d861346": {
+      "source": "请重试初始化",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 113,
+          "column": 7
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 331,
+          "column": 70
+        }
+      ]
+    },
     "b2617bf9ae663752": {
       "source": "分组设置",
       "kind": "text",
@@ -9194,12 +9692,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 152,
-          "column": 10
+          "line": 161,
+          "column": 65
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 409,
+          "line": 435,
           "column": 49
         }
       ]
@@ -9235,8 +9733,20 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1696,
+          "line": 1676,
           "column": 16
+        }
+      ]
+    },
+    "b3375eeab7875000": {
+      "source": "未检测到本机 Magpie 网关，启动后自动连接",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 39,
+          "column": 9
         }
       ]
     },
@@ -9247,7 +9757,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 221,
+          "line": 223,
           "column": 16
         }
       ]
@@ -9275,6 +9785,18 @@
           "file": "features/settings/MigrationSettingsCard.tsx",
           "line": 74,
           "column": 20
+        }
+      ]
+    },
+    "b4c9e08870d41aa2": {
+      "source": "需要先初始化插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 111,
+          "column": 11
         }
       ]
     },
@@ -9311,7 +9833,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 322,
+          "line": 323,
           "column": 41
         }
       ]
@@ -9347,7 +9869,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 369,
+          "line": 370,
           "column": 57
         }
       ]
@@ -9359,7 +9881,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 93,
+          "line": 110,
           "column": 25
         }
       ]
@@ -9472,7 +9994,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1577,
+          "line": 1569,
           "column": 25
         }
       ]
@@ -9501,7 +10023,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 913,
+          "line": 914,
           "column": 8
         },
         {
@@ -9518,7 +10040,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1329,
+          "line": 1321,
           "column": 56
         }
       ]
@@ -9605,7 +10127,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 539,
+          "line": 540,
           "column": 31
         }
       ]
@@ -9629,12 +10151,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1658,
+          "line": 1650,
           "column": 20
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 511,
+          "line": 512,
           "column": 20
         }
       ]
@@ -9649,7 +10171,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 270,
+          "line": 296,
           "column": 13
         }
       ]
@@ -9712,6 +10234,18 @@
         }
       ]
     },
+    "bda74b5674b6a57d": {
+      "source": "初始化插件",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 122,
+          "column": 83
+        }
+      ]
+    },
     "be1b4f3c6c1cda1e": {
       "source": "离线",
       "kind": "text",
@@ -9736,12 +10270,12 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 414,
+          "line": 440,
           "column": 45
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 417,
+          "line": 443,
           "column": 42
         }
       ]
@@ -9779,7 +10313,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 151,
+          "line": 152,
           "column": 7
         }
       ]
@@ -9791,17 +10325,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1630,
-          "column": 22
-        },
-        {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1688,
+          "line": 1622,
           "column": 22
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 489,
+          "line": 490,
           "column": 22
         },
         {
@@ -9813,6 +10342,16 @@
           "file": "features/models/MagpieProvider.tsx",
           "line": 120,
           "column": 20
+        },
+        {
+          "file": "features/plugins/PluginAccounts.tsx",
+          "line": 28,
+          "column": 18
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 308,
+          "column": 45
         }
       ]
     },
@@ -9835,7 +10374,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 235,
+          "line": 238,
           "column": 13
         }
       ]
@@ -9963,17 +10502,17 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1172,
+          "line": 1173,
           "column": 24
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1633,
+          "line": 1625,
           "column": 20
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 492,
+          "line": 493,
           "column": 20
         }
       ]
@@ -9985,7 +10524,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 268,
+          "line": 269,
           "column": 15
         }
       ]
@@ -10023,8 +10562,20 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1024,
+          "line": 1025,
           "column": 20
+        }
+      ]
+    },
+    "c54863655e879b36": {
+      "source": "当前系统不支持插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 110,
+          "column": 11
         }
       ]
     },
@@ -10095,7 +10646,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 404,
+          "line": 430,
           "column": 62
         }
       ]
@@ -10107,12 +10658,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 206,
+          "line": 208,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 212,
+          "line": 214,
           "column": 20
         }
       ]
@@ -10124,12 +10675,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1338,
+          "line": 1330,
           "column": 28
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1343,
+          "line": 1335,
           "column": 34
         },
         {
@@ -10151,7 +10702,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 614,
+          "line": 615,
           "column": 15
         }
       ]
@@ -10175,12 +10726,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 829,
+          "line": 830,
           "column": 28
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 222,
+          "line": 223,
           "column": 26
         }
       ]
@@ -10204,7 +10755,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1409,
+          "line": 1401,
           "column": 38
         },
         {
@@ -10287,6 +10838,18 @@
         }
       ]
     },
+    "cb99f0138b032687": {
+      "source": "初始化将下载并安装插件运行时。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 116,
+          "column": 9
+        }
+      ]
+    },
     "cbb2ff384b747ed7": {
       "source": "供应商名称",
       "kind": "text",
@@ -10294,7 +10857,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1268,
+          "line": 1260,
           "column": 33
         }
       ]
@@ -10361,6 +10924,18 @@
         }
       ]
     },
+    "ce4ea26520f99579": {
+      "source": "已关闭代码检索优化，新的对话生效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 40,
+          "column": 46
+        }
+      ]
+    },
     "cf95a32784875867": {
       "source": "复制配对链接",
       "kind": "text",
@@ -10390,7 +10965,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1519,
+          "line": 1511,
           "column": 30
         }
       ]
@@ -10402,12 +10977,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 193,
+          "line": 195,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 199,
+          "line": 201,
           "column": 20
         }
       ]
@@ -10419,7 +10994,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 257,
+          "line": 259,
           "column": 21
         }
       ]
@@ -10443,12 +11018,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1309,
+          "line": 1301,
           "column": 37
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1311,
+          "line": 1303,
           "column": 34
         }
       ]
@@ -10475,7 +11050,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1384,
+          "line": 1376,
           "column": 30
         }
       ]
@@ -10583,17 +11158,17 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 802,
+          "line": 803,
           "column": 17
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 183,
+          "line": 184,
           "column": 15
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 212,
+          "line": 213,
           "column": 17
         }
       ]
@@ -10624,6 +11199,18 @@
           "file": "features/remote/RemoteControlPage.tsx",
           "line": 175,
           "column": 8
+        }
+      ]
+    },
+    "d2fcdde81f06645c": {
+      "source": "批量导出",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 206,
+          "column": 20
         }
       ]
     },
@@ -10663,7 +11250,7 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 414,
+          "line": 440,
           "column": 27
         }
       ]
@@ -10685,7 +11272,7 @@
         },
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 404,
+          "line": 430,
           "column": 663
         },
         {
@@ -10837,7 +11424,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 295,
+          "line": 296,
           "column": 26
         }
       ]
@@ -10866,6 +11453,20 @@
         }
       ]
     },
+    "d766536c18e8e990": {
+      "source": "插件运行时 {version} 已安装，可以开始使用插件。",
+      "kind": "template",
+      "placeholders": [
+        "version"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 332,
+          "column": 44
+        }
+      ]
+    },
     "d7732c8b85508b12": {
       "source": "支持 {tool} 的 auth.json。",
       "kind": "template",
@@ -10887,7 +11488,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 411,
+          "line": 437,
           "column": 27
         }
       ]
@@ -10915,6 +11516,16 @@
       ],
       "refs": [
         {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 238,
+          "column": 36
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 242,
+          "column": 24
+        },
+        {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 398,
           "column": 22
@@ -10928,7 +11539,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 158,
+          "line": 160,
           "column": 67
         }
       ]
@@ -10952,7 +11563,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 681,
+          "line": 682,
           "column": 13
         }
       ]
@@ -11008,6 +11619,20 @@
         }
       ]
     },
+    "d9dc6cb2d139cee2": {
+      "source": "已安装 v{version}",
+      "kind": "template",
+      "placeholders": [
+        "version"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 65,
+          "column": 10
+        }
+      ]
+    },
     "d9efc03671b14c23": {
       "source": "筛选模型",
       "kind": "text",
@@ -11029,6 +11654,18 @@
           "file": "features/remote/WebTunnel.tsx",
           "line": 92,
           "column": 67
+        }
+      ]
+    },
+    "da2bc5a0bd582d04": {
+      "source": "本机网关，无需 API Key；自动发现并每 10 分钟同步模型目录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 53,
+          "column": 55
         }
       ]
     },
@@ -11063,12 +11700,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1277,
+          "line": 1269,
           "column": 33
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 554,
+          "line": 555,
           "column": 31
         },
         {
@@ -11138,8 +11775,25 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1187,
+          "line": 1179,
           "column": 24
+        },
+        {
+          "file": "features/models/ModelWorkspace.tsx",
+          "line": 97,
+          "column": 71
+        }
+      ]
+    },
+    "dbe29c0362ef8452": {
+      "source": "让 Agent 按函数名和描述找代码、查引用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 95,
+          "column": 55
         }
       ]
     },
@@ -11150,7 +11804,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1566,
+          "line": 1558,
           "column": 27
         }
       ]
@@ -11260,6 +11914,18 @@
         }
       ]
     },
+    "de8184da1ef88d03": {
+      "source": "已配置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 147,
+          "column": 7
+        }
+      ]
+    },
     "de878020fe02f0e9": {
       "source": "使用后会立即消耗这张重置卡，且无法恢复。确定继续吗？",
       "kind": "text",
@@ -11320,6 +11986,23 @@
         }
       ]
     },
+    "df31805bd8f6fa23": {
+      "source": "管理模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 58,
+          "column": 83
+        },
+        {
+          "file": "features/plugins/MagpieEntry.tsx",
+          "line": 60,
+          "column": 86
+        }
+      ]
+    },
     "df3d58c7d84b85f2": {
       "source": "设置",
       "kind": "text",
@@ -11332,7 +12015,7 @@
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 209,
+          "line": 217,
           "column": 64
         },
         {
@@ -11342,12 +12025,12 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 352,
+          "line": 353,
           "column": 30
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 119,
+          "line": 120,
           "column": 29
         }
       ]
@@ -11424,6 +12107,18 @@
         }
       ]
     },
+    "e07e25e7dcae5171": {
+      "source": "使用本机官方 agy acp 通道调用模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AcpEntry.tsx",
+          "line": 37,
+          "column": 9
+        }
+      ]
+    },
     "e0ab3149b6f450db": {
       "source": "账号已发生变化，请刷新后重试。",
       "kind": "text",
@@ -11443,7 +12138,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1296,
+          "line": 1288,
           "column": 63
         }
       ]
@@ -11534,7 +12229,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 292,
+          "line": 318,
           "column": 26
         }
       ]
@@ -11558,7 +12253,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 299,
+          "line": 300,
           "column": 21
         }
       ]
@@ -11608,7 +12303,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 112,
+          "line": 113,
           "column": 44
         }
       ]
@@ -11620,7 +12315,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1009,
+          "line": 1010,
           "column": 42
         }
       ]
@@ -11854,13 +12549,13 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1051,
-          "column": 86
+          "line": 1052,
+          "column": 94
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 359,
-          "column": 86
+          "line": 360,
+          "column": 94
         },
         {
           "file": "features/calls/CallList.tsx",
@@ -11924,6 +12619,11 @@
           "file": "features/agents/CliStatusBar.tsx",
           "line": 170,
           "column": 17
+        },
+        {
+          "file": "features/plugins/WorkspaceSearchEntry.tsx",
+          "line": 124,
+          "column": 91
         }
       ]
     },
@@ -11946,7 +12646,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 190,
+          "line": 192,
           "column": 26
         }
       ]
@@ -11969,14 +12669,19 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1181,
-          "column": 26
+          "file": "features/agents/AntigravityPage.tsx",
+          "line": 400,
+          "column": 24
         },
         {
-          "file": "features/agents/AntigravityPage.tsx",
-          "line": 399,
-          "column": 24
+          "file": "features/plugins/PluginAccounts.tsx",
+          "line": 20,
+          "column": 85
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 270,
+          "column": 20
         }
       ]
     },
@@ -11999,7 +12704,7 @@
       "refs": [
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 435,
+          "line": 436,
           "column": 16
         }
       ]
@@ -12023,7 +12728,7 @@
       "refs": [
         {
           "file": "features/models/ModelWorkspace.tsx",
-          "line": 391,
+          "line": 416,
           "column": 98
         }
       ]
@@ -12071,7 +12776,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 276,
+          "line": 278,
           "column": 16
         }
       ]
@@ -12128,6 +12833,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 510,
           "column": 84
+        }
+      ]
+    },
+    "ef8a5fdaecbc7ed3": {
+      "source": "选择启动时打开的页面。将文件或文件夹拖到应用图标上会直接打开 IDE。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 155,
+          "column": 17
         }
       ]
     },
@@ -12242,7 +12959,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 461,
+          "line": 462,
           "column": 15
         }
       ]
@@ -12283,22 +13000,22 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1201,
+          "line": 1193,
           "column": 24
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1668,
+          "line": 1660,
           "column": 22
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 394,
+          "line": 395,
           "column": 24
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 519,
+          "line": 520,
           "column": 163
         },
         {
@@ -12367,6 +13084,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 196,
+          "column": 32
+        },
+        {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 113,
           "column": 35
@@ -12385,6 +13107,23 @@
         }
       ]
     },
+    "f78265089144369a": {
+      "source": "插件配置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 87,
+          "column": 14
+        },
+        {
+          "file": "shell/AppLayout.tsx",
+          "line": 122,
+          "column": 46
+        }
+      ]
+    },
     "f78413c36d36f090": {
       "source": "默认跟随操作系统；不支持的系统语言使用英文。当前：{language}",
       "kind": "template",
@@ -12394,7 +13133,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 331,
+          "line": 332,
           "column": 21
         }
       ]
@@ -12468,13 +13207,18 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1663,
+          "line": 1655,
           "column": 87
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 516,
+          "line": 517,
           "column": 91
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 145,
+          "column": 7
         },
         {
           "file": "features/settings/ProxySettingsCard.tsx",
@@ -12516,12 +13260,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1192,
+          "line": 1184,
           "column": 24
         },
         {
           "file": "features/agents/AntigravityPage.tsx",
-          "line": 390,
+          "line": 391,
           "column": 24
         }
       ]
@@ -12533,7 +13277,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 244,
+          "line": 246,
           "column": 21
         }
       ]
@@ -12550,6 +13294,18 @@
         }
       ]
     },
+    "fad86bf65f72c747": {
+      "source": "下载进度",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 317,
+          "column": 23
+        }
+      ]
+    },
     "faeb3e48a3d26646": {
       "source": "已开启自动检测更新",
       "kind": "text",
@@ -12557,7 +13313,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 103,
+          "line": 120,
           "column": 23
         }
       ]
@@ -12590,8 +13346,13 @@
           "column": 23
         },
         {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 122,
+          "column": 19
+        },
+        {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 201,
+          "line": 237,
           "column": 25
         }
       ]
@@ -12605,7 +13366,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 226,
+          "line": 229,
           "column": 14
         }
       ]
@@ -12649,6 +13410,23 @@
         }
       ]
     },
+    "fc22d1ab9ac73c6f": {
+      "source": "正在检查插件运行时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 106,
+          "column": 7
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 339,
+          "column": 29
+        }
+      ]
+    },
     "fc3947ebe6b2177b": {
       "source": "默认 {defaultRate} / 计入创建 {reuseRate}",
       "kind": "template",
@@ -12673,7 +13451,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 827,
+          "line": 828,
           "column": 17
         }
       ]
@@ -12697,17 +13475,17 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 886,
+          "line": 887,
           "column": 9
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 934,
+          "line": 935,
           "column": 32
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 938,
+          "line": 939,
           "column": 25
         }
       ]
@@ -12782,12 +13560,12 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 970,
+          "line": 971,
           "column": 36
         },
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 974,
+          "line": 975,
           "column": 24
         }
       ]
@@ -12813,7 +13591,7 @@
       "refs": [
         {
           "file": "features/agents/AgentProviderPage.tsx",
-          "line": 1081,
+          "line": 1082,
           "column": 29
         }
       ]
@@ -12823,6 +13601,11 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 196,
+          "column": 45
+        },
         {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 113,
@@ -12897,7 +13680,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 122,
+          "line": 124,
           "column": 48
         }
       ]
@@ -12943,7 +13726,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 235,
+          "line": 237,
           "column": 121
         },
         {
@@ -12977,12 +13760,12 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 256,
+          "line": 258,
           "column": 22
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 271,
+          "line": 273,
           "column": 58
         }
       ]

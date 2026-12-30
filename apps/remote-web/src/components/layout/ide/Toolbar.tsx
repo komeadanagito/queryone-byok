@@ -156,11 +156,6 @@ export function Toolbar({
   ];
   return (
     <header data-ide-toolbar="" style={{ paddingInlineStart: start, paddingInlineEnd: insets?.end }}>
-      {!brand && (
-        <span className="q-wordmark">
-          QueryOne<span className="q-wordmark-badge">byok</span>
-        </span>
-      )}
       <ProjectSwitcher name={name} root={root} zh={zh} />
       <div ref={gap} className="min-w-[46px] flex-1 self-stretch" aria-hidden />
       {controls}

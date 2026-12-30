@@ -12,6 +12,7 @@ for (const [os, start, end, modifier] of [
     const profile = platformProfile(os, true);
     assert.deepEqual(profile.ideInsets, { start, end });
     assert.equal(profile.windowButtons, os !== "macos");
+    assert.equal(profile.windowBrand, os === "windows");
     assert.equal(profile.nativeSearch, os === "macos");
     assert.equal(profile.dockVisibility, os === "macos");
     for (const key of ["F", "K"]) assert.equal(shortcut(os, key), modifier + key);

@@ -14,6 +14,7 @@ import { CursorSettingsPage } from "./features/models/CursorSettingsPage";
 import { HomePage } from "./features/home/HomePage";
 import { AgentPage } from "./features/remote/AgentPage";
 import { RemoteControlPage } from "./features/remote/RemoteControlPage";
+import { PluginManagementPage } from "./features/plugins/PluginManagementPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { useAppStore } from "./shared/store/appStore";
 import { updateStore, useUpdateStore } from "./shared/store/updateStore";
@@ -37,6 +38,7 @@ export function App() {
               <Route path="harness/codex" element={<AgentProviderPage key="codex" agentId="codex" />} />
               <Route path="harness/antigravity" element={<AntigravityPage />} />
               <Route path="remote" element={<RemoteControlPage />} />
+              <Route path="plugins" element={<PluginManagementPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

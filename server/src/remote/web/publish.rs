@@ -233,17 +233,26 @@ impl Session<'_> {
         status["tuning"] = if choices.is_empty() {
             Value::Null
         } else {
-            let usual = match &selected {
-                Some(model) if model.native_effort => model.effort.usual.as_deref(),
-                _ if agent == AgentKind::Codex => Some("medium"),
-                _ => None,
+            let usual = if agent == AgentKind::Codex {
+                self.runtime
+                    .agents
+                    .codex_effort_model(chat.session(), selected.as_ref())
+                    .and_then(|model| model.effort.usual)
+            } else {
+                selected
+                    .as_ref()
+                    .and_then(|model| model.effort.usual.clone())
             };
-            let current = effort.as_deref().or(usual);
+            let current = effort
+                .as_deref()
+                .filter(|id| choices.iter().any(|choice| choice["id"] == *id))
+                .or(usual.as_deref());
             let selected = choices
                 .iter()
                 .find(|choice| choice["id"].as_str() == current);
             json!({"effort":{
                 "items": choices,
+                "usual": usual,
                 "now": selected.map(|choice| &choice["id"]),
                 "label": selected.map(|choice| &choice["label"]),
             }})

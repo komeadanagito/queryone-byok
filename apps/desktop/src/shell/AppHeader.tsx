@@ -13,7 +13,7 @@ export function AppHeader() {
       {desktop.trafficLights && <div className={styles.trafficLights}>
         {desktop.previewLights && <MacTrafficLights />}
       </div>}
-      {desktop.windowButtons && <div className={styles.identity} data-agent-brand="" aria-label="QueryOne-Byok">
+      {desktop.windowBrand && <div className={styles.identity} data-agent-brand="" aria-label="QueryOne-Byok">
         <span className={styles.wordmarkGroup}>
           <span className={styles.wordmark}>QueryOne</span>
           <span className={styles.wordmarkBadge}>byok</span>

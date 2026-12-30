@@ -24,7 +24,7 @@ it("opens the editor and chat together with three tool windows and the history l
     const header = html.match(/<header[^>]*>/)?.[0];
     expect(header).toContain("data-ide-toolbar");
     const toolbar = html.split("</header>")[0]!;
-    expect(toolbar).toContain("QueryOne");
+    expect(toolbar).not.toContain("QueryOne");
     expect(toolbar).toContain('aria-label="切换项目"');
     expect(toolbar).toContain("app");
     expect(toolbar).not.toContain("git-branch");

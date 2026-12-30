@@ -140,7 +140,7 @@ let proxySettings: ProxySettings = {
   has_password: false,
 };
 let tabSettings: TabSettings = { mode: "public", address: "" };
-let desktopSettings: DesktopSettings = { silent_start: false, show_dock_icon: true, language: "" };
+let desktopSettings: DesktopSettings = { startup_page: "model-config", silent_start: false, show_dock_icon: true, language: "" };
 let storage: StatisticsStorage = {
   data_dir: "~/.queryone-byok",
   call_count: calls.length,

@@ -269,9 +269,9 @@ jobs:
         run: |
           gh release edit "v${VERSION}" --draft=false --latest --notes "QueryOne BYOK v${VERSION}
 
-          - 修复从悬浮窗返回对话、从手机遥控进入 Agent 时重复显示首页的问题。
-          - 改进 IDE 的项目切换、代码编辑器、文件树右键操作、GitHub 登录和 Windows 终端切换。
-          - Agent 和 IDE 输入框支持斜杠指令。输入 /sta 可查看会话状态，输入 /model 可打开模型选择器。
-          - 同步 Codex 原会话时可以排队发送消息，也可以停止当前任务并保留草稿。停止原会话需要本机 Codex 支持中断。
+          - 系统设置顶部可选择默认启动 Agent、IDE 或模型配置。macOS 支持拖放文件或文件夹到应用图标，在 IDE 中打开。
+          - 恢复独立的插件配置页，统一 Grok Build 供应商卡片和插件账号操作，区分 ACP 与普通供应商。
+          - 思考等级随 Agent 和模型调整，更新 Codex 的高级推理选项。
+          - 改进 IDE 工具栏、Agent 账号管理和对话中的代码变更预览。
 
           macOS 请按芯片选择 aarch64 或 x64 的 DMG，Windows 请选择 setup.exe，Linux 可使用 AppImage 或 deb。"

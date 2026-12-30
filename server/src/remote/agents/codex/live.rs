@@ -37,6 +37,10 @@ impl Cursor {
             }
             next.offset += len as u64;
             let mut record: Value = serde_json::from_slice(&line).ok()?;
+            if record["type"] == "turn_context" {
+                events.push(record);
+                continue;
+            }
             if record["type"] != "event_msg" {
                 continue;
             }

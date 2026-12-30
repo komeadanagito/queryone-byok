@@ -2,7 +2,7 @@
 
 .page {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .statusBars {
@@ -103,64 +103,34 @@
   gap: 12px;
 
 }
-.modelGroups {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding-top: 10px;
-}
-.groupCard {
-  padding: 4px 12px 8px;
-}
 .groupHeader {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
-.groupSettings {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 2px;
-  color: var(--vscode-descriptionForeground);
-  background: none;
-  border: none;
-  font-size: type.$font-size-xs;
-  white-space: nowrap;
-  cursor: pointer;
-
-  &:hover { color: var(--vscode-foreground); }
-}
+.groupToggle,
 .groupChevron {
-  display: flex;
-  align-items: center;
-  padding: 4px 0;
+  padding: 0;
   color: var(--vscode-foreground);
   background: none;
   border: none;
   cursor: pointer;
 }
 .groupToggle {
-  flex: 1;
-  min-width: 0;
+  text-align: left;
+  font-size: type.$font-size-base;
+}
+.groupChevron {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 2px;
-  color: var(--vscode-foreground);
-  background: none;
-  border: none;
-  font-size: type.$font-size-base;
-  cursor: pointer;
-}
-.groupLabel {
-  flex: 1;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--vscode-descriptionForeground);
 }
 .modelList {
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
 }

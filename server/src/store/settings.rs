@@ -342,6 +342,8 @@ pub struct TabSettings {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct DesktopSettings {
     #[serde(default)]
+    pub startup_page: StartupPage,
+    #[serde(default)]
     pub silent_start: bool,
     #[serde(default = "default_true")]
     pub show_dock_icon: bool,
@@ -351,9 +353,19 @@ pub struct DesktopSettings {
     pub language: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StartupPage {
+    Agent,
+    Ide,
+    #[default]
+    ModelConfig,
+}
+
 impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
+            startup_page: StartupPage::default(),
             silent_start: false,
             show_dock_icon: true,
             language: String::new(),
@@ -1057,6 +1069,31 @@ mod tests {
     /// rename wrote it.
     const LEGACY_PROXY_ROW: &str =
         r#"{"mode":"system","address":"","auth_enabled":false,"username":"","password":""}"#;
+
+    #[tokio::test]
+    async fn startup_page_survives_language_changes_and_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("desktop.db").display());
+        let store = Store::connect(&url).await.unwrap();
+        let mut value = serde_json::to_value(store.desktop_settings().await.unwrap()).unwrap();
+        assert_eq!(value["startup_page"], "model-config");
+        for page in ["ide", "agent", "model-config"] {
+            value["startup_page"] = page.into();
+            store
+                .set_desktop_settings(serde_json::from_value(value.clone()).unwrap())
+                .await
+                .unwrap();
+            store.set_desktop_language("en-US").await.unwrap();
+            let reopened = Store::connect(&url).await.unwrap();
+            assert_eq!(
+                serde_json::to_value(reopened.desktop_settings().await.unwrap()).unwrap()
+                    ["startup_page"],
+                page
+            );
+        }
+        value["startup_page"] = "unknown".into();
+        assert!(serde_json::from_value::<super::DesktopSettings>(value).is_err());
+    }
 
     #[test]
     fn commit_prompt_locale_maps_unknown_interface_languages_to_english() {

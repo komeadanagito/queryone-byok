@@ -9,7 +9,8 @@ import {
   writeDockIconVisibility,
   writeSilentStart,
 } from "../../shared/native/appLifecycle";
-import { api } from "../../shared/api";
+import { Select } from "../../shared/ui/Select";
+import { api, type DesktopSettings } from "../../shared/api";
 import { updateStore, useUpdateStore } from "../../shared/store/updateStore";
 import { Button } from "../../shared/ui/Button";
 import { Switch } from "../../shared/ui/Switch";
@@ -32,6 +33,7 @@ export function AppLifecycleSettingsCard() {
   const [version, setVersion] = useState("…");
   const [autostart, setAutostart] = useState(false);
   const [loadingAutostart, setLoadingAutostart] = useState(native);
+  const [startupPage, setStartupPage] = useState<DesktopSettings["startup_page"]>("model-config");
   const [silentStart, setSilentStart] = useState(false);
   const [dockIconVisible, setDockIconVisible] = useState(true);
   const [loadingDesktopSettings, setLoadingDesktopSettings] = useState(native);
@@ -47,6 +49,7 @@ export function AppLifecycleSettingsCard() {
       void readDesktopSettings()
         .then((settings) => {
           if (disposed) return;
+          setStartupPage(settings.startup_page);
           setSilentStart(settings.silent_start);
           setDockIconVisible(settings.show_dock_icon);
         })
@@ -58,6 +61,20 @@ export function AppLifecycleSettingsCard() {
     }
     return () => { disposed = true; };
   }, [message, native]);
+
+  const chooseStartupPage = async (page: DesktopSettings["startup_page"]) => {
+    if (page === startupPage) return;
+    setLoadingDesktopSettings(true);
+    try {
+      const settings = await readDesktopSettings();
+      const saved = await api.setDesktopSettings({ ...settings, startup_page: page });
+      setStartupPage(saved.startup_page);
+    } catch (cause) {
+      message(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLoadingDesktopSettings(false);
+    }
+  };
 
   const toggleAutostart = async (enabled: boolean) => {
     try {
@@ -132,6 +149,25 @@ export function AppLifecycleSettingsCard() {
   };
 
   return <TitledCard title={t("应用设置")}>
+    <div className={styles.row}>
+      <div>
+        <strong>{t("启动页面")}</strong>
+        <small>{t("选择启动时打开的页面。将文件或文件夹拖到应用图标上会直接打开 IDE。")}</small>
+      </div>
+      <div className={styles.startupPage}>
+        <Select
+          ariaLabel={t("启动页面")}
+          value={startupPage}
+          disabled={!native || loadingDesktopSettings}
+          options={[
+            { value: "agent", label: "Agent" },
+            { value: "ide", label: "IDE" },
+            { value: "model-config", label: t("模型配置") },
+          ]}
+          onChange={(page) => void chooseStartupPage(page as DesktopSettings["startup_page"])}
+        />
+      </div>
+    </div>
     <div className={styles.row}>
       <div>
         <strong>{t("开机启动")}</strong>

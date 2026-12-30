@@ -1813,7 +1813,16 @@ async fn agent_drafts_offer_active_models_and_reject_stale_selections() {
             assert_eq!(menu["items"][1]["provider"], config.providers[0].name);
             "Opus:custom-opus"
         } else {
-            assert_eq!(draft["tuning"]["effort"]["items"][0]["id"], "low");
+            assert!(
+                draft["tuning"].is_null(),
+                "a custom model without a native catalog must not inherit Codex levels"
+            );
+            assert_eq!(
+                phone
+                    .command(json!({"type":"pick","kind":"effort","id":"low"}))
+                    .await["type"],
+                "refused"
+            );
             "my-model"
         };
         let pick = json!({"type":"pick","kind":"model","id":id});

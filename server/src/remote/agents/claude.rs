@@ -85,13 +85,11 @@ struct ActiveClaude {
 }
 
 fn parse_efforts(help: &str) -> Vec<Value> {
-    let Some(flag) = help
-        .lines()
-        .find(|line| line.trim_start().starts_with("--effort "))
-    else {
-        return Vec::new();
-    };
-    flag.split(|c: char| !c.is_ascii_alphanumeric())
+    help.lines()
+        .map(str::trim_start)
+        .skip_while(|line| !line.starts_with("--effort "))
+        .take_while(|line| line.starts_with("--effort ") || !line.starts_with('-'))
+        .flat_map(|line| line.split(|c: char| !c.is_ascii_alphanumeric()))
         .filter(|id| matches!(*id, "low" | "medium" | "high" | "xhigh" | "max"))
         .map(|id| json!({"id":id,"label":id}))
         .collect()
@@ -1535,6 +1533,7 @@ mod tests {
 
     #[test]
     fn older_claude_releases_only_offer_the_efforts_the_binary_accepts() {
+        assert_eq!(parse_efforts("  --effort <level>  Session effort\n    (low, medium, high, xhigh, max)\n  --model <id> low").len(),5);
         assert!(parse_efforts(" --model <model>").is_empty());
         for values in [
             "low, medium, high",

@@ -22,6 +22,7 @@ import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { addIcon, editIcon, refreshIcon, trashIcon } from "../../shared/ui/icons";
 import { useMessage } from "../../shared/ui/message";
 import { CliStatusBar } from "./CliStatusBar";
+import providerStyles from "../../shared/ui/ProviderCard.module.scss";
 import styles from "./AgentProviderPage.module.scss";
 
 function emptySlots() {
@@ -335,7 +336,7 @@ export function AntigravityPage() {
 
       <CliStatusBar toolId="antigravity" label="Antigravity CLI" />
 
-      <div className={styles.providerList}>
+      <div className={providerStyles.providerList}>
         {providers.map((provider) => {
           const active = provider.id === toolSnapshot?.active_id;
           const initial = (provider.name.trim()[0] ?? "A").toUpperCase();
@@ -343,21 +344,21 @@ export function AntigravityPage() {
             ? localSnapshot?.default_model || toolSnapshot?.status.live_model || ""
             : provider.model_id;
           return (
-            <Card key={provider.id} className={styles.providerCard}>
+            <Card key={provider.id} className={providerStyles.providerCard}>
               <div className={styles.providerRow}>
-                <div className={styles.providerMain}>
-                  <span className={styles.providerIcon}>
+                <div className={providerStyles.providerMain}>
+                  <span className={providerStyles.providerIcon}>
                     {provider.is_official ? (
                       <Icon src={antigravityIconUrl} size="1.25em" />
                     ) : (
                       <span className={styles.initialDot}>{initial}</span>
                     )}
                   </span>
-                  <div className={styles.providerCopy}>
-                    <div className={styles.providerTitleRow}>
+                  <div className={providerStyles.providerCopy}>
+                    <div className={providerStyles.providerTitleRow}>
                       <strong>{provider.name}</strong>
-                      {provider.is_official && <span className={styles.officialTag}>{t("官方")}</span>}
-                      <span className={styles.officialTag}>OAuth</span>
+                      {provider.is_official && <span className={providerStyles.officialTag}>{t("官方")}</span>}
+                      <span className={providerStyles.officialTag}>OAuth</span>
                     </div>
                     {effectiveModel && (
                       <div className={styles.modelTagRow}>
@@ -511,7 +512,7 @@ export function AntigravityPage() {
           <strong>{t("已保存账号")}</strong>
           {toolSnapshot?.auth_profiles.length ? toolSnapshot.auth_profiles.map((profile) => (
             <div key={profile.id} className={styles.providerRow}>
-              <div className={styles.providerCopy}>
+              <div className={providerStyles.providerCopy}>
                 <strong>{profile.name}</strong>
                 <small>{profile.id === toolSnapshot.active_auth_profile_id ? t("当前使用中") : t("未启用")}</small>
               </div>

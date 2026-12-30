@@ -1841,6 +1841,7 @@ impl<'a> Session<'a> {
                 };
                 let mut chat = match agent {
                     Some(kind) => {
+                        self.runtime.agents.prepare_efforts(kind).await;
                         let mut draft = Chat::for_agent(Place::Draft(workspace), kind);
                         draft.agent_model = self
                             .runtime

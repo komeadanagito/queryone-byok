@@ -132,7 +132,6 @@
   background: light-dark(#f7f8fa, #0a0a0a);
   border-bottom: 1px solid var(--ide-border);
 }
-[data-ide-toolbar] .q-wordmark { margin-left: 4px; font-size: 17px; letter-spacing: -.06em; flex: none; white-space: nowrap; }
 [data-project-ide] :is([data-ide-toolbar], [data-chat-tabs]) .ide-icon {
   /* Both headers have a one-pixel bottom border. Keep their glyphs on whole pixels. */
   margin-block-start: 1px;

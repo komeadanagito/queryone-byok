@@ -1,18 +1,20 @@
 import type { IconifyIcon } from "@iconify/react/offline";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Sortable from "sortablejs";
-import type { Model, PluginModelDescriptor } from "../../shared/api";
+import type { Model } from "../../shared/api";
 import queryoneIconUrl from "../../shared/assets/icons/queryone.svg";
 import deepseekIconUrl from "../../shared/assets/provider-icons/deepseek.svg";
 import huoshanIconUrl from "../../shared/assets/provider-icons/huoshan.png";
 import kimiIconUrl from "../../shared/assets/provider-icons/kimi.svg";
 import minimaxIconUrl from "../../shared/assets/provider-icons/minimax.svg";
 import zhipuIconUrl from "../../shared/assets/provider-icons/zhipu.svg";
+import { Button } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import { Icon } from "../../shared/ui/Icon";
-import { addIcon, chevronDownIcon, chevronRightIcon, claudeIcon, dragIcon, editIcon, flatColorOrganizationIcon, openAiIcon } from "../../shared/ui/icons";
+import { chevronDownIcon, chevronRightIcon, claudeIcon, dragIcon, flatColorOrganizationIcon, openAiIcon } from "../../shared/ui/icons";
 import { TruncatedButton } from "../../shared/ui/TruncatedButton";
 import { CursorModelTestResult, type CursorModelTestState } from "./CursorModelTestResult";
+import providerStyles from "../../shared/ui/ProviderCard.module.scss";
 import styles from "./CursorSettings.module.scss";
 
 export type CursorModelGrouping = "flat" | "provider" | "type";
@@ -25,9 +27,19 @@ export type CursorModelGroup = {
   models: Model[];
 };
 
+type ManagedModel = { id: string; displayName: string; modelId: string };
+
 type CursorModelCardsProps = {
   models: Model[];
-  pluginModels: PluginModelDescriptor[];
+  managedGroups: {
+    key: string;
+    label: string;
+    badge: string;
+    icon: string;
+    actions: ReactNode;
+    settings: () => void;
+    models: ManagedModel[];
+  }[];
   grouping: CursorModelGrouping;
   disabled: boolean;
   testingModelHashes: Set<string>;
@@ -36,14 +48,13 @@ type CursorModelCardsProps = {
   onEdit: (model: Model) => void;
   onDuplicate: (model: Model) => void;
   onDelete: (model: Model) => void;
-  onTestPluginModel: (model: PluginModelDescriptor) => void;
-  onPluginSettings: (model: PluginModelDescriptor) => void;
+  onTestManagedModel: (model: ManagedModel) => void;
   onReorder: (modelHashes: string[]) => void;
   onGroupSettings: (group: CursorModelGroup) => void;
   onGroupAddModel: (group: CursorModelGroup) => void;
 };
 
-type ModelGridProps = Omit<CursorModelCardsProps, "grouping" | "pluginModels" | "onTestPluginModel" | "onPluginSettings"> & {
+type ModelGridProps = Omit<CursorModelCardsProps, "grouping" | "managedGroups" | "onTestManagedModel"> & {
   sortable: boolean;
 };
 
@@ -63,11 +74,12 @@ export function cursorModelGroups(models: Model[], grouping: Exclude<CursorModel
 
 export function CursorModelCards(props: CursorModelCardsProps) {
   const builtins = props.grouping === "flat"
-    ? <div style={{ paddingTop: "10px" }}><ModelGrid {...props} sortable /></div>
-    : <div className={styles.modelGroups}>
+    ? props.models.length > 0 && <ModelGrid {...props} sortable />
+    : <>
       {cursorModelGroups(props.models, props.grouping).map((group) => <CollapsibleGroup
         key={group.key}
         label={group.label}
+        count={group.models.length}
         icon={group.icon}
         iconSrc={group.iconSrc}
         defaultOpen={false}
@@ -86,71 +98,67 @@ export function CursorModelCards(props: CursorModelCardsProps) {
           onDelete={() => props.onDelete(model)}
         />)}
       </CollapsibleGroup>)}
-    </div>;
-  return <div className={styles.modelGroups}>
+    </>;
+  return <div className={providerStyles.providerList}>
     {builtins}
-    {pluginGroups(props.pluginModels).map((group) => <CollapsibleGroup
-      key={`${props.grouping}:${group.pluginId}`}
-      label={group.pluginName}
+    {props.managedGroups.map((group) => <CollapsibleGroup
+      key={`${props.grouping}:${group.key}`}
+      label={group.label}
+      count={group.models.length}
+      badge={group.badge}
+      actions={group.actions}
       iconSrc={group.icon}
       defaultOpen={props.grouping === "flat"}
     >
-      {group.models.map((model) => <PluginModelRow
+      {group.models.map((model) => <ManagedModelRow
         key={model.id}
         model={model}
         disabled={props.disabled}
         testing={props.testingModelHashes.has(model.id)}
         result={props.testResults.get(model.id)}
-        onTest={() => props.onTestPluginModel(model)}
-        onSettings={() => props.onPluginSettings(model)}
+        onTest={() => props.onTestManagedModel(model)}
+        onSettings={group.settings}
       />)}
     </CollapsibleGroup>)}
   </div>;
 }
 
-function pluginGroups(models: PluginModelDescriptor[]) {
-  const groups: { pluginId: string; pluginName: string; icon: string; models: PluginModelDescriptor[] }[] = [];
-  for (const model of models) {
-    let group = groups.find((candidate) => candidate.pluginId === model.pluginId);
-    if (!group) {
-      group = { pluginId: model.pluginId, pluginName: model.pluginName, icon: model.icon, models: [] };
-      groups.push(group);
-    }
-    group.models.push(model);
-  }
-  return groups;
-}
-
-function CollapsibleGroup({ label, icon, iconSrc, defaultOpen = true, onAddModel, onSettings, children }: {
+function CollapsibleGroup({ label, count, badge, actions, icon, iconSrc, defaultOpen = true, onAddModel, onSettings, children }: {
   label: string;
   icon?: IconifyIcon;
   iconSrc?: string;
   defaultOpen?: boolean;
   onAddModel?: () => void;
   onSettings?: () => void;
+  count: number;
+  badge?: string;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  return <Card className={styles.groupCard}>
+  return <Card className={providerStyles.providerCard}>
     <div className={styles.groupHeader}>
       <button
         type="button"
-        className={styles.groupToggle}
+        className={`${providerStyles.providerMain} ${styles.groupToggle}`}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        {icon && <Icon icon={icon} size="1.1em" />}
-        {iconSrc && <Icon src={iconSrc} size="1.1em" />}
-        <span className={styles.groupLabel}>{label}</span>
+        <span className={providerStyles.providerIcon}>
+          {icon && <Icon icon={icon} size="1.25em" />}
+          {iconSrc && <Icon src={iconSrc} size="1.25em" />}
+        </span>
+        <span className={providerStyles.providerCopy}>
+          <span className={providerStyles.providerTitleRow}>
+            <strong>{label}</strong>
+            {badge && <span className={providerStyles.officialTag}>{badge}</span>}
+          </span>
+          <small>{t("{count} 个模型", { count })}</small>
+        </span>
       </button>
-      {onAddModel && <button type="button" className={styles.groupSettings} onClick={onAddModel}>
-        <Icon icon={addIcon} size="1em" />
-        {t("添加模型")}
-      </button>}
-      {onSettings && <button type="button" className={styles.groupSettings} onClick={onSettings}>
-        <Icon icon={editIcon} size="1em" />
-        {t("分组设置")}
-      </button>}
+      {actions}
+      {onAddModel && <Button size="small" onClick={onAddModel}>{t("添加模型")}</Button>}
+      {onSettings && <Button size="small" onClick={onSettings}>{t("分组设置")}</Button>}
       <button
         type="button"
         className={styles.groupChevron}
@@ -190,8 +198,8 @@ function ModelListRow({ model, disabled, testing, result, onTest, onEdit, onDupl
   </div>;
 }
 
-function PluginModelRow({ model, disabled, testing, result, onTest, onSettings }: {
-  model: PluginModelDescriptor;
+function ManagedModelRow({ model, disabled, testing, result, onTest, onSettings }: {
+  model: ManagedModel;
   disabled: boolean;
   testing: boolean;
   result: CursorModelTestState | undefined;

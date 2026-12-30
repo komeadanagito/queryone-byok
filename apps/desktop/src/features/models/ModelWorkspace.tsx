@@ -1,8 +1,9 @@
 //! Shared BYOK and subscription-plugin model management workspace for Cursor.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { api, configuredPluginModels, type Model, type ModelInput } from "../../shared/api";
 import { appStore, useAppStore } from "../../shared/store/appStore";
+import { Button } from "../../shared/ui/Button";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import controls from "../../shared/ui/Controls.module.scss";
 import { FormField, SecretTextInput, TextInput } from "../../shared/ui/FormControls";
@@ -18,6 +19,9 @@ import { CursorModelCards, cursorModelGroups, type CursorModelGroup, type Cursor
 import { CursorModelEditor, emptyCursorModelDraft, type CursorModelDraft } from "./CursorModelEditor";
 import { CursorModelTestResult, type CursorModelTestState } from "./CursorModelTestResult";
 import styles from "./CursorSettings.module.scss";
+import { usePluginAccounts } from "../plugins/PluginAccounts";
+import antigravityIcon from "../../shared/assets/icons/antigravity.svg";
+import magpieIcon from "../../shared/assets/provider-icons/magpie.png";
 import { AcpModelsModal } from "./AcpProvider";
 import { MagpieModelsModal } from "./MagpieProvider";
 
@@ -56,8 +60,9 @@ export function ModelWorkspace({
   wrapContent,
   extraDialogs,
 }: ModelWorkspaceProps) {
-  const { models, plugins } = useAppStore();
-  const navigate = useNavigate();
+  const { models: allModels, plugins } = useAppStore();
+  const accounts = usePluginAccounts(plugins);
+  const models = allModels.filter((model) => !model.gateway_capabilities);
   const [searchParams, setSearchParams] = useSearchParams();
   const message = useMessage();
   const [magpieOpen, setMagpieOpen] = useState(false);
@@ -79,16 +84,37 @@ export function ModelWorkspace({
   const [groupSettingsBusy, setGroupSettingsBusy] = useState(false);
   const activeModelTests = useRef(new Map<string, { testId: string; controller: AbortController; cancelling: boolean }>());
 
-  const pluginModels = configuredPluginModels(plugins);
-  const hasConfiguredPlugin = plugins.some((plugin) => plugin.providers.some((provider) => provider.configured));
-  const modelsReady = models.length > 0 || hasConfiguredPlugin;
+  const gateways = [
+    { prefix: "acp-", badge: "ACP", name: "Antigravity", icon: antigravityIcon, open: () => setAcpOpen(true) },
+    { prefix: "magpie-", badge: "Magpie", name: "Magpie", icon: magpieIcon, open: () => setMagpieOpen(true) },
+  ];
+  const managedGroups = [
+    ...gateways.flatMap(({ prefix, badge, name, icon, open }) => {
+      const entries = allModels.filter((model) => model.gateway_capabilities && model.model_hash.startsWith(prefix));
+      if (!entries.length) return [];
+      return [{
+        key: prefix, label: entries[0].group_name || name, badge, icon,
+        actions: <Button size="small" disabled={busy} onClick={open}>{t("配置模型")}</Button>,
+        settings: open,
+        models: entries.map((model) => ({ id: model.model_hash, displayName: model.display_name, modelId: model.model_id })),
+      }];
+    }),
+    ...plugins.filter((plugin) => plugin.providers.length > 0).map((plugin) => ({
+      key: plugin.id, label: plugin.name, badge: t("订阅插件"), icon: plugin.icon,
+      actions: accounts.actions(plugin, busy),
+      settings: () => accounts.settings(plugin.id),
+      models: configuredPluginModels([plugin]),
+    })),
+  ];
+  const modelsReady = models.length > 0 || managedGroups.length > 0;
+  const managedModels = managedGroups.flatMap((group) => group.models);
   const testTargets = [
     ...models.map((model) => ({ model_hash: model.model_hash, display_name: model.display_name })),
-    ...pluginModels.map((model) => ({ model_hash: model.id, display_name: model.displayName })),
+    ...managedModels.map((model) => ({ model_hash: model.id, display_name: model.displayName })),
   ];
   const providerGroups = cursorModelGroups(models, "provider");
   const typeGroups = cursorModelGroups(models, "type");
-  const canGroupByProvider = providerGroups.length > 0;
+  const canGroupByProvider = modelsReady;
   const canGroupByType = typeGroups.length > 1;
 
   // A temporary empty model snapshot must not overwrite the user's selection.
@@ -275,7 +301,7 @@ export function ModelWorkspace({
   };
 
   const duplicateModel = async (model: Model) => {
-    const names = new Set(models.map((item) => item.display_name));
+    const names = new Set(allModels.map((item) => item.display_name));
     const baseName = t("{name} 副本", { name: model.display_name });
     let displayName = baseName;
     let suffix = 2;
@@ -335,7 +361,7 @@ export function ModelWorkspace({
 
   const list = <CursorModelCards
     models={models}
-    pluginModels={pluginModels}
+    managedGroups={managedGroups}
     grouping={grouping}
     disabled={busy}
     testingModelHashes={testingModelHashes}
@@ -344,8 +370,7 @@ export function ModelWorkspace({
     onEdit={openEdit}
     onDuplicate={(model) => void duplicateModel(model)}
     onDelete={setDeleting}
-    onTestPluginModel={(model) => void testModel({ model_hash: model.id, display_name: model.displayName })}
-    onPluginSettings={() => navigate("/plugins")}
+    onTestManagedModel={(model) => void testModel({ model_hash: model.id, display_name: model.displayName })}
     onReorder={reorderModels}
     onGroupSettings={openGroupSettings}
     onGroupAddModel={openNewForGroup}
@@ -370,11 +395,11 @@ export function ModelWorkspace({
   const editorTestState = editing ? modelTestResults.get(editing.model_hash) : undefined;
   const editorTesting = Boolean(editing && testingModelHashes.has(editing.model_hash));
   const activeGroups = grouping === "provider" ? providerGroups : typeGroups;
-  const pluginSectionHeight = pluginModels.length > 0 ? 60 + pluginModels.length * 56 : 0;
+  const managedHeight = managedGroups.length * 82 + (grouping === "flat" ? managedModels.length * 56 : 0);
   const statusExtraHeight = Math.max(0, statusBarRows - 1) * 54;
   const estimatedModelHeight = (grouping === "flat"
-    ? Math.max(380, Math.ceil(models.length / 3) * 196 + pluginSectionHeight)
-    : Math.max(380, activeGroups.reduce((height, group) => height + 60 + group.models.length * 56, 0) + Math.max(0, activeGroups.length - 1) * 20 + pluginSectionHeight)) + statusExtraHeight;
+    ? Math.max(380, Math.ceil(models.length / 3) * 196 + managedHeight)
+    : Math.max(380, activeGroups.length * 82 + managedHeight)) + statusExtraHeight;
 
   return <>
     <PageActions position="left">
@@ -401,6 +426,7 @@ export function ModelWorkspace({
     <PageActions><TooltipTrigger label={addTooltip ?? t("添加模型")}><button className={controls.iconButton} aria-label={t("添加模型")} disabled={addDisabled ?? busy} onClick={openNew}><Icon icon={addIcon} size="1.1em" /></button></TooltipTrigger></PageActions>
     <PageContent title={title} sections={[{ key: sectionKey, estimatedHeight: estimatedModelHeight, content }]} />
     {extraDialogs}
+    {accounts.dialog}
     <Modal fullHeight open={draft !== null} title={editing ? t("编辑模型") : t("添加模型")} banner={draft && (editorTesting || editorTestState) ? <CursorModelTestResult state={editorTestState} testing={editorTesting} /> : undefined} busy={busy || savingAndTesting} onClose={() => { if (editing && editorTesting) void cancelModelTest(editing.model_hash); setDraft(null); setEditing(null); }} onSubmit={() => void save()} submitLabel={t("保存")} secondaryAction={<button type="button" className={controls.secondary} disabled={busy || savingAndTesting} onClick={() => void (editorTesting && editing ? cancelModelTest(editing.model_hash) : saveAndTest())}>{savingAndTesting ? t("处理中…") : editorTesting ? t("取消测试") : t("保存并测试")}</button>}>
       {draft && <CursorModelEditor draft={draft} existingGroups={providerGroups} modelOptions={modelOptions} discovering={discovering} onChange={setDraft} onDiscover={discover} />}
     </Modal>

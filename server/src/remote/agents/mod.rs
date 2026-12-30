@@ -139,6 +139,7 @@ pub(crate) struct AgentSessionState {
     pub effort: Option<String>,
     pub open: bool,
     observing_codex: bool,
+    observed_effort: Option<String>,
     codex_queue: Vec<Value>,
     agy_progress: acp::progress::Progress,
     pub(super) selected_model: Option<super::models::Model>,
@@ -176,6 +177,7 @@ impl AgentSessionState {
             effort: None,
             open: false,
             observing_codex: false,
+            observed_effort: None,
             codex_queue: Vec::new(),
             agy_progress: Default::default(),
             selected_model: None,
@@ -393,7 +395,13 @@ impl AgentSessionState {
                 mode: self.mode.clone(),
                 model: self.model.clone(),
                 selected_model: self.selected_model.clone(),
-                effort: self.effort.clone(),
+                effort: self.effort.clone().or_else(|| {
+                    if self.observing_codex && self.selected_model.is_none() {
+                        self.observed_effort.clone()
+                    } else {
+                        None
+                    }
+                }),
                 open: self.open,
                 checkpoint_rev: self.checkpoint_rev.load(Ordering::Relaxed),
             },
@@ -776,6 +784,7 @@ impl AgentHub {
                 AgentKind::Opencode => self.inner.opencode.attach(raw_id, &shared).await?,
             }
         }
+        self.prepare_efforts(kind).await;
         rewind::hydrate(&shared).await?;
         Ok(shared)
     }
@@ -931,7 +940,32 @@ impl AgentHub {
             .collect())
     }
 
-    /// Lock-free/synchronous effort choices for the 40ms publish loop; never spawns blocking probes inline.
+    pub(super) async fn prepare_efforts(&self, agent: AgentKind) {
+        if self.inner.enabled && agent == AgentKind::Codex {
+            self.inner.codex.load_catalog().await;
+        }
+    }
+
+    // Observed terminal sessions carry a model ID but no explicit model selection.
+    pub(super) fn codex_effort_model(
+        &self,
+        session: Option<&str>,
+        selected: Option<&super::models::Model>,
+    ) -> Option<super::models::Model> {
+        if let Some(model) = selected {
+            return if model.native_effort {
+                Some(model.clone())
+            } else {
+                self.inner.codex.catalog_model(Some(&model.id))
+            };
+        }
+        let id = session
+            .and_then(|id| self.get_session(id))
+            .and_then(|s| s.lock().model.clone());
+        self.inner.codex.catalog_model(id.as_deref())
+    }
+
+    /// Synchronous effort choices for the 40ms publish loop; never spawns blocking probes inline.
     pub(super) fn effort_choices_now(
         &self,
         agent: AgentKind,
@@ -952,9 +986,14 @@ impl AgentHub {
                     }
                 })));
         }
-        if (agent == AgentKind::Antigravity && session.is_none())
-            || (agent == AgentKind::Codex && selected.is_some_and(|model| model.native_effort))
-        {
+        let codex;
+        let selected = if agent == AgentKind::Codex {
+            codex = self.codex_effort_model(session, selected);
+            codex.as_ref()
+        } else {
+            selected
+        };
+        if agent == AgentKind::Codex || (agent == AgentKind::Antigravity && session.is_none()) {
             return selected
                 .into_iter()
                 .flat_map(|model| &model.effort.choices)
@@ -973,16 +1012,7 @@ impl AgentHub {
         if agent == AgentKind::ClaudeCode && self.inner.enabled {
             return self.inner.claude.effort_choices().await;
         }
-        if (agent == AgentKind::Antigravity && session.is_none())
-            || (agent == AgentKind::Codex && selected.is_some_and(|model| model.native_effort))
-        {
-            return selected
-                .into_iter()
-                .flat_map(|model| &model.effort.choices)
-                .map(|(id, label)| json!({"id":id,"label":label}))
-                .collect();
-        }
-        self.menu_items(agent, session, "effort")
+        self.effort_choices_now(agent, session, selected)
     }
 
     pub fn menu_items(&self, agent: AgentKind, session_id: Option<&str>, kind: &str) -> Vec<Value> {
@@ -1024,10 +1054,6 @@ impl AgentHub {
                 json!({"id": "auto", "name": "Auto"}),
                 json!({"id": "plan", "name": "Plan"}),
             ],
-            (AgentKind::Codex, "effort") => codex::DEFAULT_EFFORTS
-                .into_iter()
-                .map(|id| json!({"id":id,"label":id}))
-                .collect(),
             _ => Vec::new(),
         }
     }
